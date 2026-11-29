@@ -28,5 +28,8 @@ model Project {
 
   // TODO: Add cascading relations when the shared project-owned models are defined.
 
+  likes     Like[]
+  bookmarks Bookmark[]
+
   @@map("projects")
 }

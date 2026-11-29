@@ -21,5 +21,8 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at")
   withdrawnAt     DateTime?  @map("withdrawn_at")
 
+  likes     Like[]
+  bookmarks Bookmark[]
+
   @@map("users")
 }
