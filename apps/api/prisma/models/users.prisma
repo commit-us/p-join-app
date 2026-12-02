@@ -20,5 +20,8 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at")
   withdrawnAt     DateTime?  @map("withdrawn_at")
 
+  receivedNotifications Notification[] @relation("NotificationRecipient")
+  actedNotifications    Notification[] @relation("NotificationActor")
+
   @@map("users")
 }
