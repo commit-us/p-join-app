@@ -1,0 +1,31 @@
+enum ProjectLifecycleStatus {
+  active
+  completed
+  stopped
+
+  @@map("project_lifecycle_status")
+}
+
+model Project {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // TODO: Add the owner foreign key when the shared User model is available.
+  ownerId              String                 @map("owner_id") @db.Uuid
+  title                String                 @db.VarChar(100)
+  description          String                 @db.Text
+  detailTitle          String?                @map("detail_title")
+  detailDescription    String?                @map("detail_description") @db.Text
+  coverImageUrl        String?                @map("cover_image_url")
+  recruitmentStartDate DateTime?              @map("recruitment_start_date") @db.Date
+  recruitmentEndDate   DateTime?              @map("recruitment_end_date") @db.Date
+  lifecycleStatus      ProjectLifecycleStatus @map("lifecycle_status")
+  projectTechStacks    ProjectTechStack[]
+  weeklyGoals          Json?                  @map("weekly_goals") @db.JsonB
+  goalsUpdatedBy       String?                @map("goals_updated_by") @db.Uuid
+  goalsUpdatedAt       DateTime?              @map("goals_updated_at")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+
+  // TODO: Add cascading relations when the shared project-owned models are defined.
+
+  @@map("projects")
+}
