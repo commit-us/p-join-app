@@ -1,0 +1,10 @@
+model TechStack {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name              String             @unique
+  searchKeywords    String?            @map("search_keywords") @db.Text
+  logoUrl           String?            @map("logo_url")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  projectTechStacks ProjectTechStack[]
+
+  @@map("tech_stacks")
+}
