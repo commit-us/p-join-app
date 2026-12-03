@@ -1,8 +1,12 @@
+@import "../styles/reset.css";
+@import "../styles/fonts.css";
+@import "../styles/variables.css";
+
 :root {
   color-scheme: light;
-  font-family: Pretendard, "Apple SD Gothic Neo", sans-serif;
-  color: #1c1c1c;
-  background: #fff;
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-background);
 }
 
 * {
@@ -10,7 +14,6 @@
 }
 
 body {
-  margin: 0;
   min-width: 320px;
 }
 
@@ -28,7 +31,6 @@ body {
 }
 
 h1 {
-  margin: 0;
   font-size: clamp(36px, 5vw, 56px);
   line-height: 1.15;
 }
