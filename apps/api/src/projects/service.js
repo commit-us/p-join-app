@@ -1,8 +1,9 @@
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STATUSES = new Set(["active", "completed", "stopped"]);
 const DATE_FIELDS = {
-  recruitmentStartAt: "recruitmentStartDate",
   recruitmentEndAt: "recruitmentEndDate",
+  projectStartAt: "projectStartDate",
+  projectEndAt: "projectEndDate",
 };
 const PROJECT_FIELDS = {
   id: true,
@@ -12,8 +13,9 @@ const PROJECT_FIELDS = {
   detailDescription: true,
   coverImageUrl: true,
   lifecycleStatus: true,
-  recruitmentStartDate: true,
   recruitmentEndDate: true,
+  projectStartDate: true,
+  projectEndDate: true,
   createdAt: true,
   updatedAt: true,
   projectTechStacks: {
@@ -35,11 +37,14 @@ function requireActor(actorId) {
   return actorId.toLowerCase();
 }
 
-function projectResult({ recruitmentStartDate, recruitmentEndDate, projectTechStacks, ...project }) {
+function projectResult({
+  recruitmentEndDate, projectStartDate, projectEndDate, projectTechStacks, ...project
+}) {
   return {
     ...project,
-    recruitmentStartAt: recruitmentStartDate?.toISOString().slice(0, 10) ?? null,
     recruitmentEndAt: recruitmentEndDate?.toISOString().slice(0, 10) ?? null,
+    projectStartAt: projectStartDate?.toISOString().slice(0, 10) ?? null,
+    projectEndAt: projectEndDate?.toISOString().slice(0, 10) ?? null,
     techStacks: projectTechStacks.map(({ techStack, ...selection }) => ({
       ...selection,
       name: techStack.name,
@@ -82,7 +87,7 @@ export async function listOwnedProjects(prisma, actorId, query = {}) {
   return { items: items.map(projectResult), page, size, total, totalPages: Math.ceil(total / size) };
 }
 
-function parseRecruitmentDate(value) {
+function parseOptionalDate(value) {
   if (value === null) return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {
     fail(400, "INVALID_PROJECT_INPUT");
@@ -122,7 +127,7 @@ function parseProjectChanges(input) {
       techStackIds = value.map((id) => id.toLowerCase());
       if (new Set(techStackIds).size !== techStackIds.length) fail(400, "INVALID_TECH_STACK");
     } else if (Object.hasOwn(DATE_FIELDS, field)) {
-      data[DATE_FIELDS[field]] = parseRecruitmentDate(value);
+      data[DATE_FIELDS[field]] = parseOptionalDate(value);
     } else if (field === "title" || field === "description") {
       const [min, max] = field === "title" ? [2, 100] : [10, 5000];
       const text = typeof value === "string" ? value.trim() : "";
@@ -138,8 +143,8 @@ function parseProjectChanges(input) {
   return { data, techStackIds };
 }
 
-function validateRecruitmentPeriod(start, end) {
-  if ((start === null) !== (end === null) || (start && end && start > end)) {
+function validateProjectPeriod(start, end) {
+  if (start && end && start > end) {
     fail(400, "INVALID_PROJECT_INPUT");
   }
 }
@@ -155,7 +160,7 @@ export async function createOwnedProject(prisma, actorId, input) {
   const ownerId = requireActor(actorId);
   const { data, techStackIds = [] } = parseProjectChanges(input);
   if (!data.title || !data.description) fail(400, "INVALID_PROJECT_INPUT");
-  validateRecruitmentPeriod(data.recruitmentStartDate ?? null, data.recruitmentEndDate ?? null);
+  validateProjectPeriod(data.projectStartDate, data.projectEndDate);
 
   return prisma.$transaction(async (tx) => {
     if (!tx.projectMember) throw new Error("The shared ProjectMember model is required");
@@ -188,16 +193,16 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
       return await prisma.$transaction(async (tx) => {
         const current = await tx.project.findUnique({
           where: { id },
-          select: { ownerId: true, recruitmentStartDate: true, recruitmentEndDate: true },
+          select: { ownerId: true, projectStartDate: true, projectEndDate: true },
         });
         if (!current) fail(404, "PROJECT_NOT_FOUND");
         if (current.ownerId !== ownerId) fail(403, "FORBIDDEN");
 
-        const start = data.recruitmentStartDate === undefined
-          ? current.recruitmentStartDate : data.recruitmentStartDate;
-        const end = data.recruitmentEndDate === undefined
-          ? current.recruitmentEndDate : data.recruitmentEndDate;
-        validateRecruitmentPeriod(start, end);
+        const start = data.projectStartDate === undefined
+          ? current.projectStartDate : data.projectStartDate;
+        const end = data.projectEndDate === undefined
+          ? current.projectEndDate : data.projectEndDate;
+        validateProjectPeriod(start, end);
 
         let projectTechStacks;
         if (techStackIds !== undefined) {

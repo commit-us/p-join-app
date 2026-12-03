@@ -15,8 +15,9 @@ model Project {
   detailTitle          String?                @map("detail_title")
   detailDescription    String?                @map("detail_description") @db.Text
   coverImageUrl        String?                @map("cover_image_url")
-  recruitmentStartDate DateTime?              @map("recruitment_start_date") @db.Date
   recruitmentEndDate   DateTime?              @map("recruitment_end_date") @db.Date
+  projectStartDate     DateTime?              @map("project_start_date") @db.Date
+  projectEndDate       DateTime?              @map("project_end_date") @db.Date
   lifecycleStatus      ProjectLifecycleStatus @map("lifecycle_status")
   projectTechStacks    ProjectTechStack[]
   weeklyGoals          Json?                  @map("weekly_goals") @db.JsonB
