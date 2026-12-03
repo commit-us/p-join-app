@@ -1,4 +1,7 @@
 import { json, Router } from "express";
+import { requireAuthentication } from "../auth/middleware.js";
+import { touchSessionAfterCommit } from "../auth/session.js";
+import { AppError } from "../http/errors.js";
 import {
   changeOwnedProjectStatus,
   createOwnedProject,
@@ -21,56 +24,56 @@ const ERRORS = {
   INTERNAL_SERVER_ERROR: [500, "프로젝트 요청을 처리할 수 없습니다."],
 };
 
-export const projectsRouter = Router();
-
 function sendError(response, code) {
   const [status, message] = ERRORS[code];
   response.status(status).json({ error: { code, message } });
 }
 
-function projectRoute(operation, status = 200) {
+function projectRoute(prisma, operation, status = 200) {
   return async (request, response) => {
-    // The shared authentication middleware will populate this server-side value.
-    const actorId = response.locals.authenticatedUserId;
-    if (!actorId) return sendError(response, "UNAUTHENTICATED");
-
-    const { prisma } = await import("../db/client.js");
-    const data = await operation(prisma, actorId, request);
+    const data = await operation(prisma, response.locals.authenticatedUserId, request);
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      await touchSessionAfterCommit(prisma, request.auth.sessionId);
+    }
     if (status === 204) return response.status(status).end();
     return response.status(status).json({ data });
   };
 }
 
-projectsRouter.get("/me", projectRoute(
-  (prisma, actorId, request) => listOwnedProjects(prisma, actorId, request.query),
-));
+export function createProjectsRouter(prisma, requireCsrf) {
+  const router = Router();
+  router.get("/me", requireAuthentication, projectRoute(prisma,
+    (db, actorId, request) => listOwnedProjects(db, actorId, request.query),
+  ));
 
-projectsRouter.post("/", json(), projectRoute(
-  (prisma, actorId, request) => createOwnedProject(prisma, actorId, request.body),
-  201,
-));
+  router.post("/", requireAuthentication, requireCsrf, json(), projectRoute(prisma,
+    (db, actorId, request) => createOwnedProject(db, actorId, request.body),
+    201,
+  ));
 
-projectsRouter.patch("/:projectId", json(), projectRoute(
-  (prisma, actorId, request) => updateOwnedProject(prisma, actorId, request.params.projectId, request.body),
-));
+  router.patch("/:projectId", requireAuthentication, requireCsrf, json(), projectRoute(prisma,
+    (db, actorId, request) => updateOwnedProject(db, actorId, request.params.projectId, request.body),
+  ));
 
-projectsRouter.patch("/:projectId/status", json(), projectRoute(
-  (prisma, actorId, request) => changeOwnedProjectStatus(prisma, actorId, request.params.projectId, request.body),
-));
+  router.patch("/:projectId/status", requireAuthentication, requireCsrf, json(), projectRoute(prisma,
+    (db, actorId, request) => changeOwnedProjectStatus(db, actorId, request.params.projectId, request.body),
+  ));
 
-projectsRouter.delete("/:projectId", projectRoute(
-  (prisma, actorId, request) => deleteOwnedProject(prisma, actorId, request.params.projectId),
-  204,
-));
+  router.delete("/:projectId", requireAuthentication, requireCsrf, projectRoute(prisma,
+    (db, actorId, request) => deleteOwnedProject(db, actorId, request.params.projectId),
+    204,
+  ));
 
-projectsRouter.use((error, _request, response, next) => {
-  if (response.headersSent) return next(error);
-  if (error.type === "entity.parse.failed") return sendError(response, "INVALID_PROJECT_INPUT");
-  if (error.type === "entity.too.large") {
-    return response.status(413).json({
-      error: { code: "INVALID_PROJECT_INPUT", message: "프로젝트 요청이 너무 큽니다." },
-    });
-  }
-  const code = Object.hasOwn(ERRORS, error.code) ? error.code : "INTERNAL_SERVER_ERROR";
-  return sendError(response, code);
-});
+  router.use((error, _request, response, next) => {
+    if (response.headersSent || error instanceof AppError) return next(error);
+    if (error.type === "entity.parse.failed") return sendError(response, "INVALID_PROJECT_INPUT");
+    if (error.type === "entity.too.large") {
+      return response.status(413).json({
+        error: { code: "INVALID_PROJECT_INPUT", message: "프로젝트 요청이 너무 큽니다." },
+      });
+    }
+    const code = Object.hasOwn(ERRORS, error.code) ? error.code : "INTERNAL_SERVER_ERROR";
+    return sendError(response, code);
+  });
+  return router;
+}
