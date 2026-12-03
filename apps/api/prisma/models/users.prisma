@@ -8,9 +8,10 @@ enum UserStatus {
 model User {
   id              String     @id @default(uuid()) @db.Uuid
   loginId         String?    @unique @map("login_id")
-  email           String?    @unique
+  /// The initial migration must enable PostgreSQL's citext extension.
+  email           String?    @unique @db.Citext
   passwordHash    String?    @map("password_hash")
-  nickname        String     @unique
+  nickname        String     @unique @db.Citext
   bio             String?    @db.Text
   portfolioUrl    String?    @map("portfolio_url")
   profileImageKey String?    @map("profile_image_key")
