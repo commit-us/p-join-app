@@ -24,6 +24,8 @@ model User {
   withdrawnAt     DateTime?  @map("withdrawn_at")
 
   sessions Session[]
+  likes     Like[]
+  bookmarks Bookmark[]
 
   @@map("users")
 }
