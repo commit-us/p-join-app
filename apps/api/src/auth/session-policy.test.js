@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  SESSION_ABSOLUTE_TIMEOUT_MS,
-  SESSION_IDLE_TIMEOUT_MS,
   calculateSessionExpiresAt,
   isSessionValid,
 } from "./session-policy.js";
@@ -20,38 +18,52 @@ function createSession(overrides = {}) {
 }
 
 test("absolute expiry is seven days after login", () => {
-  assert.equal(
-    calculateSessionExpiresAt(loginAt).getTime(),
-    loginAt.getTime() + SESSION_ABSOLUTE_TIMEOUT_MS,
-  );
+  assert.equal(calculateSessionExpiresAt(loginAt).toISOString(), "2026-12-08T00:00:00.000Z");
 });
 
-test("accepts a session before both timeout boundaries", () => {
-  const now = new Date(loginAt.getTime() + SESSION_IDLE_TIMEOUT_MS - 1);
-
+test("accepts a session one millisecond before 24 hours of inactivity", () => {
   assert.equal(
-    isSessionValid({ session: createSession(), userAuthVersion: 3, now }),
+    isSessionValid({
+      session: createSession(),
+      userAuthVersion: 3,
+      now: new Date("2026-12-01T23:59:59.999Z"),
+    }),
     true,
   );
 });
 
-test("rejects a session at the inactivity timeout boundary", () => {
-  const now = new Date(loginAt.getTime() + SESSION_IDLE_TIMEOUT_MS);
-
+test("rejects a session at exactly 24 hours of inactivity", () => {
   assert.equal(
-    isSessionValid({ session: createSession(), userAuthVersion: 3, now }),
+    isSessionValid({
+      session: createSession(),
+      userAuthVersion: 3,
+      now: new Date("2026-12-02T00:00:00.000Z"),
+    }),
     false,
   );
 });
 
-test("rejects a session at the absolute timeout boundary", () => {
-  const expiresAt = new Date("2026-12-03T00:00:00.000Z");
-
+test("accepts a recently active session one millisecond before seven days", () => {
   assert.equal(
     isSessionValid({
-      session: createSession({ expiresAt }),
+      session: createSession({
+        lastActivityAt: new Date("2026-12-07T23:00:00.000Z"),
+      }),
       userAuthVersion: 3,
-      now: expiresAt,
+      now: new Date("2026-12-07T23:59:59.999Z"),
+    }),
+    true,
+  );
+});
+
+test("rejects a recently active session at exactly seven days", () => {
+  assert.equal(
+    isSessionValid({
+      session: createSession({
+        lastActivityAt: new Date("2026-12-07T23:00:00.000Z"),
+      }),
+      userAuthVersion: 3,
+      now: new Date("2026-12-08T00:00:00.000Z"),
     }),
     false,
   );
