@@ -16,10 +16,14 @@ model User {
   portfolioUrl    String?    @map("portfolio_url")
   profileImageKey String?    @map("profile_image_key")
   status          UserStatus @default(ACTIVE)
+  /// Increment to invalidate every session holding an older version snapshot.
+  authVersion     Int        @default(0) @map("auth_version")
   techStackIds    Json       @default("[]") @map("tech_stack_ids")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
   withdrawnAt     DateTime?  @map("withdrawn_at")
+
+  sessions Session[]
 
   @@map("users")
 }

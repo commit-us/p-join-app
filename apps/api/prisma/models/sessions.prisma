@@ -1,0 +1,18 @@
+model Session {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// Snapshot of User.authVersion at login; a mismatch invalidates the session.
+  authVersion    Int      @map("auth_version")
+  loginAt        DateTime @default(now()) @map("login_at")
+  /// Updated only by explicit user activity, never by automatic polling.
+  lastActivityAt DateTime @default(now()) @map("last_activity_at")
+  /// Absolute expiry (loginAt + 7 days); idle expiry is derived from lastActivityAt.
+  expiresAt      DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([lastActivityAt])
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
