@@ -23,7 +23,10 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at")
   withdrawnAt     DateTime?  @map("withdrawn_at")
 
-  sessions Session[]
+  sessions           Session[]
+  projectMemberships ProjectMember[]
+  likes              Like[]
+  bookmarks          Bookmark[]
 
   @@map("users")
 }
