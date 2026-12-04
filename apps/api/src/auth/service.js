@@ -1,4 +1,4 @@
-import { AppError } from "../http/errors.js";
+import { ApiError } from "../errors.js";
 import { hashPassword, passwordNeedsRehash, verifyPassword } from "./password.js";
 import { createSession, destroySession } from "./session.js";
 import { parseCredentials } from "./validation.js";
@@ -28,7 +28,7 @@ function duplicateField(error) {
   return SIGNUP_UNIQUE_FIELDS.get(target);
 }
 
-export async function signup(prisma, input) {
+export async function signup(prisma, input, previousSessionId) {
   const values = parseCredentials(input, { signup: true });
   const passwordHash = await hashPassword(values.password);
   let user;
@@ -45,17 +45,17 @@ export async function signup(prisma, input) {
     if (isUniqueConflict(error)) {
       const field = duplicateField(error);
       const label = { loginId: "ID", email: "이메일", nickname: "닉네임" }[field];
-      throw new AppError(409, "DUPLICATE_ACCOUNT",
-        label ? `이미 사용 중인 ${label}입니다.` : "이미 사용 중인 계정 정보입니다.",
+      throw ApiError.fromCode("DUPLICATE_ACCOUNT",
+        label ? `이미 사용 중인 ${label}입니다.` : undefined,
         { field });
     }
     throw error;
   }
-  const session = await createSession(prisma, user);
+  const session = await createSession(prisma, user, new Date(), previousSessionId);
   return { user, session };
 }
 
-export async function login(prisma, input) {
+export async function login(prisma, input, previousSessionId) {
   const { identifier, identifierField, password } = parseCredentials(input);
   const user = await prisma.user.findUnique({
     where: { [identifierField]: identifier },
@@ -63,7 +63,7 @@ export async function login(prisma, input) {
   const hash = user?.passwordHash ?? await DUMMY_PASSWORD_HASH;
   const valid = await verifyPassword(hash, password);
   if (!user || user.status !== "ACTIVE" || !user.passwordHash || !valid) {
-    throw new AppError(401, "INVALID_CREDENTIALS", "로그인 정보가 올바르지 않습니다.");
+    throw ApiError.fromCode("INVALID_CREDENTIALS");
   }
 
   if (passwordNeedsRehash(user.passwordHash)) {
@@ -77,7 +77,7 @@ export async function login(prisma, input) {
       console.error("Failed to rehash password", { userId: user.id, error });
     }
   }
-  const session = await createSession(prisma, user);
+  const session = await createSession(prisma, user, new Date(), previousSessionId);
   return { user, session };
 }
 

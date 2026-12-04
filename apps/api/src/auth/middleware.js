@@ -1,5 +1,6 @@
 import { clearSessionCookie, parseCookies, SESSION_COOKIE_NAME } from "./cookies.js";
 import { loadSession } from "./session.js";
+import { ApiError } from "../errors.js";
 
 export function sessionMiddleware(prisma) {
   return async (request, response, next) => {
@@ -26,10 +27,7 @@ export function sessionMiddleware(prisma) {
 
 export function requireAuthentication(request, _response, next) {
   if (!request.auth) {
-    const error = new Error("로그인이 필요합니다.");
-    error.status = 401;
-    error.code = "UNAUTHENTICATED";
-    return next(error);
+    return next(ApiError.fromCode("UNAUTHENTICATED"));
   }
   return next();
 }

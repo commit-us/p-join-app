@@ -15,7 +15,6 @@
     "studio": "prisma studio"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1184.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "argon2": "0.45.2",

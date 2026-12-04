@@ -1,16 +1,18 @@
 import express from "express";
+import { MulterError } from "multer";
 import { validateCookieConfiguration } from "./auth/cookies.js";
 import { createCsrfProtection } from "./auth/csrf.js";
 import { sessionMiddleware } from "./auth/middleware.js";
 import { corsAndOrigin } from "./auth/origin.js";
 import { createAuthRouter } from "./auth/routes.js";
-import { sendError } from "./http/errors.js";
+import { ApiError } from "./errors.js";
+import { errorHandler } from "./middleware/error-handler.js";
 import { createProjectsRouter } from "./projects/routes.js";
 import { searchTechStacks } from "./tech-stacks/search.js";
 import { createUsersRouter } from "./users/routes.js";
 import { parseTrustProxy } from "./config.js";
 
-export function createApp({ prisma, storage }) {
+export function createApp({ prisma, storage, publicUploads }) {
   validateCookieConfiguration();
   const csrf = createCsrfProtection();
   const app = express();
@@ -18,56 +20,38 @@ export function createApp({ prisma, storage }) {
   app.disable("x-powered-by");
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
-  app.use(corsAndOrigin);
-  app.use(sessionMiddleware(prisma));
+  if (publicUploads) app.use(publicUploads);
+  const context = [corsAndOrigin, sessionMiddleware(prisma)];
 
-  app.get("/health", (_request, response) => {
+  app.options("/health", context);
+  app.get("/health", context, (_request, response) => {
     response.json({ status: "ok", service: "p-join-api" });
   });
 
-  app.get("/api/tech-stacks", async (request, response) => {
-    try {
-      await searchTechStacks(request, response);
-    } catch {
-      response.status(500).json({
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: "기술 스택을 조회할 수 없습니다.",
-        },
-      });
-    }
-  });
+  app.options("/api/tech-stacks", context);
+  app.get("/api/tech-stacks", context, searchTechStacks);
 
-  app.use("/api/auth", createAuthRouter(prisma, csrf));
-  app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf));
-  app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf));
+  app.use("/api/auth", createAuthRouter(prisma, csrf, context));
+  app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
+  app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context));
+
+  app.use("/api", (_request, _response, next) => {
+    next(ApiError.fromCode("NOT_FOUND"));
+  });
 
   app.use((error, _request, response, next) => {
     if (response.headersSent) return next(error);
-    if (error?.code === "LIMIT_FILE_SIZE") {
-      return sendError(response, {
-        status: 413,
-        code: "FILE_TOO_LARGE",
-        message: "이미지 크기는 5MB 이하여야 합니다.",
-        field: "image",
-      });
-    }
-    if (error?.name === "MulterError") {
-      return sendError(response, {
-        status: 400,
-        code: "INVALID_FILE",
-        message: "이미지 업로드 요청을 확인해 주세요.",
-        field: "image",
-      });
+    if (error instanceof MulterError) {
+      const tooLarge = error.code === "LIMIT_FILE_SIZE";
+      return next(ApiError.fromCode(tooLarge ? "FILE_TOO_LARGE" : "INVALID_FILE",
+        tooLarge ? "이미지 크기는 5MB 이하여야 합니다." : "이미지 업로드 요청을 확인해 주세요.",
+        { field: "image" }));
     }
     if (error?.type === "entity.parse.failed" || error?.type === "entity.too.large") {
-      return sendError(response, {
-        status: 400,
-        code: "INVALID_INPUT",
-        message: "요청 본문을 확인해 주세요.",
-      });
+      return next(ApiError.fromCode("INVALID_INPUT", "요청 본문을 확인해 주세요."));
     }
-    return sendError(response, error);
+    return next(error);
   });
+  app.use(errorHandler);
   return app;
 }

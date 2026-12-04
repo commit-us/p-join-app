@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -8,6 +11,7 @@ import request from "supertest";
 import { createApp } from "./app.js";
 import { hashPassword } from "./auth/password.js";
 import { calculateSessionExpiresAt, SESSION_IDLE_TIMEOUT_MS } from "./auth/session-policy.js";
+import { createAvatarFilesRouter, LocalAvatarStorage } from "./storage/local.js";
 import { MemoryObjectStorage } from "./storage/memory.js";
 
 const ORIGIN = "http://localhost:3000";
@@ -37,6 +41,61 @@ function user(passwordHash) {
     authVersion: 0,
   };
 }
+
+test("the common error handler covers missing routes, known errors, and unexpected failures", async (context) => {
+  const now = new Date();
+  const prisma = {
+    session: {
+      findUnique: async () => ({
+        id: SESSION_ID,
+        userId: USER_ID,
+        authVersion: 0,
+        lastActivityAt: now,
+        expiresAt: calculateSessionExpiresAt(now),
+        user: user("unused-hash"),
+      }),
+    },
+    user: {
+      findUnique: async () => {
+        throw Object.assign(new Error("private database detail"), { code: "P2025", status: 404 });
+      },
+    },
+  };
+  context.mock.method(console, "error", () => {});
+  const app = createApp({ prisma, storage: new MemoryObjectStorage() });
+  const cookie = `pjoin_session=${SESSION_ID}`;
+
+  const health = await request(app).get("/health");
+  assert.equal(health.status, 200);
+  assert.deepEqual(health.body, { status: "ok", service: "p-join-api" });
+
+  const missing = await request(app).get("/api/nonexistent-route");
+  assert.equal(missing.status, 404);
+  assert.deepEqual(missing.body, {
+    error: { code: "NOT_FOUND", message: "요청한 API 경로를 찾을 수 없습니다." },
+  });
+  const missingMutation = await request(app).post("/api/nonexistent-route");
+  assert.equal(missingMutation.status, 404);
+  assert.deepEqual(missingMutation.body, missing.body);
+
+  const preflight = await request(app).options("/api/auth/login")
+    .set("Origin", ORIGIN).set("Access-Control-Request-Method", "POST");
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers["access-control-allow-origin"], ORIGIN);
+  const blocked = await request(app).post("/api/auth/login").send({});
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.error.code, "INVALID_ORIGIN");
+
+  const invalidProject = await request(app).get("/api/projects/me?page=invalid").set("Cookie", cookie);
+  assert.equal(invalidProject.status, 400);
+  assert.equal(invalidProject.body.error.code, "INVALID_PAGINATION");
+
+  const failed = await request(app).get("/api/users/me").set("Cookie", cookie);
+  assert.equal(failed.status, 500);
+  assert.deepEqual(failed.body, {
+    error: { code: "INTERNAL_SERVER_ERROR", message: "서버에서 오류가 발생했습니다." },
+  });
+});
 
 test("createApp enforces CSRF and manages login/logout cookies", async () => {
   const password = "correct-password";
@@ -92,6 +151,10 @@ test("createApp enforces CSRF and manages login/logout cookies", async () => {
   const token = authenticatedCsrf.body.data.csrfToken;
   assert.equal(token.includes(cookieValue(sessionPair)), false);
   const refreshedCsrfPair = cookiePair(authenticatedCsrf.headers["set-cookie"], "pjoin_csrf");
+  const secondTab = await request(app).get("/api/auth/csrf-token")
+    .set("Cookie", `${sessionPair}; ${refreshedCsrfPair}`);
+  assert.equal(secondTab.body.data.csrfToken, token);
+  assert.equal(secondTab.headers["set-cookie"], undefined);
   const logout = await request(app)
     .post("/api/auth/logout")
     .set("Origin", ORIGIN)
@@ -142,6 +205,83 @@ test("createApp maps Multer size errors to the public image error contract", asy
       field: "image",
     },
   });
+
+  const malformed = await request(app)
+    .post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .set("Content-Type", "multipart/form-data")
+    .send("broken form");
+  assert.equal(malformed.status, 400);
+  assert.equal(malformed.body.error.code, "INVALID_FILE");
+  assert.equal(malformed.body.error.field, "image");
+});
+
+test("local avatar uploads persist as WebP and replacement removes the old file", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pjoin-avatars-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const storage = new LocalAvatarStorage({ directory, publicBaseUrl: "http://localhost:4000/uploads" });
+  const now = new Date();
+  const account = { ...user("unused-hash"), profileImageKey: null };
+  const session = {
+    id: SESSION_ID,
+    userId: USER_ID,
+    authVersion: 0,
+    lastActivityAt: now,
+    expiresAt: calculateSessionExpiresAt(now),
+    user: account,
+  };
+  const prisma = {
+    user: {
+      findUnique: async () => ({ ...account }),
+      updateMany: async ({ data }) => {
+        account.profileImageKey = data.profileImageKey;
+        return { count: 1 };
+      },
+    },
+    session: {
+      findUnique: async () => session,
+      updateMany: async () => ({ count: 1 }),
+    },
+    $transaction: (operation) => operation(prisma),
+  };
+  const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage) });
+  const sessionPair = `pjoin_session=${SESSION_ID}`;
+  const csrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionPair);
+  const csrfPair = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+  const png = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "#ffffff" },
+  }).png().toBuffer();
+  const upload = () => request(app).post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .attach("image", png, "avatar.png");
+
+  const first = await upload();
+  assert.equal(first.status, 200);
+  const firstPath = new URL(first.body.data.avatarUrl).pathname;
+  const stored = await readFile(join(directory, account.profileImageKey));
+  assert.equal((await sharp(stored).metadata()).format, "webp");
+  const served = await request(app).get(firstPath);
+  assert.equal(served.status, 200);
+  assert.match(served.headers["content-type"], /^image\/webp/);
+
+  const second = await upload();
+  assert.equal(second.status, 200);
+  const secondPath = new URL(second.body.data.avatarUrl).pathname;
+  assert.notEqual(secondPath, firstPath);
+  assert.equal((await request(app).get(firstPath)).status, 404);
+  assert.equal((await request(app).get(secondPath)).status, 200);
+
+  const maxSizeImage = Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024 - png.length)]);
+  const atLimit = await request(app).post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .attach("image", maxSizeImage, "max-size.png");
+  assert.equal(atLimit.status, 200);
 });
 
 test("protected mutations distinguish expired sessions, CSRF rejection, and session outages", async () => {
@@ -249,6 +389,19 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
 
   const signup = await register(original);
   assert.equal(signup.status, 201);
+  const originalSession = cookiePair(signup.headers["set-cookie"], "pjoin_session");
+  const priorSessionId = cookieValue(originalSession);
+  const sameBrowserCsrf = cookiePair(signup.headers["set-cookie"], "pjoin_csrf");
+  const sameBrowserLogin = await request(app).post("/api/auth/login")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${originalSession}; ${sameBrowserCsrf}`)
+    .set("X-CSRF-Token", cookieValue(sameBrowserCsrf))
+    .send({ loginId: original.loginId, password: original.password });
+  assert.equal(sameBrowserLogin.status, 200);
+  const nextSession = cookiePair(sameBrowserLogin.headers["set-cookie"], "pjoin_session");
+  assert.notEqual(cookieValue(nextSession), priorSessionId);
+  assert.equal(await prisma.session.count({ where: { userId: signup.body.data.id } }), 1);
+  assert.equal(await prisma.session.findUnique({ where: { id: priorSessionId } }), null);
   const other = {
     ...original, loginId: `u_${tag}`, email: `other-${original.email}`, nickname: `Other${tag}`,
   };
@@ -269,7 +422,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     assert.equal(login.body.data.id, signup.body.data.id);
   }
 
-  const sessionCookie = cookiePair(signup.headers["set-cookie"], "pjoin_session");
+  const sessionCookie = nextSession;
   const uploadCsrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionCookie);
   const uploadCsrfCookie = cookiePair(uploadCsrf.headers["set-cookie"], "pjoin_csrf");
   const png = await sharp({

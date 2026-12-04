@@ -1,14 +1,11 @@
+import { ApiError } from "../errors.js";
+
 const MAX_RESULTS = 100;
 
 export async function searchTechStacks(request, response) {
   const { search } = request.query;
   if (search !== undefined && typeof search !== "string") {
-    return response.status(400).json({
-      error: {
-        code: "INVALID_SEARCH_QUERY",
-        message: "search는 문자열이어야 합니다.",
-      },
-    });
+    throw ApiError.fromCode("INVALID_SEARCH_QUERY");
   }
 
   const keyword = search?.trim().replace(/[\\%_]/g, "\\$&");

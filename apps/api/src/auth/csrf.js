@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { AppError } from "../http/errors.js";
+import { ApiError } from "../errors.js";
 import { CSRF_COOKIE_NAME, parseCookies, setCsrfCookie } from "./cookies.js";
 
 const TOKEN_FORMAT = /^[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{43}$/;
@@ -30,17 +30,24 @@ export function createCsrfProtection(env = process.env) {
     return token;
   }
 
+  function isValidToken(token, sessionId) {
+    if (!token || !TOKEN_FORMAT.test(token)) return false;
+    const [nonce, mac] = token.split(".");
+    return timingSafeEqual(Buffer.from(mac), Buffer.from(sign(nonce, sessionId)));
+  }
+
+  function getCsrfToken(request, response) {
+    const cookie = parseCookies(request.headers.cookie)[CSRF_COOKIE_NAME];
+    if (isValidToken(cookie, request.auth?.sessionId)) return cookie;
+    return issueCsrfToken(request, response);
+  }
+
   function requireCsrf(request, _response, next) {
     const token = request.get("x-csrf-token");
     const cookie = parseCookies(request.headers.cookie)[CSRF_COOKIE_NAME];
-    if (token && token === cookie && TOKEN_FORMAT.test(token)) {
-      const [nonce, mac] = token.split(".");
-      if (timingSafeEqual(Buffer.from(mac), Buffer.from(sign(nonce, request.auth?.sessionId)))) {
-        return next();
-      }
-    }
-    throw new AppError(403, "INVALID_CSRF_TOKEN", "CSRF 토큰이 올바르지 않습니다.");
+    if (token && token === cookie && isValidToken(token, request.auth?.sessionId)) return next();
+    throw ApiError.fromCode("INVALID_CSRF_TOKEN");
   }
 
-  return { issueCsrfToken, requireCsrf };
+  return { getCsrfToken, issueCsrfToken, requireCsrf };
 }

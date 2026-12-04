@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { AppError } from "../http/errors.js";
+import { ApiError } from "../errors.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { parsePasswordChange } from "../auth/validation.js";
 import { processImage } from "../images/process.js";
@@ -35,13 +35,13 @@ export function profileResult(user, storage) {
 
 export async function getProfile(prisma, userId) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: PROFILE_SELECT });
-  if (!user) throw new AppError(401, "UNAUTHENTICATED", "로그인이 필요합니다.");
+  if (!user) throw ApiError.fromCode("UNAUTHENTICATED");
   return user;
 }
 
 export async function getPublicProfile(prisma, userId) {
   if (typeof userId !== "string" || !UUID.test(userId)) {
-    throw new AppError(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다.");
+    throw ApiError.fromCode("USER_NOT_FOUND");
   }
   const user = await prisma.user.findFirst({
     where: { id: userId, status: "ACTIVE" },
@@ -53,7 +53,7 @@ export async function getPublicProfile(prisma, userId) {
       profileImageKey: true,
     },
   });
-  if (!user) throw new AppError(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다.");
+  if (!user) throw ApiError.fromCode("USER_NOT_FOUND");
   return user;
 }
 
@@ -70,17 +70,17 @@ export function publicProfileResult(user, storage) {
 function optionalText(value, max, { url = false, field } = {}) {
   if (value === null) return null;
   if (typeof value !== "string") {
-    throw new AppError(400, "INVALID_INPUT", "프로필 입력값을 확인해 주세요.", { field });
+    throw ApiError.fromCode("INVALID_INPUT", "프로필 입력값을 확인해 주세요.", { field });
   }
   const text = value.trim();
   if (!text) return null;
   if ([...text].length > max) {
-    throw new AppError(400, "INVALID_INPUT", "프로필 입력값을 확인해 주세요.", { field });
+    throw ApiError.fromCode("INVALID_INPUT", "프로필 입력값을 확인해 주세요.", { field });
   }
   if (url) {
     const parsed = URL.parse(text);
     if (!parsed || !["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
-      throw new AppError(400, "INVALID_INPUT", "웹사이트 주소를 확인해 주세요.", { field });
+      throw ApiError.fromCode("INVALID_INPUT", "웹사이트 주소를 확인해 주세요.", { field });
     }
   }
   return text;
@@ -88,14 +88,14 @@ function optionalText(value, max, { url = false, field } = {}) {
 
 function parseProfileChanges(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) || !Object.keys(input).length) {
-    throw new AppError(400, "INVALID_INPUT", "프로필 입력값을 확인해 주세요.");
+    throw ApiError.fromCode("INVALID_INPUT", "프로필 입력값을 확인해 주세요.");
   }
   const data = {};
   for (const [field, value] of Object.entries(input)) {
     if (field === "nickname") {
       const nickname = typeof value === "string" ? value.trim() : "";
       if ([...nickname].length < 2 || [...nickname].length > 20) {
-        throw new AppError(400, "INVALID_INPUT", "닉네임을 확인해 주세요.", { field: "nickname" });
+        throw ApiError.fromCode("INVALID_INPUT", "닉네임을 확인해 주세요.", { field: "nickname" });
       }
       data.nickname = nickname;
     } else if (field === "bio") {
@@ -103,7 +103,7 @@ function parseProfileChanges(input) {
     } else if (field === "websiteUrl") {
       data.portfolioUrl = optionalText(value, 2_048, { url: true, field: "websiteUrl" });
     } else {
-      throw new AppError(400, "INVALID_INPUT", "수정할 수 없는 프로필 항목입니다.", { field });
+      throw ApiError.fromCode("INVALID_INPUT", "수정할 수 없는 프로필 항목입니다.", { field });
     }
   }
   return data;
@@ -117,9 +117,9 @@ export async function updateProfile(prisma, userId, input) {
       select: PROFILE_SELECT,
     });
   } catch (error) {
-    if (error instanceof AppError) throw error;
+    if (error instanceof ApiError) throw error;
     if (isUniqueConflict(error)) {
-      throw new AppError(409, "DUPLICATE_NICKNAME", "이미 사용 중인 닉네임입니다.", {
+      throw ApiError.fromCode("DUPLICATE_NICKNAME", undefined, {
         field: "nickname",
       });
     }
@@ -134,12 +134,12 @@ export async function changePassword(prisma, userId, input) {
     select: { passwordHash: true, authVersion: true },
   });
   if (!user?.passwordHash || !await verifyPassword(user.passwordHash, currentPassword)) {
-    throw new AppError(400, "INVALID_CURRENT_PASSWORD", "현재 비밀번호가 올바르지 않습니다.", {
+    throw ApiError.fromCode("INVALID_CURRENT_PASSWORD", undefined, {
       field: "currentPassword",
     });
   }
   if (await verifyPassword(user.passwordHash, newPassword)) {
-    throw new AppError(400, "SAME_PASSWORD", "현재 비밀번호와 다른 비밀번호를 사용해 주세요.", {
+    throw ApiError.fromCode("SAME_PASSWORD", undefined, {
       field: "newPassword",
     });
   }
@@ -151,13 +151,13 @@ export async function changePassword(prisma, userId, input) {
         data: { passwordHash, authVersion: { increment: 1 } },
       });
       if (result.count !== 1) {
-        throw new AppError(409, "PASSWORD_CHANGED", "비밀번호가 이미 변경되었습니다. 다시 로그인해 주세요.");
+        throw ApiError.fromCode("PASSWORD_CHANGED");
       }
       await tx.session.deleteMany({ where: { userId } });
     });
   } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw new AppError(503, "SERVICE_UNAVAILABLE", "비밀번호를 변경할 수 없습니다.", { cause: error });
+    if (error instanceof ApiError) throw error;
+    throw ApiError.fromCode("SERVICE_UNAVAILABLE", "비밀번호를 변경할 수 없습니다.", { cause: error });
   }
 }
 
@@ -175,7 +175,7 @@ export async function replaceAvatar(prisma, storage, userId, input) {
   try {
     await storage.put(key, image.body, image.contentType);
   } catch (error) {
-    throw new AppError(503, "STORAGE_UNAVAILABLE", "이미지를 저장할 수 없습니다.", { cause: error });
+    throw ApiError.fromCode("STORAGE_UNAVAILABLE", "이미지를 저장할 수 없습니다.", { cause: error });
   }
 
   const findAvatar = {
@@ -188,7 +188,7 @@ export async function replaceAvatar(prisma, storage, userId, input) {
     await prisma.$transaction(async (tx) => {
       for (let attempt = 0; attempt < AVATAR_UPDATE_ATTEMPTS; attempt += 1) {
         const current = await tx.user.findUnique(findAvatar);
-        if (!current) throw new AppError(401, "UNAUTHENTICATED", "로그인이 필요합니다.");
+        if (!current) throw ApiError.fromCode("UNAUTHENTICATED");
 
         const updated = await tx.user.updateMany({
           where: { ...findAvatar.where, profileImageKey: current.profileImageKey },
@@ -200,7 +200,7 @@ export async function replaceAvatar(prisma, storage, userId, input) {
           return;
         }
       }
-      throw new AppError(503, "SERVICE_UNAVAILABLE", "프로필 이미지 교체를 다시 시도해 주세요.");
+      throw ApiError.fromCode("SERVICE_UNAVAILABLE", "프로필 이미지 교체를 다시 시도해 주세요.");
     }, { isolationLevel: "ReadCommitted" });
   } catch (error) {
     if (!writePrepared || error?.code === "P2034") {

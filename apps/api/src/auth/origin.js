@@ -1,4 +1,4 @@
-import { AppError } from "../http/errors.js";
+import { ApiError } from "../errors.js";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -22,7 +22,7 @@ export function corsAndOrigin(request, response, next) {
 
   if (request.method === "OPTIONS") {
     if (!origin || !allowed.has(origin)) {
-      return next(new AppError(403, "INVALID_ORIGIN", "허용되지 않은 요청 출처입니다."));
+      return next(ApiError.fromCode("INVALID_ORIGIN"));
     }
     response.set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token");
     response.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
@@ -30,7 +30,7 @@ export function corsAndOrigin(request, response, next) {
   }
 
   if (MUTATING_METHODS.has(request.method) && (!origin || !allowed.has(origin))) {
-    return next(new AppError(403, "INVALID_ORIGIN", "허용되지 않은 요청 출처입니다."));
+    return next(ApiError.fromCode("INVALID_ORIGIN"));
   }
   return next();
 }
