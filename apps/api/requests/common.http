@@ -1,0 +1,7 @@
+@baseUrl = http://localhost:4000
+
+### API 상태 확인 — 200
+GET {{baseUrl}}/health
+
+### 등록되지 않은 API 경로 — 404 NOT_FOUND
+GET {{baseUrl}}/api/nonexistent-route
