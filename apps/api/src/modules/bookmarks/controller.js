@@ -5,6 +5,7 @@ import {
   getPrisma,
   uuidPattern,
 } from "../../middleware/reaction-request.js";
+import { rethrowRegistrationError } from "../projects/reaction-project.js";
 import { listBookmarks } from "./service.js";
 
 function parseLimit(value) {
@@ -42,7 +43,7 @@ export async function register(request, response) {
   const { count } = await prisma.bookmark.createMany({
     data: { userId, projectId },
     skipDuplicates: true,
-  });
+  }).catch((error) => rethrowRegistrationError(prisma, projectId, error));
 
   await touchSessionAfterCommit(prisma, request.auth.sessionId);
 
@@ -76,5 +77,6 @@ export async function list(request, response) {
   const prisma = getPrisma(request);
   const { items, nextCursor } = await listBookmarks(prisma, { userId, limit, cursor });
 
+  response.set("Cache-Control", "private, no-store");
   return response.json({ data: items, meta: { nextCursor } });
 }

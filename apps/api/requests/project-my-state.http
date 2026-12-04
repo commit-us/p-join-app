@@ -4,11 +4,11 @@
 
 # bookmarks.http에서 로그인한 같은 HTTP 클라이언트로 실행합니다.
 
-### 프로젝트별 내 상태 조회
-# 현재는 503 SERVICE_UNAVAILABLE입니다. 지원 조회 연결 후 200을 반환합니다.
+### 프로젝트별 내 상태 조회 · 현재 404 NOT_FOUND
+# S02에서 지원 조회를 연결하고 라우트를 등록한 뒤에는 200이 예상됩니다.
 GET {{baseUrl}}/api/projects/{{projectId}}/me
 
-# 오류 확인
+# 아래 오류 예시는 S02에서 라우트를 등록한 뒤 확인합니다.
 
 ### 잘못된 프로젝트 ID · 400 INVALID_PROJECT_ID
 GET {{baseUrl}}/api/projects/not-a-uuid/me

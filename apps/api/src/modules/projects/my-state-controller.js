@@ -19,6 +19,7 @@ export async function get(request, response) {
     findMyApplication(identity),
   ]);
 
+  response.set("Cache-Control", "private, no-store");
   return response.json({
     data: {
       isLiked: Boolean(like),

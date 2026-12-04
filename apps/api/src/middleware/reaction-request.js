@@ -1,5 +1,6 @@
 import { corsAndOrigin } from "../auth/origin.js";
 import { ApiError } from "../errors.js";
+import { ensureProjectExists } from "../modules/projects/reaction-project.js";
 
 export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -26,12 +27,6 @@ export function validateProjectId(request, _response, next) {
 }
 
 export async function requireProject(request, _response, next) {
-  const prisma = getPrisma(request);
-  const project = await prisma.project.findUnique({
-    where: { id: request.params.projectId },
-    select: { id: true },
-  });
-  if (!project) return next(ApiError.fromCode("PROJECT_NOT_FOUND"));
-
+  await ensureProjectExists(getPrisma(request), request.params.projectId);
   return next();
 }
