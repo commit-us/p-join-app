@@ -1,0 +1,479 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import sharp from "sharp";
+import request from "supertest";
+import { createApp } from "./app.js";
+import { hashPassword } from "./auth/password.js";
+import { calculateSessionExpiresAt, SESSION_IDLE_TIMEOUT_MS } from "./auth/session-policy.js";
+import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage } from "./storage/local.js";
+import { MemoryObjectStorage } from "./storage/memory.js";
+
+const ORIGIN = "http://localhost:3000";
+const SESSION_ID = "00000000-0000-4000-8000-000000000001";
+const USER_ID = "00000000-0000-4000-8000-000000000002";
+
+function cookie(setCookies, name) {
+  return setCookies.find((value) => value.startsWith(`${name}=`));
+}
+
+function cookiePair(setCookies, name) {
+  return cookie(setCookies, name).split(";", 1)[0];
+}
+
+function cookieValue(pair) {
+  return decodeURIComponent(pair.slice(pair.indexOf("=") + 1));
+}
+
+function user(passwordHash) {
+  return {
+    id: USER_ID,
+    loginId: "tester_1",
+    email: "tester@example.com",
+    nickname: "테스터",
+    passwordHash,
+    status: "ACTIVE",
+    authVersion: 0,
+  };
+}
+
+test("the common error handler covers missing routes, known errors, and unexpected failures", async (context) => {
+  const now = new Date();
+  const prisma = {
+    session: {
+      findUnique: async () => ({
+        id: SESSION_ID,
+        userId: USER_ID,
+        authVersion: 0,
+        lastActivityAt: now,
+        expiresAt: calculateSessionExpiresAt(now),
+        user: user("unused-hash"),
+      }),
+    },
+    user: {
+      findUnique: async () => {
+        throw Object.assign(new Error("private database detail"), { code: "P2025", status: 404 });
+      },
+    },
+  };
+  context.mock.method(console, "error", () => {});
+  const app = createApp({ prisma, storage: new MemoryObjectStorage() });
+  const cookie = `pjoin_session=${SESSION_ID}`;
+
+  const health = await request(app).get("/health");
+  assert.equal(health.status, 200);
+  assert.deepEqual(health.body, { status: "ok", service: "p-join-api" });
+
+  const missing = await request(app).get("/api/nonexistent-route");
+  assert.equal(missing.status, 404);
+  assert.deepEqual(missing.body, {
+    error: { code: "NOT_FOUND", message: "요청한 API 경로를 찾을 수 없습니다." },
+  });
+  const missingMutation = await request(app).post("/api/nonexistent-route");
+  assert.equal(missingMutation.status, 404);
+  assert.deepEqual(missingMutation.body, missing.body);
+
+  const preflight = await request(app).options("/api/auth/login")
+    .set("Origin", ORIGIN).set("Access-Control-Request-Method", "POST");
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers["access-control-allow-origin"], ORIGIN);
+  const blocked = await request(app).post("/api/auth/login").send({});
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.error.code, "INVALID_ORIGIN");
+
+  const invalidProject = await request(app).get("/api/projects/me?page=invalid").set("Cookie", cookie);
+  assert.equal(invalidProject.status, 400);
+  assert.equal(invalidProject.body.error.code, "INVALID_PAGINATION");
+
+  const failed = await request(app).get("/api/users/me").set("Cookie", cookie);
+  assert.equal(failed.status, 500);
+  assert.deepEqual(failed.body, {
+    error: { code: "INTERNAL_SERVER_ERROR", message: "서버에서 오류가 발생했습니다." },
+  });
+});
+
+test("createApp enforces CSRF and manages login/logout cookies", async () => {
+  const password = "correct-password";
+  const account = user(await hashPassword(password));
+  let storedSession = null;
+  let destroyed = false;
+  const prisma = {
+    user: {
+      findUnique: async () => account,
+      updateMany: async () => ({ count: 0 }),
+    },
+    session: {
+      findUnique: async ({ where }) => where.id === storedSession?.id
+        ? { ...storedSession, user: account } : null,
+      create: async ({ data }) => {
+        storedSession = data;
+        return data;
+      },
+      deleteMany: async () => { destroyed = true; return { count: 1 }; },
+    },
+  };
+  const app = createApp({ prisma, storage: new MemoryObjectStorage() });
+
+  const rejected = await request(app)
+    .post("/api/auth/login")
+    .set("Origin", ORIGIN)
+    .send({ loginId: "tester_1", password });
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.body.error.code, "INVALID_CSRF_TOKEN");
+
+  const csrf = await request(app).get("/api/auth/csrf-token");
+  const anonymousCsrfCookie = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+  const login = await request(app)
+    .post("/api/auth/login")
+    .set("Origin", ORIGIN)
+    .set("Cookie", anonymousCsrfCookie)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .send({ loginId: "TESTER_1", password });
+  assert.equal(login.status, 200);
+  const loginCookies = login.headers["set-cookie"];
+  const sessionCookie = cookie(loginCookies, "pjoin_session");
+  const authenticatedCsrfCookie = cookie(loginCookies, "pjoin_csrf");
+  assert.match(sessionCookie, /HttpOnly/i);
+  assert.match(sessionCookie, /Path=\//i);
+  assert.match(sessionCookie, /SameSite=Lax/i);
+  assert.doesNotMatch(authenticatedCsrfCookie, /HttpOnly/i);
+
+  const sessionPair = sessionCookie.split(";", 1)[0];
+  const csrfPair = authenticatedCsrfCookie.split(";", 1)[0];
+  assert.notEqual(cookieValue(csrfPair), csrf.body.data.csrfToken);
+  assert.equal(cookieValue(csrfPair).includes(cookieValue(sessionPair)), false);
+  const authenticatedCsrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionPair);
+  const token = authenticatedCsrf.body.data.csrfToken;
+  assert.equal(token.includes(cookieValue(sessionPair)), false);
+  const refreshedCsrfPair = cookiePair(authenticatedCsrf.headers["set-cookie"], "pjoin_csrf");
+  const secondTab = await request(app).get("/api/auth/csrf-token")
+    .set("Cookie", `${sessionPair}; ${refreshedCsrfPair}`);
+  assert.equal(secondTab.body.data.csrfToken, token);
+  assert.equal(secondTab.headers["set-cookie"], undefined);
+  const logout = await request(app)
+    .post("/api/auth/logout")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${refreshedCsrfPair}`)
+    .set("X-CSRF-Token", token);
+  assert.equal(logout.status, 204);
+  assert.equal(destroyed, true);
+  assert.match(cookie(logout.headers["set-cookie"], "pjoin_session"), /Expires=Thu, 01 Jan 1970/i);
+  assert.match(cookie(logout.headers["set-cookie"], "pjoin_csrf"), /Expires=Thu, 01 Jan 1970/i);
+});
+
+test("createApp maps Multer size errors to the public image error contract", async () => {
+  const now = new Date();
+  const account = user("unused-hash");
+  const session = {
+    id: SESSION_ID,
+    userId: USER_ID,
+    authVersion: 0,
+    loginAt: now,
+    lastActivityAt: now,
+    expiresAt: calculateSessionExpiresAt(now),
+    user: account,
+  };
+  const prisma = {
+    session: { findUnique: async () => session },
+  };
+  const app = createApp({ prisma, storage: new MemoryObjectStorage() });
+  const sessionPair = `pjoin_session=${SESSION_ID}`;
+  const csrf = await request(app)
+    .get("/api/auth/csrf-token")
+    .set("Cookie", sessionPair);
+  const csrfPair = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+
+  const response = await request(app)
+    .post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .attach("image", Buffer.alloc(5 * 1024 * 1024 + 1), {
+      filename: "oversized.png",
+      contentType: "image/png",
+    });
+  assert.equal(response.status, 413);
+  assert.deepEqual(response.body, {
+    error: {
+      code: "FILE_TOO_LARGE",
+      message: "이미지 크기는 5MB 이하여야 합니다.",
+      field: "image",
+    },
+  });
+
+  const malformed = await request(app)
+    .post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .set("Content-Type", "multipart/form-data")
+    .send("broken form");
+  assert.equal(malformed.status, 400);
+  assert.equal(malformed.body.error.code, "INVALID_FILE");
+  assert.equal(malformed.body.error.field, "image");
+});
+
+test("local avatar uploads persist as WebP and replacement removes the old file", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "pjoin-avatars-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const storage = new LocalAvatarStorage(localAvatarConfiguration({
+    NODE_ENV: "production",
+    AVATAR_UPLOAD_DIR: directory,
+    AVATAR_PUBLIC_BASE_URL: "https://api.example.test/uploads",
+  }, "/unused", 4000));
+  const now = new Date();
+  const account = { ...user("unused-hash"), profileImageKey: null };
+  const session = {
+    id: SESSION_ID,
+    userId: USER_ID,
+    authVersion: 0,
+    lastActivityAt: now,
+    expiresAt: calculateSessionExpiresAt(now),
+    user: account,
+  };
+  const prisma = {
+    user: {
+      findUnique: async () => ({ ...account }),
+      updateMany: async ({ data }) => {
+        account.profileImageKey = data.profileImageKey;
+        return { count: 1 };
+      },
+    },
+    session: {
+      findUnique: async () => session,
+      updateMany: async () => ({ count: 1 }),
+    },
+    $transaction: (operation) => operation(prisma),
+  };
+  const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage) });
+  const sessionPair = `pjoin_session=${SESSION_ID}`;
+  const csrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionPair);
+  const csrfPair = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+  const png = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "#ffffff" },
+  }).png().toBuffer();
+  const upload = () => request(app).post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .attach("image", png, "avatar.png");
+
+  const first = await upload();
+  assert.equal(first.status, 200);
+  assert.equal(new URL(first.body.data.avatarUrl).origin, "https://api.example.test");
+  const firstPath = new URL(first.body.data.avatarUrl).pathname;
+  const stored = await readFile(join(directory, account.profileImageKey));
+  assert.equal((await sharp(stored).metadata()).format, "webp");
+  const served = await request(app).get(firstPath);
+  assert.equal(served.status, 200);
+  assert.match(served.headers["content-type"], /^image\/webp/);
+
+  const second = await upload();
+  assert.equal(second.status, 200);
+  const secondPath = new URL(second.body.data.avatarUrl).pathname;
+  assert.notEqual(secondPath, firstPath);
+  assert.equal((await request(app).get(firstPath)).status, 404);
+  assert.equal((await request(app).get(secondPath)).status, 200);
+
+  const maxSizeImage = Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024 - png.length)]);
+  const atLimit = await request(app).post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionPair}; ${csrfPair}`)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken)
+    .attach("image", maxSizeImage, "max-size.png");
+  assert.equal(atLimit.status, 200);
+
+  const restartedStorage = new LocalAvatarStorage(localAvatarConfiguration({
+    NODE_ENV: "production",
+    AVATAR_UPLOAD_DIR: directory,
+    AVATAR_PUBLIC_BASE_URL: "https://api.example.test/uploads",
+  }, "/unused", 4000));
+  const restartedApp = createApp({
+    prisma,
+    storage: restartedStorage,
+    publicUploads: createAvatarFilesRouter(restartedStorage),
+  });
+  const returnedUrl = new URL(atLimit.body.data.avatarUrl);
+  const afterRestart = await request(restartedApp).get(returnedUrl.pathname);
+  assert.equal(afterRestart.status, 200);
+  assert.match(afterRestart.headers["content-type"], /^image\/webp/);
+  assert.deepEqual(afterRestart.body, await readFile(join(directory, account.profileImageKey)));
+});
+
+test("protected mutations distinguish expired sessions, CSRF rejection, and session outages", async () => {
+  const now = new Date();
+  const session = {
+    id: SESSION_ID,
+    userId: USER_ID,
+    authVersion: 0,
+    loginAt: now,
+    lastActivityAt: now,
+    expiresAt: calculateSessionExpiresAt(now),
+    user: user("unused-hash"),
+  };
+  let storageUnavailable = false;
+  const prisma = {
+    session: {
+      findUnique: async () => {
+        if (storageUnavailable) throw new Error("session storage unavailable");
+        return session;
+      },
+    },
+  };
+  const app = createApp({ prisma, storage: new MemoryObjectStorage() });
+  const sessionPair = `pjoin_session=${SESSION_ID}`;
+  const csrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionPair);
+  const csrfPair = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+  const cookies = `${sessionPair}; ${csrfPair}`;
+
+  const missingCsrf = await request(app).patch(`/api/projects/${USER_ID}`)
+    .set("Origin", ORIGIN).set("Cookie", cookies);
+  assert.equal(missingCsrf.status, 403);
+  assert.equal(missingCsrf.body.error.code, "INVALID_CSRF_TOKEN");
+
+  session.lastActivityAt = new Date(now.getTime() - SESSION_IDLE_TIMEOUT_MS);
+  const expired = await request(app).patch("/api/users/me")
+    .set("Origin", ORIGIN).set("Cookie", cookies)
+    .set("X-CSRF-Token", csrf.body.data.csrfToken).send({ nickname: "새 닉네임" });
+  assert.equal(expired.status, 401);
+  assert.equal(expired.body.error.code, "UNAUTHENTICATED");
+
+  storageUnavailable = true;
+  const unavailable = await request(app).patch("/api/users/me")
+    .set("Origin", ORIGIN).set("Cookie", cookies);
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.body.error.code, "SERVICE_UNAVAILABLE");
+  assert.equal(unavailable.headers["set-cookie"], undefined);
+});
+
+test("production boot requires secure cookie configuration and a deployment-specific secret", async (context) => {
+  for (const name of ["NODE_ENV", "COOKIE_SECURE", "CSRF_SECRET"]) {
+    const previous = process.env[name];
+    context.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+  process.env.NODE_ENV = "production";
+  const create = () => createApp({ prisma: {}, storage: new MemoryObjectStorage() });
+
+  process.env.COOKIE_SECURE = "false";
+  assert.throws(create, /COOKIE_SECURE/);
+  process.env.COOKIE_SECURE = "";
+  process.env.CSRF_SECRET = "replace-with-at-least-32-random-bytes";
+  assert.throws(create, /CSRF_SECRET/);
+  process.env.CSRF_SECRET = randomBytes(32).toString("base64");
+
+  const response = await request(create()).get("/api/auth/csrf-token");
+  assert.equal(response.status, 200);
+  assert.match(cookie(response.headers["set-cookie"], "pjoin_csrf"), /; Secure(?:;|$)/i);
+});
+
+test("PostgreSQL supports field-level signup errors, mixed-case login, and concurrent avatar swaps", {
+  skip: !process.env.PJOIN_TEST_DATABASE_URL && "Set PJOIN_TEST_DATABASE_URL to a migrated test database",
+}, async (context) => {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.PJOIN_TEST_DATABASE_URL }),
+  });
+  const tag = randomBytes(6).toString("hex");
+  const original = {
+    loginId: `t_${tag}`, email: `${tag}@example.test`,
+    nickname: `Test${tag}`, password: "database-test-password",
+  };
+  const createdIds = [];
+  const createdProjectIds = [];
+  context.after(async () => {
+    try {
+      if (createdProjectIds.length) await prisma.project.deleteMany({ where: { id: { in: createdProjectIds } } });
+      if (createdIds.length) await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  const storage = new MemoryObjectStorage();
+  const app = createApp({ prisma, storage });
+  const csrf = await request(app).get("/api/auth/csrf-token");
+  const csrfPair = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+  function submit(path, input) {
+    return request(app).post(path).set("Origin", ORIGIN)
+      .set("Cookie", csrfPair).set("X-CSRF-Token", csrf.body.data.csrfToken).send(input);
+  }
+  async function register(input) {
+    const response = await submit("/api/auth/signup", input);
+    if (response.status === 201) createdIds.push(response.body.data.id);
+    return response;
+  }
+
+  const signup = await register(original);
+  assert.equal(signup.status, 201);
+  const originalSession = cookiePair(signup.headers["set-cookie"], "pjoin_session");
+  const priorSessionId = cookieValue(originalSession);
+  const sameBrowserCsrf = cookiePair(signup.headers["set-cookie"], "pjoin_csrf");
+  const sameBrowserLogin = await request(app).post("/api/auth/login")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${originalSession}; ${sameBrowserCsrf}`)
+    .set("X-CSRF-Token", cookieValue(sameBrowserCsrf))
+    .send({ loginId: original.loginId, password: original.password });
+  assert.equal(sameBrowserLogin.status, 200);
+  const nextSession = cookiePair(sameBrowserLogin.headers["set-cookie"], "pjoin_session");
+  assert.notEqual(cookieValue(nextSession), priorSessionId);
+  assert.equal(await prisma.session.count({ where: { userId: signup.body.data.id } }), 1);
+  assert.equal(await prisma.session.findUnique({ where: { id: priorSessionId } }), null);
+  const nextCsrf = cookiePair(sameBrowserLogin.headers["set-cookie"], "pjoin_csrf");
+  const project = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: "프로젝트 생성 테스트", description: "로그인한 소유자의 멤버십을 함께 저장합니다." });
+  assert.equal(project.status, 201);
+  createdProjectIds.push(project.body.data.id);
+  const membership = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId: project.body.data.id, userId: signup.body.data.id } },
+  });
+  assert.ok(membership);
+  const other = {
+    ...original, loginId: `u_${tag}`, email: `other-${original.email}`, nickname: `Other${tag}`,
+  };
+  for (const [field, value] of [
+    ["loginId", original.loginId],
+    ["email", original.email.toUpperCase()],
+    ["nickname", original.nickname.toUpperCase()],
+  ]) {
+    const duplicate = await register({ ...other, [field]: value });
+    assert.equal(duplicate.status, 409, field);
+    assert.equal(duplicate.body.error.code, "DUPLICATE_ACCOUNT");
+    assert.equal(duplicate.body.error.field, field);
+  }
+
+  for (const loginId of [original.loginId.toUpperCase(), original.email.toUpperCase()]) {
+    const login = await submit("/api/auth/login", { loginId, password: original.password });
+    assert.equal(login.status, 200, loginId);
+    assert.equal(login.body.data.id, signup.body.data.id);
+  }
+
+  const sessionCookie = nextSession;
+  const uploadCsrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionCookie);
+  const uploadCsrfCookie = cookiePair(uploadCsrf.headers["set-cookie"], "pjoin_csrf");
+  const png = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "#ffffff" },
+  }).png().toBuffer();
+  const uploads = await Promise.all([1, 2].map(() => request(app)
+    .post("/api/users/me/avatar")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${sessionCookie}; ${uploadCsrfCookie}`)
+    .set("X-CSRF-Token", uploadCsrf.body.data.csrfToken)
+    .attach("image", png, "avatar.png")));
+  assert.deepEqual(uploads.map((response) => response.status), [200, 200]);
+  const saved = await prisma.user.findUnique({
+    where: { id: signup.body.data.id },
+    select: { profileImageKey: true },
+  });
+  assert.ok(saved.profileImageKey);
+  assert.deepEqual([...storage.objects.keys()], [saved.profileImageKey]);
+});

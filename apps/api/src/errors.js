@@ -15,6 +15,24 @@ const API_ERRORS = Object.freeze({
   SERVICE_UNAVAILABLE: { status: 503 },
   NOT_FOUND: { status: 404, message: "요청한 API 경로를 찾을 수 없습니다." },
   [INTERNAL_SERVER_ERROR]: { status: 500, message: "서버에서 오류가 발생했습니다." },
+
+  INVALID_CURRENT_PASSWORD: { status: 400, message: "현재 비밀번호가 올바르지 않습니다." },
+  SAME_PASSWORD: { status: 400, message: "현재 비밀번호와 다른 비밀번호를 사용해 주세요." },
+  INVALID_CREDENTIALS: { status: 401, message: "로그인 정보가 올바르지 않습니다." },
+  INVALID_ORIGIN: { status: 403, message: "허용되지 않은 요청 출처입니다." },
+  INVALID_CSRF_TOKEN: { status: 403, message: "CSRF 토큰이 올바르지 않습니다." },
+  USER_NOT_FOUND: { status: 404, message: "사용자를 찾을 수 없습니다." },
+  DUPLICATE_ACCOUNT: { status: 409, message: "이미 사용 중인 계정 정보입니다." },
+  DUPLICATE_NICKNAME: { status: 409, message: "이미 사용 중인 닉네임입니다." },
+  PASSWORD_CHANGED: { status: 409, message: "비밀번호가 이미 변경되었습니다. 다시 로그인해 주세요." },
+
+  INVALID_PROJECT_INPUT: { status: 400, message: "프로젝트 입력 항목을 확인해 주세요." },
+  INVALID_TECH_STACK: { status: 400, message: "선택한 기술 스택을 확인해 주세요." },
+  INVALID_PAGINATION: { status: 400, message: "프로젝트 목록 조회 조건을 확인해 주세요." },
+  INVALID_STATUS: { status: 400, message: "프로젝트 상태값을 확인해 주세요." },
+  INVALID_STATUS_TRANSITION: { status: 409, message: "현재 상태에서는 요청한 상태로 변경할 수 없습니다." },
+  DELETE_CONFLICT: { status: 409, message: "현재 프로젝트를 삭제할 수 없습니다." },
+  INVALID_SEARCH_QUERY: { status: 400, message: "search는 문자열이어야 합니다." },
 });
 
 export class ApiError extends Error {
@@ -37,5 +55,6 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.field = options?.field;
   }
 }

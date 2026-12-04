@@ -12,8 +12,8 @@ export function errorHandler(error, _request, response, next) {
   const apiError = error instanceof ApiError
     ? error
     : ApiError.fromCode(INTERNAL_SERVER_ERROR);
+  const body = { code: apiError.code, message: apiError.message };
+  if (typeof apiError.field === "string") body.field = apiError.field;
 
-  return response.status(apiError.status).json({
-    error: { code: apiError.code, message: apiError.message },
-  });
+  return response.status(apiError.status).json({ error: body });
 }
