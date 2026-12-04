@@ -1,0 +1,36 @@
+.header {
+  height: 76px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-background);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 48px);
+  max-width: var(--page-max-width);
+  height: 100%;
+  margin: 0 auto;
+}
+
+.logoLink {
+  display: block;
+  flex: 0 0 auto;
+  width: 120px;
+  height: 40px;
+}
+
+.logoLink img {
+  display: block;
+  object-fit: contain;
+}
+
+.exploreLink {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 23px;
+  text-decoration: none;
+  white-space: nowrap;
+}

@@ -53,7 +53,9 @@ npm run dev:web
 npm run dev:api
 ```
 
-웹은 `http://localhost:3000`, API 상태 확인은 `http://localhost:4000/health`에서 접근합니다. DB 스키마와 초기 마이그레이션은 ERD 검토 후 생성합니다.
+웹은 `http://localhost:3000`, API 상태 확인은 `http://localhost:4000/health`에서 접근합니다. 브라우저의 API 요청은 웹과 동일한 출처의 `/api`를 사용하며, Next.js가 서버 전용 `API_INTERNAL_URL`의 API 서버로 전달합니다. 운영 배포에서도 브라우저가 서로 다른 Site의 API 주소를 직접 호출하도록 구성하지 않습니다. DB 스키마와 초기 마이그레이션은 ERD 검토 후 생성합니다.
+
+운영 웹 빌드에는 localhost가 아닌 `API_INTERNAL_URL`을 반드시 지정합니다. 인증 화면 작업에서 로그인, 현재 세션 확인, 세션 만료 안내와 원래 화면 복귀를 제공하며, 로그아웃 트리거와 로그아웃 후 개인 상태 초기화는 공통 헤더 이슈 #4에서 연결합니다. 해당 연결 전에는 이슈 #43의 세션 종료 항목을 완료로 간주하지 않습니다.
 
 `docs/`는 [p-join-docs](https://github.com/commit-us/p-join-docs)의 특정 커밋을 가리킵니다. GitHub의 `docs @ <커밋 해시>`에서 앱이 사용하는 문서 버전을 확인할 수 있습니다.
 
