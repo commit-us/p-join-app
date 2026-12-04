@@ -11,7 +11,7 @@ import request from "supertest";
 import { createApp } from "./app.js";
 import { hashPassword } from "./auth/password.js";
 import { calculateSessionExpiresAt, SESSION_IDLE_TIMEOUT_MS } from "./auth/session-policy.js";
-import { createAvatarFilesRouter, LocalAvatarStorage } from "./storage/local.js";
+import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage } from "./storage/local.js";
 import { MemoryObjectStorage } from "./storage/memory.js";
 
 const ORIGIN = "http://localhost:3000";
@@ -221,7 +221,11 @@ test("createApp maps Multer size errors to the public image error contract", asy
 test("local avatar uploads persist as WebP and replacement removes the old file", async (context) => {
   const directory = await mkdtemp(join(tmpdir(), "pjoin-avatars-"));
   context.after(() => rm(directory, { recursive: true, force: true }));
-  const storage = new LocalAvatarStorage({ directory, publicBaseUrl: "http://localhost:4000/uploads" });
+  const storage = new LocalAvatarStorage(localAvatarConfiguration({
+    NODE_ENV: "production",
+    AVATAR_UPLOAD_DIR: directory,
+    AVATAR_PUBLIC_BASE_URL: "https://api.example.test/uploads",
+  }, "/unused", 4000));
   const now = new Date();
   const account = { ...user("unused-hash"), profileImageKey: null };
   const session = {
@@ -261,6 +265,7 @@ test("local avatar uploads persist as WebP and replacement removes the old file"
 
   const first = await upload();
   assert.equal(first.status, 200);
+  assert.equal(new URL(first.body.data.avatarUrl).origin, "https://api.example.test");
   const firstPath = new URL(first.body.data.avatarUrl).pathname;
   const stored = await readFile(join(directory, account.profileImageKey));
   assert.equal((await sharp(stored).metadata()).format, "webp");
@@ -282,6 +287,22 @@ test("local avatar uploads persist as WebP and replacement removes the old file"
     .set("X-CSRF-Token", csrf.body.data.csrfToken)
     .attach("image", maxSizeImage, "max-size.png");
   assert.equal(atLimit.status, 200);
+
+  const restartedStorage = new LocalAvatarStorage(localAvatarConfiguration({
+    NODE_ENV: "production",
+    AVATAR_UPLOAD_DIR: directory,
+    AVATAR_PUBLIC_BASE_URL: "https://api.example.test/uploads",
+  }, "/unused", 4000));
+  const restartedApp = createApp({
+    prisma,
+    storage: restartedStorage,
+    publicUploads: createAvatarFilesRouter(restartedStorage),
+  });
+  const returnedUrl = new URL(atLimit.body.data.avatarUrl);
+  const afterRestart = await request(restartedApp).get(returnedUrl.pathname);
+  assert.equal(afterRestart.status, 200);
+  assert.match(afterRestart.headers["content-type"], /^image\/webp/);
+  assert.deepEqual(afterRestart.body, await readFile(join(directory, account.profileImageKey)));
 });
 
 test("protected mutations distinguish expired sessions, CSRF rejection, and session outages", async () => {
@@ -365,8 +386,10 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     nickname: `Test${tag}`, password: "database-test-password",
   };
   const createdIds = [];
+  const createdProjectIds = [];
   context.after(async () => {
     try {
+      if (createdProjectIds.length) await prisma.project.deleteMany({ where: { id: { in: createdProjectIds } } });
       if (createdIds.length) await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
     } finally {
       await prisma.$disconnect();
@@ -402,6 +425,18 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.notEqual(cookieValue(nextSession), priorSessionId);
   assert.equal(await prisma.session.count({ where: { userId: signup.body.data.id } }), 1);
   assert.equal(await prisma.session.findUnique({ where: { id: priorSessionId } }), null);
+  const nextCsrf = cookiePair(sameBrowserLogin.headers["set-cookie"], "pjoin_csrf");
+  const project = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: "프로젝트 생성 테스트", description: "로그인한 소유자의 멤버십을 함께 저장합니다." });
+  assert.equal(project.status, 201);
+  createdProjectIds.push(project.body.data.id);
+  const membership = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId: project.body.data.id, userId: signup.body.data.id } },
+  });
+  assert.ok(membership);
   const other = {
     ...original, loginId: `u_${tag}`, email: `other-${original.email}`, nickname: `Other${tag}`,
   };
