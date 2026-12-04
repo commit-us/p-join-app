@@ -1,3 +1,16 @@
+import { Suspense } from "react";
+import PublicHeader from "../../components/public-header";
+import LoginForm from "./login-form";
+
 export default function Page() {
-  return <main className="page"><h1>로그인</h1></main>;
+  return (
+    <>
+      <PublicHeader />
+      <main>
+        <Suspense fallback={null}>
+          <LoginForm />
+        </Suspense>
+      </main>
+    </>
+  );
 }

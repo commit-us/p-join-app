@@ -1,4 +1,5 @@
 import "./globals.css";
+import AuthBoundary from "../components/auth-boundary";
 
 export const metadata = {
   title: "P Join",
@@ -8,7 +9,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body><AuthBoundary>{children}</AuthBoundary></body>
     </html>
   );
 }
