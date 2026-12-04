@@ -1,0 +1,44 @@
+@baseUrl = http://localhost:4000
+@origin = http://localhost:3000
+@projectId = REPLACE_WITH_EXISTING_PROJECT_UUID
+@missingProjectId = 00000000-0000-4000-8000-000000000001
+@csrfToken = REPLACE_WITH_CSRF_TOKEN
+
+# bookmarks.http의 준비 1~3을 완료한 같은 HTTP 클라이언트에서 실행합니다.
+# 로그인 후 받은 data.csrfToken을 위 csrfToken에 넣습니다.
+
+### API-LIKE-01 · 좋아요 등록 · 최초 201 / 재등록 200
+PUT {{baseUrl}}/api/projects/{{projectId}}/like
+Origin: {{origin}}
+X-CSRF-Token: {{csrfToken}}
+
+### API-LIKE-02 · 좋아요 취소 · 200
+DELETE {{baseUrl}}/api/projects/{{projectId}}/like
+Origin: {{origin}}
+X-CSRF-Token: {{csrfToken}}
+
+# 오류 확인
+
+### API-LIKE-01 · 잘못된 프로젝트 ID · 400 INVALID_PROJECT_ID
+PUT {{baseUrl}}/api/projects/not-a-uuid/like
+Origin: {{origin}}
+X-CSRF-Token: {{csrfToken}}
+
+### API-LIKE-01 · 없는 프로젝트 · 404 PROJECT_NOT_FOUND
+PUT {{baseUrl}}/api/projects/{{missingProjectId}}/like
+Origin: {{origin}}
+X-CSRF-Token: {{csrfToken}}
+
+### API-LIKE-01 · 토큰 누락 · 403 INVALID_CSRF_TOKEN
+PUT {{baseUrl}}/api/projects/{{projectId}}/like
+Origin: {{origin}}
+
+### API-LIKE-02 · 허용되지 않은 Origin · 403 INVALID_ORIGIN
+DELETE {{baseUrl}}/api/projects/{{projectId}}/like
+Origin: https://untrusted.example
+X-CSRF-Token: {{csrfToken}}
+
+### API-LIKE-01 · 미로그인 · 401 UNAUTHENTICATED
+# 로그인 쿠키를 지운 뒤 이 요청을 실행합니다.
+PUT {{baseUrl}}/api/projects/{{projectId}}/like
+Origin: {{origin}}
