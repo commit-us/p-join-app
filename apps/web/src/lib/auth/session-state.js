@@ -1,13 +1,27 @@
 const AUTHENTICATED_MARKER = "pjoin:authenticated";
 
 function storage() {
-  return typeof window === "undefined" ? null : window.sessionStorage;
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function markAuthenticated() {
-  storage()?.setItem(AUTHENTICATED_MARKER, "true");
+  try {
+    storage()?.setItem(AUTHENTICATED_MARKER, "true");
+  } catch {
+    // The marker only improves the expired-session message. Authentication
+    // must still succeed when the browser blocks session storage.
+  }
 }
 
 export function wasAuthenticated() {
-  return storage()?.getItem(AUTHENTICATED_MARKER) === "true";
+  try {
+    return storage()?.getItem(AUTHENTICATED_MARKER) === "true";
+  } catch {
+    return false;
+  }
 }
