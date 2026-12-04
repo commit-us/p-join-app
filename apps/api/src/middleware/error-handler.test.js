@@ -22,7 +22,7 @@ test("does not expose unexpected errors in the response or logs", (context) => {
     error: { code: "INTERNAL_SERVER_ERROR", message: "서버에서 오류가 발생했습니다." },
   });
   assert.deepEqual(log.mock.calls[0].arguments, [
-    "처리되지 않은 API 오류", { status: 500, code: "INTERNAL_SERVER_ERROR" },
+    "API 서버 오류", { status: 500, code: "INTERNAL_SERVER_ERROR" },
   ]);
 });
 
