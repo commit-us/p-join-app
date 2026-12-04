@@ -1,0 +1,21 @@
+@baseUrl = http://localhost:4000
+@projectId = REPLACE_WITH_EXISTING_PROJECT_UUID
+@missingProjectId = 00000000-0000-4000-8000-000000000001
+
+# bookmarks.http에서 로그인한 같은 HTTP 클라이언트로 실행합니다.
+
+### 프로젝트별 내 상태 조회
+# 현재는 503 SERVICE_UNAVAILABLE입니다. 지원 조회 연결 후 200을 반환합니다.
+GET {{baseUrl}}/api/projects/{{projectId}}/me
+
+# 오류 확인
+
+### 잘못된 프로젝트 ID · 400 INVALID_PROJECT_ID
+GET {{baseUrl}}/api/projects/not-a-uuid/me
+
+### 없는 프로젝트 · 404 PROJECT_NOT_FOUND
+GET {{baseUrl}}/api/projects/{{missingProjectId}}/me
+
+### 미로그인 · 401 UNAUTHENTICATED
+# 로그인 쿠키를 지운 뒤 이 요청을 실행합니다.
+GET {{baseUrl}}/api/projects/{{projectId}}/me

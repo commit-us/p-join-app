@@ -1,4 +1,7 @@
 import express from "express";
+import bookmarksRouter from "./modules/bookmarks/router.js";
+import likesRouter from "./modules/likes/router.js";
+import projectMyStateRouter from "./modules/projects/my-state-router.js";
 import { MulterError } from "multer";
 import { validateCookieConfiguration } from "./auth/cookies.js";
 import { createCsrfProtection } from "./auth/csrf.js";
@@ -21,7 +24,11 @@ export function createApp({ prisma, storage, publicUploads }) {
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
   if (publicUploads) app.use(publicUploads);
-  const context = [corsAndOrigin, sessionMiddleware(prisma)];
+  const readSession = sessionMiddleware(prisma);
+  const context = [corsAndOrigin, readSession];
+  app.locals.prisma = prisma;
+  app.locals.reactionSession = readSession;
+  app.locals.reactionCsrf = csrf.requireCsrf;
 
   app.options("/health", context);
   app.get("/health", context, (_request, response) => {
@@ -34,6 +41,9 @@ export function createApp({ prisma, storage, publicUploads }) {
   app.use("/api/auth", createAuthRouter(prisma, csrf, context));
   app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context));
+
+  app.use("/api/projects", projectMyStateRouter);
+  app.use("/api", bookmarksRouter, likesRouter);
 
   app.use("/api", (_request, _response, next) => {
     next(ApiError.fromCode("NOT_FOUND"));
