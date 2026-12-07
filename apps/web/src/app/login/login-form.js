@@ -26,6 +26,7 @@ export default function LoginForm() {
   const [serviceError, setServiceError] = useState("");
   const expired = searchParams.get("reason") === "expired";
   const signupSessionFailed = searchParams.get("reason") === "signup-session";
+  const passwordChanged = searchParams.get("reason") === "password-changed";
   const signupHref = `/signup?${new URLSearchParams({ returnTo: destination })}`;
 
   useEffect(() => {
@@ -86,6 +87,9 @@ export default function LoginForm() {
       {expired && <p className={styles.sessionNotice}>로그인이 만료되었습니다. 다시 로그인해 주세요.</p>}
       {signupSessionFailed && (
         <p className={styles.sessionNotice}>계정은 생성되었습니다. 새 계정으로 로그인해 주세요.</p>
+      )}
+      {passwordChanged && (
+        <p className={styles.sessionNotice}>비밀번호가 변경되었습니다. 다시 로그인해 주세요.</p>
       )}
       {serviceError && <p className={styles.serviceError} role="alert">{serviceError}</p>}
 

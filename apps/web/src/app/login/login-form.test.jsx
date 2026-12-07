@@ -106,6 +106,12 @@ describe("LoginForm", () => {
     expect(screen.getByText("계정은 생성되었습니다. 새 계정으로 로그인해 주세요.")).toBeTruthy();
   });
 
+  test("explains that a changed password requires signing in again", () => {
+    mocks.searchParams = new URLSearchParams("reason=password-changed&returnTo=%2Faccount");
+    render(<LoginForm />);
+    expect(screen.getByText("비밀번호가 변경되었습니다. 다시 로그인해 주세요.")).toBeTruthy();
+  });
+
   test("preserves the requested destination in the signup link", () => {
     mocks.searchParams = new URLSearchParams("returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
     render(<LoginForm />);
