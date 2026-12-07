@@ -18,6 +18,14 @@ export function markAuthenticated() {
   }
 }
 
+export function clearAuthenticated() {
+  try {
+    storage()?.removeItem(AUTHENTICATED_MARKER);
+  } catch {
+    // Authentication state is server-owned; this marker only controls messaging.
+  }
+}
+
 export function wasAuthenticated() {
   try {
     return storage()?.getItem(AUTHENTICATED_MARKER) === "true";

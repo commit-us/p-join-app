@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { login, signup } from "./client.js";
+import {
+  changePassword,
+  getProfile,
+  login,
+  signup,
+  updateProfile,
+  uploadProfileAvatar,
+} from "./client.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -98,6 +105,71 @@ describe("authentication client", () => {
       .mockResolvedValueOnce(serviceFailure()));
     await expect(signup(credentials)).rejects.toEqual(expect.objectContaining({
       accountMayExist: true,
+    }));
+  });
+
+  test("reads and updates the current profile through the users API", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { nickname: "테스터" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { nickname: "새닉네임" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getProfile();
+    await updateProfile({ nickname: "새닉네임", bio: null, websiteUrl: null });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/users/me", expect.objectContaining({ cache: "no-store" }));
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/users/me", expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ nickname: "새닉네임", bio: null, websiteUrl: null }),
+    }));
+  });
+
+  test("uploads an avatar as multipart data without setting its content type", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { avatarUrl: "/avatar.webp" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["png"], "avatar.png", { type: "image/png" });
+
+    await uploadProfileAvatar(file);
+
+    const request = fetchMock.mock.calls[1][1];
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/users/me/avatar");
+    expect(request.body).toBeInstanceOf(FormData);
+    expect(request.body.get("image")).toBe(file);
+    expect(request.headers["Content-Type"]).toBeUndefined();
+  });
+
+  test("changes the password with a protected PATCH request", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await changePassword("old-password", "new-password");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/users/me/password", expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ currentPassword: "old-password", newPassword: "new-password" }),
     }));
   });
 });
