@@ -86,6 +86,16 @@ export function parsePasswordChange(input) {
       field: "newPassword",
     });
   }
+  if (hasNullByte(input.currentPassword)) {
+    throw ApiError.fromCode("INVALID_INPUT", "현재 비밀번호를 확인해 주세요.", {
+      field: "currentPassword",
+    });
+  }
+  if (hasNullByte(input.newPassword)) {
+    throw ApiError.fromCode("INVALID_INPUT", "새 비밀번호를 확인해 주세요.", {
+      field: "newPassword",
+    });
+  }
   const newLength = textLength(input.newPassword);
   if (newLength < 8 || newLength > 128) {
     throw ApiError.fromCode("INVALID_INPUT", "새 비밀번호는 8~128자여야 합니다.", { field: "newPassword" });

@@ -29,6 +29,7 @@ export default function LoginForm() {
   const signupHref = `/signup?${new URLSearchParams({ returnTo: destination })}`;
 
   useEffect(() => {
+    if (signupSessionFailed) return undefined;
     let active = true;
     getCurrentUser({ notifyOnUnauthenticated: false })
       .then(() => {
@@ -45,7 +46,7 @@ export default function LoginForm() {
         }
       });
     return () => { active = false; };
-  }, [destination, router]);
+  }, [destination, router, signupSessionFailed]);
 
   const canSubmit = loginId.trim().length > 0 && password.length > 0 && !submitting;
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCredentials } from "./validation.js";
+import { parseCredentials, parsePasswordChange } from "./validation.js";
 
 const validSignup = {
   loginId: "tester_1",
@@ -34,6 +34,15 @@ test("signup rejects malformed and oversized email values without expensive back
     assert.throws(
       () => parseCredentials({ ...validSignup, email }, { signup: true }),
       (error) => error.code === "INVALID_INPUT" && error.field === "email",
+    );
+  }
+});
+
+test("password changes reject null bytes before persistence", () => {
+  for (const field of ["currentPassword", "newPassword"]) {
+    assert.throws(
+      () => parsePasswordChange({ currentPassword: "current-password", newPassword: "new-password", [field]: "safe\0value" }),
+      (error) => error.code === "INVALID_INPUT" && error.field === field,
     );
   }
 });
