@@ -26,6 +26,13 @@ const PROJECT_FIELDS = {
   },
 };
 
+const PUBLIC_PROJECT_FIELDS = {
+  ...PROJECT_FIELDS,
+  ownerId: true,
+  _count: { select: { likes: true } },
+};
+const PUBLIC_OWNER_FIELDS = { id: true, nickname: true, profileImageKey: true };
+
 function fail(code, message) {
   throw ApiError.fromCode(code, message);
 }
@@ -60,6 +67,97 @@ function parsePageValue(value, fallback) {
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 1) fail("INVALID_PAGINATION");
   return number;
+}
+
+function invalidQuery() {
+  throw new ApiError(400, "INVALID_QUERY", "프로젝트 검색 조건을 확인해 주세요.");
+}
+
+function parsePublicCursor(cursor) {
+  if (cursor === undefined) return undefined;
+  if (typeof cursor !== "string" || cursor.length > 160 || !/^[\w-]+$/.test(cursor)) {
+    fail("INVALID_CURSOR", "유효하지 않은 커서입니다.");
+  }
+  try {
+    const bytes = Buffer.from(cursor, "base64url");
+    const { projectId, createdAt } = JSON.parse(bytes.toString("utf8"));
+    const date = new Date(createdAt);
+    if (bytes.toString("base64url") === cursor && isUuid(projectId) && date.toISOString() === createdAt) {
+      return {
+        OR: [
+          { createdAt: { lt: date } },
+          { createdAt: date, id: { lt: projectId } },
+        ],
+      };
+    }
+  } catch {
+    // Malformed payloads use the same public error as invalid cursor fields.
+  }
+  fail("INVALID_CURSOR", "유효하지 않은 커서입니다.");
+}
+
+function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, storage) {
+  return {
+    ...projectResult(project),
+    owner: owner ? {
+      userId: owner.id,
+      nickname: owner.nickname,
+      avatarUrl: owner.profileImageKey ? storage.publicUrl(owner.profileImageKey) : null,
+    } : null,
+    likeCount: _count.likes,
+  };
+}
+
+export async function listPublicProjects(prisma, query, storage) {
+  const { q, techStackIds, sort = "createdAt_desc", limit = "20", cursor, recruitmentStatus } = query;
+  if ((q !== undefined && (typeof q !== "string" || q.length > 100)) ||
+      sort !== "createdAt_desc" || recruitmentStatus !== undefined ||
+      typeof limit !== "string" || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
+    invalidQuery();
+  }
+  const ids = techStackIds === undefined ? [] : [techStackIds].flat();
+  if (ids.some((value) => typeof value !== "string")) invalidQuery();
+  const selectedIds = [...new Set(ids.flatMap((value) => value.split(",")).map((id) => id.trim().toLowerCase()))];
+  if (selectedIds.length > 10 || !selectedIds.every(isUuid)) invalidQuery();
+
+  const keyword = q?.trim().replace(/[\\%_]/g, "\\$&");
+  const cursorFilter = parsePublicCursor(cursor);
+  const pageSize = Number(limit);
+  const projects = await prisma.project.findMany({
+    where: {
+      ...cursorFilter,
+      title: keyword ? { contains: keyword, mode: "insensitive" } : undefined,
+      AND: selectedIds.map((techStackId) => ({ projectTechStacks: { some: { techStackId } } })),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: pageSize + 1,
+    select: { ...PUBLIC_PROJECT_FIELDS, detailDescription: false },
+  });
+  const hasMore = projects.length > pageSize;
+  const items = projects.slice(0, pageSize);
+  const last = items.at(-1);
+  const owners = items.length ? await prisma.user.findMany({
+    where: { id: { in: [...new Set(items.map(({ ownerId }) => ownerId))] } },
+    select: PUBLIC_OWNER_FIELDS,
+  }) : [];
+  const ownersById = new Map(owners.map((owner) => [owner.id, owner]));
+  return {
+    items: items.map((project) => publicProjectResult(project, ownersById.get(project.ownerId), storage)),
+    nextCursor: hasMore
+      ? Buffer.from(JSON.stringify({ projectId: last.id, createdAt: last.createdAt })).toString("base64url")
+      : null,
+  };
+}
+
+export async function getPublicProject(prisma, projectId, storage) {
+  if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
+  const project = await prisma.project.findUnique({
+    where: { id: projectId.toLowerCase() },
+    select: PUBLIC_PROJECT_FIELDS,
+  });
+  if (!project) fail("PROJECT_NOT_FOUND");
+  const owner = await prisma.user.findUnique({ where: { id: project.ownerId }, select: PUBLIC_OWNER_FIELDS });
+  return publicProjectResult(project, owner, storage);
 }
 
 // actorId must come from the caller's verified authentication context.

@@ -387,9 +387,11 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   };
   const createdIds = [];
   const createdProjectIds = [];
+  const createdTechStackIds = [];
   context.after(async () => {
     try {
       if (createdProjectIds.length) await prisma.project.deleteMany({ where: { id: { in: createdProjectIds } } });
+      if (createdTechStackIds.length) await prisma.techStack.deleteMany({ where: { id: { in: createdTechStackIds } } });
       if (createdIds.length) await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
     } finally {
       await prisma.$disconnect();
@@ -437,6 +439,57 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     where: { projectId_userId: { projectId: project.body.data.id, userId: signup.body.data.id } },
   });
   assert.ok(membership);
+  const projectPath = `/api/projects/${project.body.data.id}`;
+  const techStack = await prisma.techStack.create({ data: { name: `React ${tag}` } });
+  createdTechStackIds.push(techStack.id);
+  await prisma.projectTechStack.create({ data: { projectId: project.body.data.id, techStackId: techStack.id } });
+  const publicDetail = await request(app).get(projectPath);
+  assert.equal(publicDetail.status, 200);
+  assert.deepEqual(publicDetail.body.data.owner, {
+    userId: signup.body.data.id, nickname: original.nickname, avatarUrl: null,
+  });
+  assert.equal(publicDetail.body.data.likeCount, 0);
+  assert.equal(publicDetail.body.data.techStacks[0].techStackId, techStack.id);
+  const signedInDetail = await request(app).get(projectPath).set("Cookie", nextSession);
+  assert.deepEqual(signedInDetail.body, publicDetail.body);
+  assert.equal((await request(app).get("/api/projects/me")).status, 401);
+  assert.equal((await request(app).get("/api/projects/invalid")).body.error.code, "INVALID_PROJECT_ID");
+  assert.equal((await request(app).get("/api/projects").query({ limit: 0 })).body.error.code, "INVALID_QUERY");
+  assert.equal((await request(app).get("/api/projects").query({ cursor: "bad" })).body.error.code, "INVALID_CURSOR");
+
+  const anotherTechStack = await prisma.techStack.create({ data: { name: `Docker ${tag}` } });
+  createdTechStackIds.push(anotherTechStack.id);
+  const secondProject = await prisma.project.create({ data: {
+    ownerId: signup.body.data.id,
+    title: "프로젝트 생성 테스트 두 번째",
+    description: "동일한 생성 시각으로 목록 조회와 필터를 검증합니다.",
+    createdAt: new Date(publicDetail.body.data.createdAt),
+    lifecycleStatus: "completed",
+    projectTechStacks: { create: [techStack.id, anotherTechStack.id].map((techStackId, displayOrder) =>
+      ({ techStackId, displayOrder })) },
+  } });
+  createdProjectIds.push(secondProject.id);
+  const query = { q: "  프로젝트 생성 테스트 ", techStackIds: techStack.id, limit: 1 };
+  const firstPage = await request(app).get("/api/projects").query(query);
+  assert.equal(firstPage.status, 200);
+  assert.ok(firstPage.body.data.nextCursor);
+  const secondPage = await request(app).get("/api/projects").query({ ...query, cursor: firstPage.body.data.nextCursor });
+  assert.equal(secondPage.status, 200);
+  assert.equal(secondPage.body.data.nextCursor, null);
+  assert.deepEqual(
+    [...firstPage.body.data.items, ...secondPage.body.data.items].map(({ id }) => id),
+    [project.body.data.id, secondProject.id].sort().reverse(),
+  );
+  const andFilter = await request(app).get("/api/projects").query({
+    techStackIds: [techStack.id, anotherTechStack.id].join(","),
+  });
+  assert.equal(andFilter.status, 200);
+  assert.deepEqual(andFilter.body.data.items.map(({ id }) => id), [secondProject.id]);
+  assert.equal(andFilter.body.data.items[0].lifecycleStatus, "completed");
+  await prisma.project.delete({ where: { id: project.body.data.id } });
+  const missingDetail = await request(app).get(projectPath);
+  assert.equal(missingDetail.status, 404);
+  assert.equal(missingDetail.body.error.code, "PROJECT_NOT_FOUND");
   const other = {
     ...original, loginId: `u_${tag}`, email: `other-${original.email}`, nickname: `Other${tag}`,
   };
