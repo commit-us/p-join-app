@@ -262,10 +262,12 @@
 }
 
 .avatarHelp {
+  width: 144px;
   margin: 9px 0 0;
   color: #696969;
   font-size: 11px;
   line-height: 16px;
+  text-align: center;
 }
 
 .profileFields,
