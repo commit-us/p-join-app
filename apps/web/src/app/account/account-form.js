@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api/client";
 import {
   changePassword,
+  getCurrentUser,
   getProfile,
   updateProfile,
   uploadProfileAvatar,
@@ -137,6 +138,10 @@ export default function AccountForm() {
   }
 
   async function selectAvatar(event) {
+    if (mutationInFlight.current) {
+      event.target.value = "";
+      return;
+    }
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -193,6 +198,26 @@ export default function AccountForm() {
     let profileSaved = false;
     let avatarSaved = !avatarFile;
     saveProfileDraft(userId, values);
+    try {
+      const currentUserPayload = await getCurrentUser();
+      if (currentUserPayload?.data?.id !== userId) {
+        setErrors((current) => ({
+          ...current,
+          form: "로그인한 계정이 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
+        }));
+        setSaving(false);
+        mutationInFlight.current = false;
+        return;
+      }
+    } catch (error) {
+      setErrors((current) => ({
+        ...current,
+        form: requestMessage(error, "현재 로그인 계정을 확인하지 못했습니다. 다시 시도해 주세요."),
+      }));
+      setSaving(false);
+      mutationInFlight.current = false;
+      return;
+    }
     try {
       await updateProfile({
         nickname: values.nickname.trim(),
@@ -260,6 +285,11 @@ export default function AccountForm() {
     setChangingPassword(true);
     setPasswordErrors({});
     try {
+      const currentUserPayload = await getCurrentUser();
+      if (currentUserPayload?.data?.id !== userId) {
+        setPasswordErrors({ form: "로그인한 계정이 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요." });
+        return;
+      }
       await changePassword(passwords.currentPassword, passwords.newPassword);
       setPasswords({ currentPassword: "", newPassword: "" });
       clearAuthenticated();
@@ -309,6 +339,7 @@ export default function AccountForm() {
           <div className={styles.grid}>
             <ProfileDetailsForm
               displayedAvatar={displayedAvatar}
+              disabled={mutationPending}
               errors={errors}
               fileInput={fileInput}
               onAvatarClick={() => fileInput.current?.click()}

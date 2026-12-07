@@ -7,6 +7,7 @@ import { ApiClientError } from "../../lib/api/client.js";
 const mocks = vi.hoisted(() => ({
   changePassword: vi.fn(),
   clearAuthenticated: vi.fn(),
+  getCurrentUser: vi.fn(),
   getProfile: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("../../lib/auth/client", () => ({
   changePassword: mocks.changePassword,
+  getCurrentUser: mocks.getCurrentUser,
   getProfile: mocks.getProfile,
   updateProfile: mocks.updateProfile,
   uploadProfileAvatar: mocks.uploadProfileAvatar,
@@ -48,6 +50,7 @@ const profile = {
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  mocks.getCurrentUser.mockResolvedValue({ data: { id: profile.id } });
   mocks.getProfile.mockResolvedValue({ data: profile });
   mocks.updateProfile.mockResolvedValue({ data: profile });
   mocks.uploadProfileAvatar.mockResolvedValue({ data: { avatarUrl: "/avatar.webp" } });
@@ -102,7 +105,33 @@ describe("AccountForm", () => {
 
     expect(screen.getByText("외부 URL은 2,048자 이내로 입력해 주세요.")).toBeTruthy();
     expect(mocks.updateProfile).not.toHaveBeenCalled();
-    expect(website.getAttribute("maxlength")).toBe("2048");
+    expect(website.getAttribute("maxlength")).toBeNull();
+  });
+
+  test("counts emoji as one nickname character like the API", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    const nickname = await screen.findByLabelText("닉네임");
+    await user.clear(nickname);
+    await user.type(nickname, "😀".repeat(20));
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledWith(expect.objectContaining({
+      nickname: "😀".repeat(20),
+    })));
+  });
+
+  test("blocks profile saving if the authenticated account has changed", async () => {
+    const user = userEvent.setup();
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-2" } });
+    render(<AccountForm />);
+    await screen.findByLabelText("닉네임");
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    expect(await screen.findByText("로그인한 계정이 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.")).toBeTruthy();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    expect(mocks.uploadProfileAvatar).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "프로필 저장" }).disabled).toBe(false);
   });
 
   test("validates the website scheme and bio length before saving", async () => {
@@ -384,6 +413,11 @@ describe("AccountForm", () => {
 
     const passwordButton = screen.getByRole("button", { name: "변경" });
     expect(passwordButton.disabled).toBe(true);
+    expect(screen.getByLabelText("닉네임").disabled).toBe(true);
+    expect(screen.getByLabelText("소개글").disabled).toBe(true);
+    expect(screen.getByLabelText("외부 포트폴리오 URL").disabled).toBe(true);
+    expect(screen.getByLabelText("프로필 사진 변경").disabled).toBe(true);
+    expect(screen.getByLabelText("현재 비밀번호").disabled).toBe(true);
     fireEvent.submit(passwordButton.closest("form"));
     expect(mocks.changePassword).not.toHaveBeenCalled();
     resolveUpdate({ data: profile });

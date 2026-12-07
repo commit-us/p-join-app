@@ -212,7 +212,7 @@
 .accountManagementCard {
   grid-column: 2;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   min-height: 104px;
 }
