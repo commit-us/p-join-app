@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { login } from "./client.js";
+import { login, signup } from "./client.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -45,5 +45,59 @@ describe("authentication client", () => {
       code: "INVALID_RESPONSE",
     });
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  test("sends all signup fields after fetching a CSRF token", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { id: "user-1" } }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const credentials = {
+      loginId: "tester_1",
+      password: "correct-password",
+      email: "tester@example.com",
+      nickname: "테스터",
+    };
+    await signup(credentials);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/auth/signup", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify(credentials),
+      headers: expect.objectContaining({ "X-CSRF-Token": "csrf-token" }),
+    }));
+  });
+
+  test("distinguishes a signup 503 from a CSRF token 503", async () => {
+    const serviceFailure = () => new Response(JSON.stringify({
+      error: { code: "SIGNUP_SESSION_FAILED", message: "unavailable" },
+    }), { status: 503, headers: { "Content-Type": "application/json" } });
+    const credentials = {
+      loginId: "tester_1",
+      password: "correct-password",
+      email: "tester@example.com",
+      nickname: "테스터",
+    };
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(serviceFailure()));
+    const csrfError = await signup(credentials).catch((error) => error);
+    expect(csrfError).toEqual(expect.objectContaining({ status: 503 }));
+    expect(Object.hasOwn(csrfError, "accountMayExist")).toBe(false);
+
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }))
+      .mockResolvedValueOnce(serviceFailure()));
+    await expect(signup(credentials)).rejects.toEqual(expect.objectContaining({
+      accountMayExist: true,
+    }));
   });
 });

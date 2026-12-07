@@ -14,6 +14,7 @@ describe("safeReturnTo", () => {
     for (const value of [
       "//example.com/path",
       "/\\example.com/path",
+      "/%2f%2fexample.com/path",
       "///example.com/path",
       "https://example.com/path",
       "javascript:alert(1)",

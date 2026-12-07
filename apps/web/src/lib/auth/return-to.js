@@ -12,7 +12,14 @@ export function safeReturnTo(value) {
 
   try {
     const url = new URL(value, "https://pjoin.local");
-    if (url.origin !== "https://pjoin.local" || AUTH_ENTRY_PATHS.has(normalizedPathname(url.pathname))) {
+    let decodedPathname;
+    try {
+      decodedPathname = decodeURIComponent(url.pathname);
+    } catch {
+      return DEFAULT_AUTH_DESTINATION;
+    }
+    if (url.origin !== "https://pjoin.local" || decodedPathname.includes("\\") ||
+        decodedPathname.startsWith("//") || AUTH_ENTRY_PATHS.has(normalizedPathname(decodedPathname))) {
       return DEFAULT_AUTH_DESTINATION;
     }
     return `${url.pathname}${url.search}${url.hash}`;
