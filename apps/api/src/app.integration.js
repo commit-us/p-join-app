@@ -440,22 +440,39 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   });
   assert.ok(membership);
   const projectPath = `/api/projects/${project.body.data.id}`;
-  const techStack = await prisma.techStack.create({ data: { name: `React ${tag}` } });
+  const logoUrl = "https://example.test/react.svg";
+  const techStack = await prisma.techStack.create({ data: { name: `React ${tag}`, logoUrl } });
   createdTechStackIds.push(techStack.id);
   await prisma.projectTechStack.create({ data: { projectId: project.body.data.id, techStackId: techStack.id } });
+  await prisma.user.update({ where: { id: signup.body.data.id }, data: { bio: "공개 소개글" } });
   const publicDetail = await request(app).get(projectPath);
   assert.equal(publicDetail.status, 200);
   assert.deepEqual(publicDetail.body.data.owner, {
-    userId: signup.body.data.id, nickname: original.nickname, avatarUrl: null,
+    userId: signup.body.data.id, nickname: original.nickname, avatarUrl: null, bio: "공개 소개글",
   });
   assert.equal(publicDetail.body.data.likeCount, 0);
   assert.equal(publicDetail.body.data.techStacks[0].techStackId, techStack.id);
+  assert.equal(publicDetail.body.data.techStacks[0].officialLogoUrl, logoUrl);
   const signedInDetail = await request(app).get(projectPath).set("Cookie", nextSession);
   assert.deepEqual(signedInDetail.body, publicDetail.body);
   assert.equal((await request(app).get("/api/projects/me")).status, 401);
   assert.equal((await request(app).get("/api/projects/invalid")).body.error.code, "INVALID_PROJECT_ID");
   assert.equal((await request(app).get("/api/projects").query({ limit: 0 })).body.error.code, "INVALID_QUERY");
   assert.equal((await request(app).get("/api/projects").query({ cursor: "bad" })).body.error.code, "INVALID_CURSOR");
+  const invalidSearch = await request(app).get("/api/projects").query({ q: "react\0" });
+  assert.equal(invalidSearch.status, 400);
+  assert.equal(invalidSearch.body.error.code, "INVALID_QUERY");
+  const emojiTitle = "😀".repeat(51);
+  const emojiProject = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: emojiTitle, description: "이모지 제목 검색을 검증하는 프로젝트입니다." });
+  assert.equal(emojiProject.status, 201);
+  createdProjectIds.push(emojiProject.body.data.id);
+  const emojiSearch = await request(app).get("/api/projects").query({ q: `  ${emojiTitle}  ` });
+  assert.equal(emojiSearch.status, 200);
+  assert.deepEqual(emojiSearch.body.data.items.map(({ id }) => id), [emojiProject.body.data.id]);
 
   const anotherTechStack = await prisma.techStack.create({ data: { name: `Docker ${tag}` } });
   createdTechStackIds.push(anotherTechStack.id);
@@ -486,6 +503,34 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(andFilter.status, 200);
   assert.deepEqual(andFilter.body.data.items.map(({ id }) => id), [secondProject.id]);
   assert.equal(andFilter.body.data.items[0].lifecycleStatus, "completed");
+  assert.deepEqual(andFilter.body.data.items[0].techStacks.map(({ officialLogoUrl }) => officialLogoUrl), [logoUrl, null]);
+  const reaction = { userId: signup.body.data.id, projectId: project.body.data.id };
+  await prisma.like.create({ data: reaction });
+  await prisma.bookmark.create({ data: { ...reaction, projectId: secondProject.id } });
+  const signedInList = await request(app).get("/api/projects")
+    .query({ techStackIds: techStack.id }).set("Cookie", nextSession);
+  assert.match(signedInList.headers["cache-control"], /no-store/);
+  const liked = signedInList.body.data.items.find(({ id }) => id === project.body.data.id);
+  const bookmarked = signedInList.body.data.items.find(({ id }) => id === secondProject.id);
+  assert.deepEqual([liked.isLiked, liked.isBookmarked, liked.likeCount], [true, false, 1]);
+  assert.deepEqual([bookmarked.isLiked, bookmarked.isBookmarked], [false, true]);
+  const anonymousList = await request(app).get("/api/projects").query({ techStackIds: techStack.id });
+  assert.ok(anonymousList.body.data.items.every(({ isLiked, isBookmarked }) => !isLiked && !isBookmarked));
+
+  const withdrawn = await prisma.user.create({ data: {
+    nickname: `Withdrawn${tag}`, bio: "비공개 소개글", profileImageKey: "hidden.webp", status: "WITHDRAWN",
+  } });
+  createdIds.push(withdrawn.id);
+  await prisma.project.update({ where: { id: secondProject.id }, data: { ownerId: withdrawn.id } });
+  const withdrawnDetail = await request(app).get(`/api/projects/${secondProject.id}`);
+  assert.deepEqual(withdrawnDetail.body.data.owner, {
+    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null,
+  });
+  assert.equal(Object.hasOwn(withdrawnDetail.body.data, "isLiked"), false);
+  const withdrawnList = await request(app).get("/api/projects").query({ techStackIds: anotherTechStack.id });
+  assert.deepEqual(withdrawnList.body.data.items[0].owner, {
+    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null,
+  });
   await prisma.project.delete({ where: { id: project.body.data.id } });
   const missingDetail = await request(app).get(projectPath);
   assert.equal(missingDetail.status, 404);

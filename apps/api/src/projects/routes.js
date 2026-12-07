@@ -27,8 +27,11 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
   const router = Router();
   for (const path of ["/me", "/", "/:projectId", "/:projectId/status"]) router.options(path, context);
   const [publicContext] = context;
-  router.get("/", publicContext, projectRoute(prisma,
-    (db, _actorId, request) => listPublicProjects(db, request.query, storage),
+  router.get("/", context, (_request, response, next) => {
+    response.set("Cache-Control", "private, no-store");
+    next();
+  }, projectRoute(prisma,
+    (db, actorId, request) => listPublicProjects(db, request.query, storage, actorId),
   ));
   router.get("/me", context, requireAuthentication, projectRoute(prisma,
     (db, actorId, request) => listOwnedProjects(db, actorId, request.query),

@@ -30,8 +30,15 @@ const PUBLIC_PROJECT_FIELDS = {
   ...PROJECT_FIELDS,
   ownerId: true,
   _count: { select: { likes: true } },
+  projectTechStacks: {
+    ...PROJECT_FIELDS.projectTechStacks,
+    select: {
+      ...PROJECT_FIELDS.projectTechStacks.select,
+      techStack: { select: { name: true, logoUrl: true } },
+    },
+  },
 };
-const PUBLIC_OWNER_FIELDS = { id: true, nickname: true, profileImageKey: true };
+const PUBLIC_OWNER_FIELDS = { id: true, nickname: true, profileImageKey: true, status: true };
 
 function fail(code, message) {
   throw ApiError.fromCode(code, message);
@@ -57,6 +64,7 @@ function projectResult({
     techStacks: projectTechStacks.map(({ techStack, ...selection }) => ({
       ...selection,
       name: techStack.name,
+      ...(Object.hasOwn(techStack, "logoUrl") && { officialLogoUrl: techStack.logoUrl }),
     })),
   };
 }
@@ -97,21 +105,24 @@ function parsePublicCursor(cursor) {
 }
 
 function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, storage) {
+  const withdrawn = owner?.status === "WITHDRAWN";
   return {
     ...projectResult(project),
     owner: owner ? {
       userId: owner.id,
-      nickname: owner.nickname,
-      avatarUrl: owner.profileImageKey ? storage.publicUrl(owner.profileImageKey) : null,
+      nickname: withdrawn ? "탈퇴한 사용자" : owner.nickname,
+      avatarUrl: !withdrawn && owner.profileImageKey ? storage.publicUrl(owner.profileImageKey) : null,
+      ...(Object.hasOwn(owner, "bio") && { bio: withdrawn ? null : owner.bio }),
     } : null,
     likeCount: _count.likes,
   };
 }
 
-export async function listPublicProjects(prisma, query, storage) {
+export async function listPublicProjects(prisma, query, storage, actorId) {
   const { q, techStackIds, sort = "createdAt_desc", limit = "20", cursor, recruitmentStatus } = query;
-  if ((q !== undefined && (typeof q !== "string" || q.length > 100)) ||
-      sort !== "createdAt_desc" || recruitmentStatus !== undefined ||
+  if (q !== undefined && typeof q !== "string") invalidQuery();
+  const search = q?.trim() ?? "";
+  if (search.includes("\0") || [...search].length > 100 || sort !== "createdAt_desc" || recruitmentStatus !== undefined ||
       typeof limit !== "string" || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
     invalidQuery();
   }
@@ -120,7 +131,7 @@ export async function listPublicProjects(prisma, query, storage) {
   const selectedIds = [...new Set(ids.flatMap((value) => value.split(",")).map((id) => id.trim().toLowerCase()))];
   if (selectedIds.length > 10 || !selectedIds.every(isUuid)) invalidQuery();
 
-  const keyword = q?.trim().replace(/[\\%_]/g, "\\$&");
+  const keyword = search.replace(/[\\%_]/g, "\\$&");
   const cursorFilter = parsePublicCursor(cursor);
   const pageSize = Number(limit);
   const projects = await prisma.project.findMany({
@@ -131,7 +142,14 @@ export async function listPublicProjects(prisma, query, storage) {
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: pageSize + 1,
-    select: { ...PUBLIC_PROJECT_FIELDS, detailDescription: false },
+    select: {
+      ...PUBLIC_PROJECT_FIELDS,
+      detailDescription: false,
+      ...(actorId && {
+        likes: { where: { userId: actorId }, select: { userId: true }, take: 1 },
+        bookmarks: { where: { userId: actorId }, select: { userId: true }, take: 1 },
+      }),
+    },
   });
   const hasMore = projects.length > pageSize;
   const items = projects.slice(0, pageSize);
@@ -142,7 +160,11 @@ export async function listPublicProjects(prisma, query, storage) {
   }) : [];
   const ownersById = new Map(owners.map((owner) => [owner.id, owner]));
   return {
-    items: items.map((project) => publicProjectResult(project, ownersById.get(project.ownerId), storage)),
+    items: items.map(({ likes, bookmarks, ...project }) => ({
+      ...publicProjectResult(project, ownersById.get(project.ownerId), storage),
+      isLiked: Boolean(likes?.length),
+      isBookmarked: Boolean(bookmarks?.length),
+    })),
     nextCursor: hasMore
       ? Buffer.from(JSON.stringify({ projectId: last.id, createdAt: last.createdAt })).toString("base64url")
       : null,
@@ -156,7 +178,10 @@ export async function getPublicProject(prisma, projectId, storage) {
     select: PUBLIC_PROJECT_FIELDS,
   });
   if (!project) fail("PROJECT_NOT_FOUND");
-  const owner = await prisma.user.findUnique({ where: { id: project.ownerId }, select: PUBLIC_OWNER_FIELDS });
+  const owner = await prisma.user.findUnique({
+    where: { id: project.ownerId },
+    select: { ...PUBLIC_OWNER_FIELDS, bio: true },
+  });
   return publicProjectResult(project, owner, storage);
 }
 
