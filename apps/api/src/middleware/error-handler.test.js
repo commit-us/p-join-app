@@ -42,3 +42,20 @@ test("includes an optional field without changing the error envelope", () => {
     error: { code: "INVALID_INPUT", message: "이메일을 확인해 주세요.", field: "email" },
   });
 });
+
+test("uses the default message registered for a code", () => {
+  const response = responseCapture();
+  errorHandler(ApiError.fromCode("INVALID_PROJECT_ID"), {}, response);
+  assert.equal(response.statusCode, 400);
+  assert.deepEqual(response.body, {
+    error: { code: "INVALID_PROJECT_ID", message: "프로젝트 ID 형식이 올바르지 않습니다." },
+  });
+});
+
+test("uses the message supplied for a domain validation error", () => {
+  const response = responseCapture();
+  const message = "limit은 1 이상 50 이하의 정수여야 합니다.";
+  errorHandler(ApiError.fromCode("INVALID_LIMIT", message), {}, response);
+  assert.equal(response.statusCode, 400);
+  assert.deepEqual(response.body, { error: { code: "INVALID_LIMIT", message } });
+});
