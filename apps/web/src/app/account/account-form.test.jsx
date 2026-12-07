@@ -73,6 +73,8 @@ describe("AccountForm", () => {
     expect(screen.getByDisplayValue("https://example.com")).toBeTruthy();
     expect(screen.getByRole("link", { name: "내 프로젝트" }).getAttribute("href")).toBe("/admin/project");
     expect(document.querySelector(`img[src="/profile-camera.svg"]`)).toBeNull();
+    expect(screen.getByText("준비 중")).toBeTruthy();
+    expect(screen.getByLabelText("기술 스택 검색").disabled).toBe(true);
   });
 
   test("rejects a website URL longer than the server limit before saving", async () => {

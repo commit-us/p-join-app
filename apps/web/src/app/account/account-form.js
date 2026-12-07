@@ -21,6 +21,7 @@ import {
 } from "./account-validation";
 import AuthenticatedHeader from "./authenticated-header";
 import ProfileDetailsForm from "./profile-details-form";
+import TechnologyStackPlaceholder from "./technology-stack-placeholder";
 import styles from "./account.module.css";
 
 const PROFILE_DRAFT_KEY = "pjoin:account-profile-draft";
@@ -327,6 +328,7 @@ export default function AccountForm() {
               passwordVisible={passwordVisible}
               websiteUrl={values.websiteUrl}
             />
+            <TechnologyStackPlaceholder />
           </div>
         </div>
       </main>}

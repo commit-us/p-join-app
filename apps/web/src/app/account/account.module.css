@@ -140,6 +140,75 @@
   background: var(--color-background);
 }
 
+.techStackCard {
+  grid-column: 1;
+  min-height: 174px;
+}
+
+.techStackHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.techStackHeading h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: 22px;
+}
+
+.comingSoon {
+  padding: 3px 8px;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  background: var(--color-subtle-background);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.techStackCard > p {
+  margin: 5px 0 13px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.techStackSearch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fafafa;
+}
+
+.techStackSearch img {
+  flex: 0 0 auto;
+}
+
+.techStackSearch input {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--color-disabled-text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  cursor: not-allowed;
+}
+
+.techStackSearch input::placeholder {
+  color: var(--color-disabled-text);
+  opacity: 1;
+}
+
 .profileCard {
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
@@ -419,6 +488,10 @@
 
   .card {
     min-height: auto;
+  }
+
+  .techStackCard {
+    grid-column: auto;
   }
 }
 
