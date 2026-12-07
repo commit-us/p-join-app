@@ -13,9 +13,9 @@ const API_ERRORS = Object.freeze({
   FILE_TOO_LARGE: { status: 413 },
   STORAGE_UNAVAILABLE: { status: 503 },
   SERVICE_UNAVAILABLE: { status: 503 },
-  SIGNUP_SESSION_FAILED: { status: 503, message: "계정은 생성되었지만 로그인 세션을 저장하지 못했습니다." },
-  NOT_FOUND: { status: 404, message: "요청한 API 경로를 찾을 수 없습니다." },
-  [INTERNAL_SERVER_ERROR]: { status: 500, message: "서버에서 오류가 발생했습니다." },
+  SIGNUP_SESSION_FAILED: { status: 503, defaultMessage: "계정은 생성되었지만 로그인 세션을 저장하지 못했습니다." },
+  NOT_FOUND: { status: 404, defaultMessage: "요청한 API 경로를 찾을 수 없습니다." },
+  [INTERNAL_SERVER_ERROR]: { status: 500, defaultMessage: "서버에서 오류가 발생했습니다." },
 
   INVALID_CURRENT_PASSWORD: { status: 400, defaultMessage: "현재 비밀번호가 올바르지 않습니다." },
   SAME_PASSWORD: { status: 400, defaultMessage: "현재 비밀번호와 다른 비밀번호를 사용해 주세요." },
