@@ -25,11 +25,12 @@ export function parseCredentials(input, { signup = false } = {}) {
     throw ApiError.fromCode("INVALID_INPUT", "비밀번호 입력값을 확인해 주세요.", { field: "password" });
   }
   const validLogin = signup
-    ? AUTH_RULES.loginId.pattern.test(loginId) &&
-      textLength(loginId) >= AUTH_RULES.loginId.minLength && textLength(loginId) <= AUTH_RULES.loginId.maxLength
-    : (AUTH_RULES.loginId.pattern.test(loginId.toLowerCase()) &&
-      textLength(loginId) >= AUTH_RULES.loginId.minLength && textLength(loginId) <= AUTH_RULES.loginId.maxLength) ||
-      AUTH_RULES.email.pattern.test(loginId);
+    ? textLength(loginId) >= AUTH_RULES.loginId.minLength &&
+      textLength(loginId) <= AUTH_RULES.loginId.maxLength && AUTH_RULES.loginId.pattern.test(loginId)
+    : (textLength(loginId) >= AUTH_RULES.loginId.minLength &&
+      textLength(loginId) <= AUTH_RULES.loginId.maxLength &&
+      AUTH_RULES.loginId.pattern.test(loginId.toLowerCase())) ||
+      (textLength(loginId) <= AUTH_RULES.email.maxLength && AUTH_RULES.email.pattern.test(loginId));
   if (!validLogin) {
     const message = signup ? AUTH_MESSAGES.signupLoginId : AUTH_MESSAGES.loginIdentifier;
     throw ApiError.fromCode("INVALID_INPUT", message, { field: "loginId" });
