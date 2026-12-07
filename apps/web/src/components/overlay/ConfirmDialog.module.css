@@ -1,0 +1,38 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.actions button {
+  min-height: 42px;
+  padding: 10px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions button:last-child {
+  border-color: transparent;
+  background: var(--color-text);
+  color: var(--color-background);
+}
+
+.actions button[data-destructive="true"] {
+  background: var(--color-error);
+}
+
+.actions button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.error {
+  margin-top: 12px;
+  color: var(--color-error);
+  font-size: var(--font-size-body);
+}
