@@ -65,7 +65,62 @@ test("signup keeps the created account when session storage fails", async () => 
   };
   await assert.rejects(
     () => signup(prisma, { ...validInput, email: "tester@example.com", nickname: "테스터" }),
-    (error) => error.status === 503 && error.code === "SERVICE_UNAVAILABLE",
+    (error) => error.status === 503 && error.code === "SIGNUP_SESSION_FAILED",
+  );
+  assert.equal(created, true);
+});
+
+test("signup uses an ID-specific validation message", async () => {
+  await assert.rejects(
+    () => signup({}, { ...validInput, loginId: "BAD ID", email: "tester@example.com", nickname: "테스터" }),
+    (error) => error.code === "INVALID_INPUT" && error.field === "loginId" &&
+      error.message === "ID는 영문 소문자, 숫자, 밑줄을 사용해 4~20자여야 합니다.",
+  );
+});
+
+test("signup rejects null bytes and oversized or malformed emails as input errors", async () => {
+  for (const [field, value] of [
+    ["loginId", "test\0er"],
+    ["password", "correct\0password"],
+    ["email", "test\0@example.com"],
+    ["nickname", "테\0스터"],
+  ]) {
+    await assert.rejects(
+      () => signup({}, { ...validInput, email: "tester@example.com", nickname: "테스터", [field]: value }),
+      (error) => error.status === 400 && error.code === "INVALID_INPUT" && error.field === field,
+    );
+  }
+
+  await assert.rejects(
+    () => signup({}, {
+      ...validInput,
+      email: `a@${".".repeat(15000)} `,
+      nickname: "테스터",
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_INPUT" && error.field === "email",
+  );
+});
+
+test("signup reports a session failure when the previous session was concurrently removed", async () => {
+  let created = false;
+  const prisma = {
+    user: {
+      create: async ({ data }) => {
+        created = true;
+        return { id: "00000000-0000-4000-8000-000000000002", authVersion: 0, ...data };
+      },
+    },
+    $transaction: async (callback) => callback({
+      session: {
+        deleteMany: async () => ({ count: 0 }),
+        create: async () => { throw new Error("must not create a replacement session"); },
+      },
+    }),
+  };
+
+  await assert.rejects(
+    () => signup(prisma, { ...validInput, email: "concurrent@example.com", nickname: "동시테스트" }, "previous-session"),
+    (error) => error.status === 503 && error.code === "SIGNUP_SESSION_FAILED",
   );
   assert.equal(created, true);
 });

@@ -27,6 +27,22 @@ export function login(loginId, password) {
   return authenticatedMutation(API_PATHS.login, { loginId, password });
 }
 
+export async function signup({ loginId, password, email, nickname }) {
+  const token = await csrfToken();
+  try {
+    return await apiRequest(API_PATHS.signup, {
+      method: "POST",
+      headers: { "X-CSRF-Token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ loginId, password, email, nickname }),
+    });
+  } catch (error) {
+    if (error instanceof ApiClientError && error.code === "SIGNUP_SESSION_FAILED") {
+      error.accountMayExist = true;
+    }
+    throw error;
+  }
+}
+
 export function logout() {
   return authenticatedMutation(API_PATHS.logout);
 }

@@ -51,7 +51,15 @@ export async function signup(prisma, input, previousSessionId) {
     }
     throw error;
   }
-  const session = await createSession(prisma, user, new Date(), previousSessionId);
+  let session;
+  try {
+    session = await createSession(prisma, user, new Date(), previousSessionId);
+  } catch (error) {
+    if (["SERVICE_UNAVAILABLE", "UNAUTHENTICATED"].includes(error?.code)) {
+      throw ApiError.fromCode("SIGNUP_SESSION_FAILED", undefined, { cause: error });
+    }
+    throw error;
+  }
   return { user, session };
 }
 

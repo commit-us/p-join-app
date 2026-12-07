@@ -13,6 +13,7 @@ const API_ERRORS = Object.freeze({
   FILE_TOO_LARGE: { status: 413 },
   STORAGE_UNAVAILABLE: { status: 503 },
   SERVICE_UNAVAILABLE: { status: 503 },
+  SIGNUP_SESSION_FAILED: { status: 503, defaultMessage: "계정은 생성되었지만 로그인 세션을 저장하지 못했습니다." },
   NOT_FOUND: { status: 404, defaultMessage: "요청한 API 경로를 찾을 수 없습니다." },
   [INTERNAL_SERVER_ERROR]: { status: 500, defaultMessage: "서버에서 오류가 발생했습니다." },
 

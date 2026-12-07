@@ -1,11 +1,6 @@
 import { ApiError } from "../errors.js";
+import { AUTH_MESSAGES, AUTH_RULES, hasNullByte, textLength } from "@pjoin/auth-contract";
 
-const LOGIN_ID = /^[a-z0-9_]{4,20}$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function length(value) {
-  return [...value].length;
-}
 
 export function parseCredentials(input, { signup = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -23,17 +18,28 @@ export function parseCredentials(input, { signup = false } = {}) {
   }
   const loginId = typeof input.loginId === "string" ? input.loginId.trim() : "";
   const password = typeof input.password === "string" ? input.password : "";
-  const validLogin = signup
-    ? LOGIN_ID.test(loginId)
-    : LOGIN_ID.test(loginId.toLowerCase()) || EMAIL.test(loginId);
-  if (!validLogin) {
-    throw ApiError.fromCode("INVALID_INPUT", "ID 또는 이메일을 확인해 주세요.", { field: "loginId" });
+  if (hasNullByte(loginId)) {
+    throw ApiError.fromCode("INVALID_INPUT", "ID 입력값을 확인해 주세요.", { field: "loginId" });
   }
-  if (length(password) < 8 || length(password) > 128) {
-    throw ApiError.fromCode("INVALID_INPUT", "비밀번호는 8~128자여야 합니다.", { field: "password" });
+  if (hasNullByte(password)) {
+    throw ApiError.fromCode("INVALID_INPUT", "비밀번호 입력값을 확인해 주세요.", { field: "password" });
+  }
+  const validLogin = signup
+    ? textLength(loginId) >= AUTH_RULES.loginId.minLength &&
+      textLength(loginId) <= AUTH_RULES.loginId.maxLength && AUTH_RULES.loginId.pattern.test(loginId)
+    : (textLength(loginId) >= AUTH_RULES.loginId.minLength &&
+      textLength(loginId) <= AUTH_RULES.loginId.maxLength &&
+      AUTH_RULES.loginId.pattern.test(loginId.toLowerCase())) ||
+      (textLength(loginId) <= AUTH_RULES.email.maxLength && AUTH_RULES.email.pattern.test(loginId));
+  if (!validLogin) {
+    const message = signup ? AUTH_MESSAGES.signupLoginId : AUTH_MESSAGES.loginIdentifier;
+    throw ApiError.fromCode("INVALID_INPUT", message, { field: "loginId" });
+  }
+  if (textLength(password) < AUTH_RULES.password.minLength || textLength(password) > AUTH_RULES.password.maxLength) {
+    throw ApiError.fromCode("INVALID_INPUT", AUTH_MESSAGES.password, { field: "password" });
   }
   if (!signup) {
-    const identifierField = EMAIL.test(loginId) ? "email" : "loginId";
+    const identifierField = AUTH_RULES.email.pattern.test(loginId) ? "email" : "loginId";
     return {
       identifier: identifierField === "loginId" ? loginId.toLowerCase() : loginId,
       identifierField,
@@ -43,11 +49,17 @@ export function parseCredentials(input, { signup = false } = {}) {
 
   const email = typeof input.email === "string" ? input.email.trim() : "";
   const nickname = typeof input.nickname === "string" ? input.nickname.trim() : "";
-  if (!EMAIL.test(email)) {
-    throw ApiError.fromCode("INVALID_INPUT", "이메일 형식을 확인해 주세요.", { field: "email" });
+  if (hasNullByte(email)) {
+    throw ApiError.fromCode("INVALID_INPUT", "이메일 입력값을 확인해 주세요.", { field: "email" });
   }
-  if (length(nickname) < 2 || length(nickname) > 20) {
-    throw ApiError.fromCode("INVALID_INPUT", "닉네임은 2~20자여야 합니다.", { field: "nickname" });
+  if (textLength(email) > AUTH_RULES.email.maxLength || !AUTH_RULES.email.pattern.test(email)) {
+    throw ApiError.fromCode("INVALID_INPUT", AUTH_MESSAGES.email, { field: "email" });
+  }
+  if (hasNullByte(nickname)) {
+    throw ApiError.fromCode("INVALID_INPUT", "닉네임 입력값을 확인해 주세요.", { field: "nickname" });
+  }
+  if (textLength(nickname) < AUTH_RULES.nickname.minLength || textLength(nickname) > AUTH_RULES.nickname.maxLength) {
+    throw ApiError.fromCode("INVALID_INPUT", AUTH_MESSAGES.nickname, { field: "nickname" });
   }
   return { loginId, password, email, nickname };
 }
@@ -74,7 +86,17 @@ export function parsePasswordChange(input) {
       field: "newPassword",
     });
   }
-  const newLength = length(input.newPassword);
+  if (hasNullByte(input.currentPassword)) {
+    throw ApiError.fromCode("INVALID_INPUT", "현재 비밀번호를 확인해 주세요.", {
+      field: "currentPassword",
+    });
+  }
+  if (hasNullByte(input.newPassword)) {
+    throw ApiError.fromCode("INVALID_INPUT", "새 비밀번호를 확인해 주세요.", {
+      field: "newPassword",
+    });
+  }
+  const newLength = textLength(input.newPassword);
   if (newLength < 8 || newLength > 128) {
     throw ApiError.fromCode("INVALID_INPUT", "새 비밀번호는 8~128자여야 합니다.", { field: "newPassword" });
   }

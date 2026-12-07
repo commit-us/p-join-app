@@ -40,6 +40,20 @@ describe("apiRequest", () => {
     window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
   });
 
+  test("preserves the field attached to validation errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: "DUPLICATE_ACCOUNT", message: "이미 사용 중인 이메일입니다.", field: "email" },
+    }), { status: 409, headers: { "Content-Type": "application/json" } })));
+
+    await expect(apiRequest("/api/auth/signup", { method: "POST" })).rejects.toEqual(
+      expect.objectContaining({
+        status: 409,
+        code: "DUPLICATE_ACCOUNT",
+        field: "email",
+      }),
+    );
+  });
+
   test("maps rejected fetches to a stable network error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     await expect(apiRequest("/api/auth/me")).rejects.toEqual(expect.objectContaining({

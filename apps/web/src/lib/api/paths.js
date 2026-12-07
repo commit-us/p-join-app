@@ -2,6 +2,7 @@
 export const API_PATHS = Object.freeze({
   health: "/health",
   csrfToken: "/api/auth/csrf-token",
+  signup: "/api/auth/signup",
   login: "/api/auth/login",
   logout: "/api/auth/logout",
   me: "/api/auth/me",

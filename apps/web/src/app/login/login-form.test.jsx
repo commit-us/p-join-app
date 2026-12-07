@@ -99,4 +99,17 @@ describe("LoginForm", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/project/123"));
     expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
   });
+
+  test("explains that the account exists after signup session storage fails", () => {
+    mocks.searchParams = new URLSearchParams("reason=signup-session");
+    render(<LoginForm />);
+    expect(screen.getByText("계정은 생성되었습니다. 새 계정으로 로그인해 주세요.")).toBeTruthy();
+  });
+
+  test("preserves the requested destination in the signup link", () => {
+    mocks.searchParams = new URLSearchParams("returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
+    render(<LoginForm />);
+    expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href"))
+      .toBe("/signup?returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
+  });
 });

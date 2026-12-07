@@ -4,14 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AUTH_MESSAGES } from "@pjoin/auth-contract";
 import { ApiClientError } from "../../lib/api/client";
 import { getCurrentUser, login } from "../../lib/auth/client";
 import { safeReturnTo } from "../../lib/auth/return-to";
 import { markAuthenticated } from "../../lib/auth/session-state";
 import styles from "./login.module.css";
 
-const INVALID_CREDENTIALS_MESSAGE = "일치하는 회원 정보를 찾을 수 없어요.";
-const SERVICE_MESSAGE = "일시적인 오류입니다. 잠시 후 다시 시도해 주세요.";
+const INVALID_CREDENTIALS_MESSAGE = AUTH_MESSAGES.invalidCredentials;
+const SERVICE_MESSAGE = AUTH_MESSAGES.serviceUnavailable;
 
 export default function LoginForm() {
   const router = useRouter();
@@ -24,8 +25,11 @@ export default function LoginForm() {
   const [credentialError, setCredentialError] = useState("");
   const [serviceError, setServiceError] = useState("");
   const expired = searchParams.get("reason") === "expired";
+  const signupSessionFailed = searchParams.get("reason") === "signup-session";
+  const signupHref = `/signup?${new URLSearchParams({ returnTo: destination })}`;
 
   useEffect(() => {
+    if (signupSessionFailed) return undefined;
     let active = true;
     getCurrentUser({ notifyOnUnauthenticated: false })
       .then(() => {
@@ -42,7 +46,7 @@ export default function LoginForm() {
         }
       });
     return () => { active = false; };
-  }, [destination, router]);
+  }, [destination, router, signupSessionFailed]);
 
   const canSubmit = loginId.trim().length > 0 && password.length > 0 && !submitting;
 
@@ -80,6 +84,9 @@ export default function LoginForm() {
       <h1 id="login-title" className={styles.title}>로그인</h1>
       <p className={styles.description}>계정에 로그인해 프로젝트 협업을 이어가세요.</p>
       {expired && <p className={styles.sessionNotice}>로그인이 만료되었습니다. 다시 로그인해 주세요.</p>}
+      {signupSessionFailed && (
+        <p className={styles.sessionNotice}>계정은 생성되었습니다. 새 계정으로 로그인해 주세요.</p>
+      )}
       {serviceError && <p className={styles.serviceError} role="alert">{serviceError}</p>}
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
@@ -141,7 +148,7 @@ export default function LoginForm() {
         Google로 계속하기
         <span className={styles.soon}>준비 중</span>
       </button>
-      <p className={styles.signupPrompt}>계정이 없으신가요? <Link href="/signup">회원가입</Link></p>
+      <p className={styles.signupPrompt}>계정이 없으신가요? <Link href={signupHref}>회원가입</Link></p>
     </section>
   );
 }
