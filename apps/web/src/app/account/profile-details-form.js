@@ -22,11 +22,9 @@ export default function ProfileDetailsForm({
             {displayedAvatar
               ? <Image src={displayedAvatar} width={144} height={144} unoptimized alt="현재 프로필 사진 미리보기" />
               : <span>{profileInitial(values.nickname) || "P"}</span>}
-            {displayedAvatar && (
-              <span className={styles.camera} aria-hidden="true">
-                <Image src="/profile-camera.svg" width={16} height={16} alt="" />
-              </span>
-            )}
+            <span className={styles.camera} aria-hidden="true">
+              <Image src="/profile-camera.svg" width={16} height={16} alt="" />
+            </span>
           </button>
           <input ref={fileInput} className={styles.srOnly} type="file" accept="image/png,image/jpeg" onChange={onAvatarSelect} />
           <p className={styles.avatarHelp}>사진을 클릭해 변경<br />PNG/JPG · 최대 5MB</p>
