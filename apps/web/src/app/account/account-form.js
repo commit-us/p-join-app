@@ -11,6 +11,7 @@ import {
 } from "../../lib/auth/client";
 import { clearAuthenticated } from "../../lib/auth/session-state";
 import AccountSecurityCard from "./account-security-card";
+import AccountWithdrawalPlaceholder from "./account-withdrawal-placeholder";
 import {
   ALLOWED_AVATAR_TYPES,
   MAX_AVATAR_BYTES,
@@ -329,6 +330,7 @@ export default function AccountForm() {
               websiteUrl={values.websiteUrl}
             />
             <TechnologyStackPlaceholder />
+            <AccountWithdrawalPlaceholder />
           </div>
         </div>
       </main>}

@@ -209,6 +209,95 @@
   opacity: 1;
 }
 
+.accountManagementCard {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 104px;
+}
+
+.accountManagementCard h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 22px;
+}
+
+.accountManagementCard p {
+  margin: 5px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: 18px;
+}
+
+.withdrawalEntryButton,
+.modalActions button {
+  height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  color: var(--color-text);
+  background: var(--color-background);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.modalOverlay {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  padding: 24px;
+  background: var(--color-modal-overlay);
+  place-items: center;
+}
+
+.withdrawalModal {
+  width: min(520px, 100%);
+  min-height: 202px;
+  padding: 28px;
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+  box-shadow: 0 18px 60px rgba(28, 28, 28, 0.18);
+}
+
+.withdrawalModal h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 20px;
+  font-weight: var(--font-weight-bold);
+  line-height: 26px;
+}
+
+.withdrawalModal > p {
+  margin: 12px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.withdrawalModal .withdrawalNotice {
+  color: var(--color-warning-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.modalActions .withdrawalConfirmButton {
+  border-color: var(--color-text);
+  color: #ffffff;
+  background: var(--color-text);
+}
+
 .profileCard {
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
@@ -497,6 +586,10 @@
   .techStackCard {
     grid-column: auto;
   }
+
+  .accountManagementCard {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 580px) {
@@ -541,6 +634,15 @@
   .passwordRow {
     display: grid;
     gap: 12px;
+  }
+
+  .accountManagementCard {
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  .accountManagementCard p {
+    max-width: 210px;
   }
 
   .secondaryButton {

@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../../lib/api/client.js";
@@ -75,6 +75,23 @@ describe("AccountForm", () => {
     expect(document.querySelector(`img[src="/profile-camera.svg"]`)).toBeNull();
     expect(screen.getByText("준비 중")).toBeTruthy();
     expect(screen.getByLabelText("기술 스택 검색").disabled).toBe(true);
+  });
+
+  test("opens and closes the withdrawal UI without changing account state", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    await screen.findByLabelText("닉네임");
+
+    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    expect(screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "취소" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const modal = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
+    await user.click(within(modal).getByRole("button", { name: "회원 탈퇴" }));
+    expect(screen.getByText("회원 탈퇴 기능은 아직 준비 중입니다.")).toBeTruthy();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
   test("rejects a website URL longer than the server limit before saving", async () => {
