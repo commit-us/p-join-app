@@ -11,6 +11,7 @@ import {
   uploadProfileAvatar,
 } from "../../lib/auth/client";
 import { clearAuthenticated } from "../../lib/auth/session-state";
+import AuthenticatedHeader from "../../components/authenticated-header";
 import AccountSecurityCard from "./account-security-card";
 import AccountWithdrawalPlaceholder from "./account-withdrawal-placeholder";
 import {
@@ -21,7 +22,6 @@ import {
   validatePasswords,
   validateProfile,
 } from "./account-validation";
-import AuthenticatedHeader from "./authenticated-header";
 import ProfileDetailsForm from "./profile-details-form";
 import TechnologyStackPlaceholder from "./technology-stack-placeholder";
 import styles from "./account.module.css";
