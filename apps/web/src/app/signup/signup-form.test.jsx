@@ -74,6 +74,19 @@ describe("SignupForm", () => {
     expect(mocks.signup).not.toHaveBeenCalled();
   });
 
+  test("keeps account creation disabled while a field violates its rule", async () => {
+    const user = userEvent.setup();
+    render(<SignupForm />);
+    await user.type(screen.getByLabelText("ID"), "ABC");
+    await user.type(screen.getByLabelText("비밀번호"), "correct-password");
+    await user.type(screen.getByLabelText("이메일"), "tester@example.com");
+    await user.type(screen.getByLabelText("닉네임"), "테스터");
+
+    expect(screen.getByRole("button", { name: "계정 만들기" }).disabled).toBe(true);
+    expect(screen.getByText(/ID는 영문 소문자/)).toBeTruthy();
+    expect(screen.getByLabelText("ID").getAttribute("aria-invalid")).toBe("true");
+  });
+
   test("rejects null bytes and malformed long emails before submitting", async () => {
     const user = userEvent.setup();
     render(<SignupForm />);

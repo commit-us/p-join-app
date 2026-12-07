@@ -51,7 +51,7 @@ export function parseCredentials(input, { signup = false } = {}) {
   if (hasNullByte(email)) {
     throw ApiError.fromCode("INVALID_INPUT", "이메일 입력값을 확인해 주세요.", { field: "email" });
   }
-  if (!AUTH_RULES.email.pattern.test(email) || textLength(email) > AUTH_RULES.email.maxLength) {
+  if (textLength(email) > AUTH_RULES.email.maxLength || !AUTH_RULES.email.pattern.test(email)) {
     throw ApiError.fromCode("INVALID_INPUT", AUTH_MESSAGES.email, { field: "email" });
   }
   if (hasNullByte(nickname)) {

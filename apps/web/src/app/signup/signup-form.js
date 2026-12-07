@@ -18,9 +18,9 @@ function validate(values) {
   const errors = {};
   if (hasNullByte(values.loginId)) {
     errors.loginId = "ID 입력값을 확인해 주세요.";
-  } else if (!AUTH_RULES.loginId.pattern.test(values.loginId.trim()) ||
-      textLength(values.loginId.trim()) < AUTH_RULES.loginId.minLength ||
-      textLength(values.loginId.trim()) > AUTH_RULES.loginId.maxLength) {
+  } else if (textLength(values.loginId.trim()) < AUTH_RULES.loginId.minLength ||
+      textLength(values.loginId.trim()) > AUTH_RULES.loginId.maxLength ||
+      !AUTH_RULES.loginId.pattern.test(values.loginId.trim())) {
     errors.loginId = AUTH_MESSAGES.signupLoginIdClient;
   }
   if (hasNullByte(values.password)) {
@@ -31,8 +31,8 @@ function validate(values) {
   }
   if (hasNullByte(values.email)) {
     errors.email = "이메일 입력값을 확인해 주세요.";
-  } else if (!AUTH_RULES.email.pattern.test(values.email.trim()) ||
-      textLength(values.email.trim()) > AUTH_RULES.email.maxLength) {
+  } else if (textLength(values.email.trim()) > AUTH_RULES.email.maxLength ||
+      !AUTH_RULES.email.pattern.test(values.email.trim())) {
     errors.email = AUTH_MESSAGES.email;
   }
   const nicknameLength = textLength(values.nickname.trim());
@@ -73,12 +73,19 @@ export default function SignupForm() {
     return () => { active = false; };
   }, [destination, router]);
 
-  const canSubmit = Object.values(values).every((value) => value.length > 0) && !submitting;
+  const validationErrors = validate(values);
+  const canSubmit = Object.values(values).every((value) => value.length > 0) &&
+    Object.keys(validationErrors).length === 0 && !submitting;
   const loginHref = `/login?${new URLSearchParams({ returnTo: destination })}`;
 
   function updateField(field, value) {
-    setValues((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
+    const nextValues = { ...values, [field]: value };
+    const nextErrors = validate(nextValues);
+    setValues(nextValues);
+    setErrors((current) => ({
+      ...current,
+      [field]: nextErrors[field],
+    }));
     setServiceError("");
   }
 
