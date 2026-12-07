@@ -13,13 +13,14 @@ async function csrfToken() {
 async function authenticatedMutation(path, body, { method = "POST" } = {}) {
   const token = await csrfToken();
   const headers = { "X-CSRF-Token": token };
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isFormData) {
     headers["Content-Type"] = "application/json";
   }
   return apiRequest(path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
   });
 }
 
@@ -49,4 +50,26 @@ export function logout() {
 
 export function getCurrentUser({ notifyOnUnauthenticated = true } = {}) {
   return apiRequest(API_PATHS.me, { cache: "no-store" }, { notifyOnUnauthenticated });
+}
+
+export function getProfile() {
+  return apiRequest(API_PATHS.profile, { cache: "no-store" });
+}
+
+export function updateProfile(profile) {
+  return authenticatedMutation(API_PATHS.profile, profile, { method: "PATCH" });
+}
+
+export function uploadProfileAvatar(file) {
+  const body = new FormData();
+  body.append("image", file);
+  return authenticatedMutation(API_PATHS.profileAvatar, body);
+}
+
+export function changePassword(currentPassword, newPassword) {
+  return authenticatedMutation(
+    API_PATHS.profilePassword,
+    { currentPassword, newPassword },
+    { method: "PATCH" },
+  );
 }

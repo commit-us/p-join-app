@@ -1,0 +1,373 @@
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ApiClientError } from "../../lib/api/client.js";
+
+const mocks = vi.hoisted(() => ({
+  changePassword: vi.fn(),
+  clearAuthenticated: vi.fn(),
+  getProfile: vi.fn(),
+  refresh: vi.fn(),
+  replace: vi.fn(),
+  updateProfile: vi.fn(),
+  uploadProfileAvatar: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }),
+}));
+vi.mock("next/image", () => ({
+  default: (props) => {
+    const imageProps = { ...props };
+    delete imageProps.unoptimized;
+    delete imageProps.priority;
+    return React.createElement("img", imageProps);
+  },
+}));
+vi.mock("next/link", () => ({
+  default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
+}));
+vi.mock("../../lib/auth/client", () => ({
+  changePassword: mocks.changePassword,
+  getProfile: mocks.getProfile,
+  updateProfile: mocks.updateProfile,
+  uploadProfileAvatar: mocks.uploadProfileAvatar,
+}));
+vi.mock("../../lib/auth/session-state", () => ({ clearAuthenticated: mocks.clearAuthenticated }));
+
+import AccountForm from "./account-form";
+
+const profile = {
+  id: "user-1",
+  nickname: "민지",
+  bio: "소개글입니다!",
+  websiteUrl: "https://example.com",
+  avatarUrl: null,
+};
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  mocks.getProfile.mockResolvedValue({ data: profile });
+  mocks.updateProfile.mockResolvedValue({ data: profile });
+  mocks.uploadProfileAvatar.mockResolvedValue({ data: { avatarUrl: "/avatar.webp" } });
+  mocks.changePassword.mockResolvedValue(null);
+  vi.stubGlobal("URL", class extends globalThis.URL {});
+  URL.createObjectURL = vi.fn(() => "blob:avatar");
+  URL.revokeObjectURL = vi.fn();
+  vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ close: vi.fn() }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("AccountForm", () => {
+  test("loads the current profile into editable fields", async () => {
+    render(<AccountForm />);
+
+    expect(await screen.findByDisplayValue("민지")).toBeTruthy();
+    expect(screen.getByDisplayValue("소개글입니다!")).toBeTruthy();
+    expect(screen.getByDisplayValue("https://example.com")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "내 프로젝트" }).getAttribute("href")).toBe("/admin/project");
+    expect(document.querySelector(`img[src="/profile-camera.svg"]`)).toBeNull();
+  });
+
+  test("rejects a website URL longer than the server limit before saving", async () => {
+    render(<AccountForm />);
+    const website = await screen.findByLabelText("외부 포트폴리오 URL");
+    fireEvent.change(website, { target: { value: `https://example.com/${"a".repeat(2_100)}` } });
+    fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    expect(screen.getByText("외부 URL은 2,048자 이내로 입력해 주세요.")).toBeTruthy();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    expect(website.getAttribute("maxlength")).toBe("2048");
+  });
+
+  test("validates the website scheme and bio length before saving", async () => {
+    render(<AccountForm />);
+    await screen.findByLabelText("외부 포트폴리오 URL");
+    fireEvent.change(screen.getByLabelText("외부 포트폴리오 URL"), {
+      target: { value: "javascript:alert(1)" },
+    });
+    fireEvent.change(screen.getByLabelText("소개글"), { target: { value: "가".repeat(501) } });
+    fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    expect(screen.getByText("http:// 또는 https://로 시작하는 주소를 입력해 주세요.")).toBeTruthy();
+    expect(screen.getByText("소개글은 500자 이내로 입력해 주세요.")).toBeTruthy();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
+  test("keeps the authenticated header while loading fails and retries", async () => {
+    mocks.getProfile
+      .mockRejectedValueOnce(new ApiClientError(503, "SERVICE_UNAVAILABLE", "unavailable"))
+      .mockResolvedValueOnce({ data: profile });
+    render(<AccountForm />);
+
+    expect(screen.getByRole("link", { name: "P Join 홈" })).toBeTruthy();
+    expect(await screen.findByText("일시적인 오류입니다. 잠시 후 다시 시도해 주세요.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByDisplayValue("민지")).toBeTruthy();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
+  });
+
+  test("restores non-sensitive profile input after an unauthenticated save", async () => {
+    const user = userEvent.setup();
+    mocks.updateProfile.mockRejectedValueOnce(new ApiClientError(
+      401,
+      "UNAUTHENTICATED",
+      "로그인이 필요합니다.",
+    ));
+    const firstRender = render(<AccountForm />);
+    const nickname = await screen.findByLabelText("닉네임");
+    await user.clear(nickname);
+    await user.type(nickname, "복원할닉네임");
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledOnce());
+    firstRender.unmount();
+
+    mocks.updateProfile.mockResolvedValue({ data: profile });
+    render(<AccountForm />);
+    expect(await screen.findByDisplayValue("복원할닉네임")).toBeTruthy();
+    expect(screen.getByText("저장되지 않은 입력을 복원했습니다. 확인 후 다시 저장해 주세요.")).toBeTruthy();
+  });
+
+  test("does not restore another user's saved draft", async () => {
+    const user = userEvent.setup();
+    mocks.updateProfile.mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
+    const firstRender = render(<AccountForm />);
+    const nickname = await screen.findByLabelText("닉네임");
+    await user.clear(nickname);
+    await user.type(nickname, "사용자A초안");
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledOnce());
+    firstRender.unmount();
+
+    mocks.getProfile.mockResolvedValue({
+      data: { ...profile, id: "user-2", nickname: "사용자B" },
+    });
+    render(<AccountForm />);
+    expect(await screen.findByDisplayValue("사용자B")).toBeTruthy();
+    expect(screen.queryByDisplayValue("사용자A초안")).toBeNull();
+    expect(window.sessionStorage.getItem("pjoin:account-profile-draft")).toBeNull();
+  });
+
+  test("saves profile fields and reads the canonical profile again", async () => {
+    const user = userEvent.setup();
+    mocks.getProfile
+      .mockResolvedValueOnce({ data: profile })
+      .mockResolvedValueOnce({ data: { ...profile, nickname: "새닉네임" } });
+    render(<AccountForm />);
+    const nickname = await screen.findByLabelText("닉네임");
+    await user.clear(nickname);
+    await user.type(nickname, "새닉네임");
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledWith({
+      nickname: "새닉네임",
+      bio: "소개글입니다!",
+      websiteUrl: "https://example.com",
+    }));
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+  });
+
+  test("maps duplicate nickname errors to the nickname field", async () => {
+    const user = userEvent.setup();
+    mocks.updateProfile.mockRejectedValue(new ApiClientError(
+      409,
+      "DUPLICATE_NICKNAME",
+      "이미 사용 중인 닉네임입니다.",
+      "nickname",
+    ));
+    render(<AccountForm />);
+    await screen.findByLabelText("닉네임");
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    expect(await screen.findByText("이미 사용 중인 닉네임입니다.")).toBeTruthy();
+    expect(screen.getByLabelText("닉네임").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  test("rejects empty, unsupported, and oversized avatar files before upload", async () => {
+    render(<AccountForm />);
+    await screen.findByLabelText("프로필 사진 변경");
+    const input = document.querySelector('input[type="file"]');
+    fireEvent.change(input, { target: { files: [new File([], "empty.png", { type: "image/png" })] } });
+    expect(screen.getByText("비어 있지 않은 PNG 또는 JPG 이미지를 선택해 주세요.")).toBeTruthy();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { files: [new File(["gif"], "avatar.gif", { type: "image/gif" })] } });
+    expect(screen.getByText("PNG 또는 JPG 이미지만 선택할 수 있습니다.")).toBeTruthy();
+
+    const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "avatar.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [oversized] } });
+    expect(screen.getByText("프로필 사진은 5MB 이하만 선택할 수 있습니다.")).toBeTruthy();
+    expect(mocks.uploadProfileAvatar).not.toHaveBeenCalled();
+  });
+
+  test("rejects an image that cannot be decoded and revokes its preview URL", async () => {
+    vi.mocked(globalThis.createImageBitmap).mockRejectedValueOnce(new Error("decode failed"));
+    render(<AccountForm />);
+    await screen.findByLabelText("프로필 사진 변경");
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      target: { files: [new File(["not-png"], "broken.png", { type: "image/png" })] },
+    });
+
+    expect(await screen.findByText("손상되지 않은 PNG 또는 JPG 이미지를 선택해 주세요.")).toBeTruthy();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:avatar");
+    expect(mocks.uploadProfileAvatar).not.toHaveBeenCalled();
+  });
+
+  test("uploads a selected avatar when the profile is saved", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    await screen.findByLabelText("프로필 사진 변경");
+    const input = document.querySelector('input[type="file"]');
+    const file = new File(["png"], "avatar.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    await waitFor(() => expect(mocks.uploadProfileAvatar).toHaveBeenCalledWith(file));
+  });
+
+  test("shows both the profile error and partial-save notice when only the avatar succeeds", async () => {
+    const user = userEvent.setup();
+    mocks.updateProfile.mockRejectedValue(new ApiClientError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "프로필을 저장할 수 없습니다.",
+    ));
+    render(<AccountForm />);
+    await screen.findByLabelText("프로필 사진 변경");
+    const file = new File(["png"], "avatar.png", { type: "image/png" });
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    expect(await screen.findByText("일시적인 오류입니다. 잠시 후 다시 시도해 주세요.")).toBeTruthy();
+    expect(screen.getByText("일부 항목을 저장했습니다. 오류가 있는 항목을 확인해 주세요.")).toBeTruthy();
+  });
+
+  test("keeps an avatar validation error when saving other profile fields", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    await screen.findByLabelText("프로필 사진 변경");
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      target: { files: [new File([], "empty.png", { type: "image/png" })] },
+    });
+    fireEvent.change(screen.getByLabelText("외부 포트폴리오 URL"), {
+      target: { value: "javascript:invalid" },
+    });
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    expect(await screen.findByText("비어 있지 않은 PNG 또는 JPG 이미지를 선택해 주세요.")).toBeTruthy();
+    expect(screen.getByText("http:// 또는 https://로 시작하는 주소를 입력해 주세요.")).toBeTruthy();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
+  test("submits the profile form with Enter from a text field", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    const nickname = await screen.findByLabelText("닉네임");
+    await user.type(nickname, "{Enter}");
+
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledOnce());
+  });
+
+  test("uses the upload response when the follow-up profile response has no data", async () => {
+    const user = userEvent.setup();
+    mocks.getProfile
+      .mockResolvedValueOnce({ data: profile })
+      .mockResolvedValueOnce({ data: null });
+    render(<AccountForm />);
+    await screen.findByLabelText("프로필 사진 변경");
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      target: { files: [new File(["png"], "avatar.png", { type: "image/png" })] },
+    });
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    await waitFor(() => {
+      const previews = screen.getAllByRole("img", { name: "현재 프로필 사진 미리보기" });
+      expect(previews[0].getAttribute("src")).toBe("/avatar.webp");
+    });
+    expect(screen.getByText("변경 사항은 저장됐지만 최신 프로필을 확인하지 못했습니다. 새로고침해 확인해 주세요.")).toBeTruthy();
+  });
+
+  test("rejects a malformed initial profile response and supports retry", async () => {
+    mocks.getProfile
+      .mockResolvedValueOnce({ data: { nickname: "ID 없음" } })
+      .mockResolvedValueOnce({ data: profile });
+    render(<AccountForm />);
+
+    expect(await screen.findByText("일시적인 오류입니다. 잠시 후 다시 시도해 주세요.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByDisplayValue("민지")).toBeTruthy();
+  });
+
+  test("shows the current-password error beside its field", async () => {
+    const user = userEvent.setup();
+    mocks.changePassword.mockRejectedValue(new ApiClientError(
+      400,
+      "INVALID_CURRENT_PASSWORD",
+      "현재 비밀번호가 올바르지 않습니다.",
+      "currentPassword",
+    ));
+    render(<AccountForm />);
+    await screen.findByLabelText("현재 비밀번호");
+    await user.type(screen.getByLabelText("현재 비밀번호"), "wrong-password");
+    await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.click(screen.getByRole("button", { name: "변경" }));
+
+    expect(await screen.findByText("현재 비밀번호가 올바르지 않습니다.")).toBeTruthy();
+    expect(screen.getByLabelText("현재 비밀번호").getAttribute("aria-describedby"))
+      .toBe("current-password-error");
+  });
+
+  test("toggles both password fields with accessible controls", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    const currentPassword = await screen.findByLabelText("현재 비밀번호");
+    const newPassword = screen.getByLabelText("새 비밀번호");
+
+    await user.click(screen.getByRole("button", { name: "현재 비밀번호 표시" }));
+    await user.click(screen.getByRole("button", { name: "새 비밀번호 표시" }));
+    expect(currentPassword.type).toBe("text");
+    expect(newPassword.type).toBe("text");
+    expect(screen.getByRole("button", { name: "현재 비밀번호 숨기기" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "새 비밀번호 숨기기" })).toBeTruthy();
+  });
+
+  test("clears the session marker and redirects after a password change", async () => {
+    const user = userEvent.setup();
+    render(<AccountForm />);
+    await screen.findByLabelText("현재 비밀번호");
+    await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
+    await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.click(screen.getByRole("button", { name: "변경" }));
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(
+      "/login?returnTo=%2Faccount&reason=password-changed",
+    ));
+    expect(mocks.clearAuthenticated).toHaveBeenCalledOnce();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  test("does not allow a password change while a profile save is pending", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate;
+    mocks.updateProfile.mockReturnValue(new Promise((resolve) => { resolveUpdate = resolve; }));
+    render(<AccountForm />);
+    await screen.findByLabelText("닉네임");
+    await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
+    await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+
+    const passwordButton = screen.getByRole("button", { name: "변경" });
+    expect(passwordButton.disabled).toBe(true);
+    fireEvent.submit(passwordButton.closest("form"));
+    expect(mocks.changePassword).not.toHaveBeenCalled();
+    resolveUpdate({ data: profile });
+    await waitFor(() => expect(screen.getByText("프로필을 저장했습니다.")).toBeTruthy());
+  });
+});

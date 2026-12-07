@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { markAuthenticated, wasAuthenticated } from "./session-state.js";
+import { clearAuthenticated, markAuthenticated, wasAuthenticated } from "./session-state.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -11,6 +11,12 @@ describe("authentication session marker", () => {
     markAuthenticated();
 
     expect(wasAuthenticated()).toBe(true);
+  });
+
+  test("clears the optional authenticated marker", () => {
+    markAuthenticated();
+    clearAuthenticated();
+    expect(wasAuthenticated()).toBe(false);
   });
 
   test("does not interrupt authentication when storage access is denied", () => {
