@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getProfile } from "../lib/auth/client";
+import { getCurrentUser } from "../lib/auth/client";
 import styles from "./authenticated-header.module.css";
 
 function profileInitial(nickname = "") {
@@ -17,29 +17,26 @@ function isPathActive(pathname, prefix) {
 
 export default function AuthenticatedHeader({ avatarUrl, nickname }) {
   const pathname = usePathname();
-  const [loadedProfile, setLoadedProfile] = useState(null);
-  const needsProfile = avatarUrl === undefined || nickname === undefined;
+  const [loadedUser, setLoadedUser] = useState(null);
+  const needsCurrentUser = nickname === undefined;
 
   useEffect(() => {
-    if (!needsProfile) return undefined;
+    if (!needsCurrentUser) return undefined;
     let active = true;
-    getProfile()
+    getCurrentUser()
       .then((payload) => {
         if (active && payload?.data) {
-          setLoadedProfile({
-            avatarUrl: payload.data.avatarUrl ?? null,
-            nickname: payload.data.nickname ?? "",
-          });
+          setLoadedUser({ nickname: payload.data.nickname ?? "" });
         }
       })
       .catch(() => {
         // Header falls back to the default initial when profile loading is unavailable.
       });
     return () => { active = false; };
-  }, [needsProfile]);
+  }, [needsCurrentUser]);
 
-  const resolvedAvatarUrl = avatarUrl !== undefined ? avatarUrl : loadedProfile?.avatarUrl ?? null;
-  const resolvedNickname = nickname !== undefined ? nickname : loadedProfile?.nickname ?? "";
+  const resolvedAvatarUrl = avatarUrl ?? null;
+  const resolvedNickname = nickname !== undefined ? nickname : loadedUser?.nickname ?? "";
   const exploreActive = isPathActive(pathname, "/project");
   const myProjectsActive = isPathActive(pathname, "/admin/project");
   const accountActive = pathname === "/account";
