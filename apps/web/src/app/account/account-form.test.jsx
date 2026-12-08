@@ -263,6 +263,7 @@ describe("AccountForm", () => {
     mocks.getProfile.mockResolvedValue({
       data: { ...profile, id: "user-2", nickname: "사용자B" },
     });
+    mocks.authUser = { id: "user-2" };
     renderAccount();
     expect(await screen.findByDisplayValue("사용자B")).toBeTruthy();
     expect(screen.queryByDisplayValue("사용자A초안")).toBeNull();

@@ -52,8 +52,8 @@ export function getCurrentUser({ notifyOnUnauthenticated = true } = {}) {
   return apiRequest(API_PATHS.me, { cache: "no-store" }, { notifyOnUnauthenticated });
 }
 
-export function getProfile() {
-  return apiRequest(API_PATHS.profile, { cache: "no-store" });
+export function getProfile({ signal } = {}) {
+  return apiRequest(API_PATHS.profile, { cache: "no-store", signal });
 }
 
 export function updateProfile(profile) {
