@@ -29,14 +29,34 @@ describe("apiRequest", () => {
     const listener = vi.fn();
     window.addEventListener(AUTH_EXPIRED_EVENT, listener);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      error: { code: "UNAUTHENTICATED", message: "로그인이 필요합니다." },
+      error: {
+        code: "UNAUTHENTICATED",
+        message: "로그인이 필요합니다.",
+        requestId: "request-123",
+      },
     }), { status: 401, headers: { "Content-Type": "application/json" } })));
 
     await expect(apiRequest("/api/private")).rejects.toEqual(expect.objectContaining({
       status: 401,
       code: "UNAUTHENTICATED",
+      requestId: "request-123",
     }));
     expect(listener).toHaveBeenCalledOnce();
+    window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
+  });
+
+  test("does not announce non-session 401 failures as expired sessions", async () => {
+    const listener = vi.fn();
+    window.addEventListener(AUTH_EXPIRED_EVENT, listener);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: "INVALID_CREDENTIALS", message: "로그인 정보가 올바르지 않습니다." },
+    }), { status: 401, headers: { "Content-Type": "application/json" } })));
+
+    await expect(apiRequest("/api/auth/login")).rejects.toEqual(expect.objectContaining({
+      status: 401,
+      code: "INVALID_CREDENTIALS",
+    }));
+    expect(listener).not.toHaveBeenCalled();
     window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
   });
 

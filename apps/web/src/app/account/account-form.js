@@ -12,6 +12,7 @@ import {
 } from "../../lib/auth/client";
 import { clearAuthenticated } from "../../lib/auth/session-state";
 import { useAuthSession } from "../../components/auth-session";
+import { ApiPageErrorState } from "../../components/page-error-state";
 import AccountSecurityCard from "./account-security-card";
 import AccountWithdrawalPlaceholder from "./account-withdrawal-placeholder";
 import {
@@ -95,7 +96,7 @@ export default function AccountForm() {
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "" });
@@ -105,7 +106,7 @@ export default function AccountForm() {
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
-    setLoadError("");
+    setLoadError(null);
     try {
       const payload = await getProfile();
       const profile = profileFromPayload(payload);
@@ -121,7 +122,7 @@ export default function AccountForm() {
       setAvatarUrl(profile?.avatarUrl ?? null);
       updateAuthenticatedUser({ avatarUrl: profile?.avatarUrl ?? null, nickname: profile?.nickname ?? "" });
     } catch (error) {
-      setLoadError(requestMessage(error, "프로필을 불러오지 못했습니다."));
+      setLoadError(error);
     } finally {
       setLoading(false);
     }
@@ -319,10 +320,7 @@ export default function AccountForm() {
       {loading ? (
         <main className={styles.statusPage} aria-live="polite">프로필을 불러오고 있습니다.</main>
       ) : loadError ? (
-        <main className={styles.statusPage} role="alert">
-          <p>{loadError}</p>
-          <button type="button" onClick={() => void loadProfile()}>다시 시도</button>
-        </main>
+        <ApiPageErrorState error={loadError} onRetry={loadProfile} backHref="/dashboard" />
       ) : <main className={styles.main}>
         <div className={styles.profileForm}>
           <div className={styles.titleRow}>

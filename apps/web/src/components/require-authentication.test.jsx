@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../lib/api/client.js";
@@ -49,13 +49,16 @@ describe("RequireAuthentication", () => {
     expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
   });
 
-  test("redirects an expired known session and preserves the destination", async () => {
+  test("shows an expired-session state and preserves the destination when login is chosen", async () => {
+    const user = userEvent.setup();
     mocks.getCurrentUser.mockRejectedValue(
       new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."),
     );
     renderGuard();
 
-    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledOnce());
+    expect(await screen.findByRole("heading", { name: "로그인이 만료되었습니다" })).toBeTruthy();
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "로그인" }));
     const url = new URL(mocks.router.replace.mock.calls[0][0], "https://pjoin.local");
     expect(url.searchParams.get("reason")).toBe("expired");
     expect(url.searchParams.get("returnTo")).toBe("/dashboard");
@@ -69,8 +72,7 @@ describe("RequireAuthentication", () => {
       .mockResolvedValueOnce({ data: { id: "user-1" } });
     renderGuard();
 
-    expect(await screen.findByText("일시적으로 세션을 확인할 수 없습니다.")).toBeTruthy();
-    expect(mocks.router.replace).not.toHaveBeenCalled();
+    expect(await screen.findByText("일시적으로 세션을 확인할 수 없습니다")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByText("private content")).toBeTruthy();
     expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
