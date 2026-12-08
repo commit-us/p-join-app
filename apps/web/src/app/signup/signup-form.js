@@ -96,7 +96,7 @@ export default function SignupForm() {
         email: values.email.trim(),
         nickname: values.nickname.trim(),
       });
-      setAuthenticatedUser(payload?.data ?? null);
+      await setAuthenticatedUser(payload?.data ?? null);
       router.replace(destination);
       router.refresh();
     } catch (requestError) {

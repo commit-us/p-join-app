@@ -1,16 +1,16 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api/client";
 import {
   changePassword,
-  getCurrentUser,
-  getProfile,
   updateProfile,
   uploadProfileAvatar,
 } from "../../lib/auth/client";
-import { clearAuthenticated } from "../../lib/auth/session-state";
+import { authSessionQueryOptions } from "../../lib/auth/queries";
+import { currentProfileQueryKey, currentProfileQueryOptions } from "../../lib/profile/queries";
 import { useAuthSession } from "../../components/auth-session";
 import { ApiPageErrorState } from "../../components/page-error-state";
 import AccountSecurityCard from "./account-security-card";
@@ -84,11 +84,13 @@ function clearProfileDraft() {
 }
 
 export default function AccountForm() {
+  const queryClient = useQueryClient();
   const router = useRouter();
-  const { setUnauthenticated, updateAuthenticatedUser } = useAuthSession();
+  const { setUnauthenticated, updateAuthenticatedUser, user: authenticatedUser } = useAuthSession();
   const fileInput = useRef(null);
   const avatarSelectionVersion = useRef(0);
   const mutationInFlight = useRef(false);
+  const profileLoadVersion = useRef(0);
   const [userId, setUserId] = useState("");
   const [values, setValues] = useState({ nickname: "", bio: "", websiteUrl: "" });
   const [avatarUrl, setAvatarUrl] = useState(null);
@@ -105,11 +107,13 @@ export default function AccountForm() {
   const [changingPassword, setChangingPassword] = useState(false);
 
   const loadProfile = useCallback(async () => {
+    const loadVersion = ++profileLoadVersion.current;
     setLoading(true);
     setLoadError(null);
     try {
-      const payload = await getProfile();
-      const profile = profileFromPayload(payload);
+      const data = await queryClient.fetchQuery(currentProfileQueryOptions(authenticatedUser?.id));
+      if (profileLoadVersion.current !== loadVersion) return;
+      const profile = profileFromPayload({ data });
       const serverValues = {
         nickname: profile?.nickname ?? "",
         bio: profile?.bio ?? "",
@@ -122,13 +126,22 @@ export default function AccountForm() {
       setAvatarUrl(profile?.avatarUrl ?? null);
       updateAuthenticatedUser({ avatarUrl: profile?.avatarUrl ?? null, nickname: profile?.nickname ?? "" });
     } catch (error) {
-      setLoadError(error);
+      if (profileLoadVersion.current === loadVersion) setLoadError(error);
     } finally {
-      setLoading(false);
+      if (profileLoadVersion.current === loadVersion) setLoading(false);
     }
-  }, [updateAuthenticatedUser]);
+  }, [authenticatedUser?.id, queryClient, updateAuthenticatedUser]);
 
-  useEffect(() => { void loadProfile(); }, [loadProfile]);
+  useEffect(() => {
+    void loadProfile();
+    return () => {
+      profileLoadVersion.current += 1;
+      void queryClient.cancelQueries({
+        queryKey: currentProfileQueryKey(authenticatedUser?.id),
+        exact: true,
+      });
+    };
+  }, [authenticatedUser?.id, loadProfile, queryClient]);
   useEffect(() => () => {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   }, [avatarPreview]);
@@ -202,8 +215,8 @@ export default function AccountForm() {
     let avatarSaved = !avatarFile;
     saveProfileDraft(userId, values);
     try {
-      const currentUserPayload = await getCurrentUser();
-      if (currentUserPayload?.data?.id !== userId) {
+      const session = await queryClient.fetchQuery({ ...authSessionQueryOptions(), staleTime: 0 });
+      if (session?.user?.id !== userId) {
         setErrors((current) => ({
           ...current,
           form: "로그인한 계정이 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
@@ -222,11 +235,12 @@ export default function AccountForm() {
       return;
     }
     try {
-      await updateProfile({
+      const payload = await updateProfile({
         nickname: values.nickname.trim(),
         bio: values.bio.trim() || null,
         websiteUrl: values.websiteUrl.trim() || null,
       });
+      queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), payload?.data ?? null);
       profileSaved = true;
       clearProfileDraft();
     } catch (error) {
@@ -245,7 +259,12 @@ export default function AccountForm() {
         avatarSaved = true;
         setAvatarFile(null);
         setAvatarPreview(null);
-        if (typeof payload?.data?.avatarUrl === "string") setAvatarUrl(payload.data.avatarUrl);
+        if (typeof payload?.data?.avatarUrl === "string") {
+          setAvatarUrl(payload.data.avatarUrl);
+          queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), (current) => current
+            ? { ...current, avatarUrl: payload.data.avatarUrl }
+            : current);
+        }
       } catch (error) {
         setErrors((current) => ({ ...current, avatar: requestMessage(error, "프로필 사진을 저장하지 못했습니다.") }));
       }
@@ -254,8 +273,11 @@ export default function AccountForm() {
     let verificationFailed = false;
     if (profileSaved || (hadAvatarFile && avatarSaved)) {
       try {
-        const payload = await getProfile();
-        const profile = profileFromPayload(payload);
+        const data = await queryClient.fetchQuery({
+          ...currentProfileQueryOptions(authenticatedUser?.id),
+          staleTime: 0,
+        });
+        const profile = profileFromPayload({ data });
         if (profileSaved) {
           setValues({ nickname: profile.nickname, bio: profile.bio ?? "", websiteUrl: profile.websiteUrl ?? "" });
         }
@@ -289,15 +311,14 @@ export default function AccountForm() {
     setChangingPassword(true);
     setPasswordErrors({});
     try {
-      const currentUserPayload = await getCurrentUser();
-      if (currentUserPayload?.data?.id !== userId) {
+      const session = await queryClient.fetchQuery({ ...authSessionQueryOptions(), staleTime: 0 });
+      if (session?.user?.id !== userId) {
         setPasswordErrors({ form: "로그인한 계정이 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요." });
         return;
       }
       await changePassword(passwords.currentPassword, passwords.newPassword);
       setPasswords({ currentPassword: "", newPassword: "" });
-      clearAuthenticated();
-      setUnauthenticated();
+      await setUnauthenticated();
       router.replace("/login?returnTo=%2Faccount&reason=password-changed");
       router.refresh();
     } catch (error) {

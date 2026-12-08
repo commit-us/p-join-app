@@ -1,9 +1,10 @@
 import "./globals.css";
 import { Suspense } from "react";
 import AppHeader from "../components/app-header";
-import { AuthSessionProvider } from "../components/auth-session";
+import { AuthSessionCacheBridge } from "../components/auth-session";
 import InternalNavigationTracker from "../components/internal-navigation-tracker";
 import { ToastProvider } from "../components/toast/ToastProvider";
+import QueryProvider from "../providers/QueryProvider";
 
 export const metadata = {
   title: "P Join",
@@ -14,15 +15,16 @@ export default function RootLayout({ children }) {
   return (
     <html lang="ko">
       <body>
-        <ToastProvider>
-          <AuthSessionProvider>
+        <QueryProvider>
+          <ToastProvider>
+            <AuthSessionCacheBridge />
             <Suspense fallback={null}>
               <InternalNavigationTracker />
             </Suspense>
             <AppHeader />
             {children}
-          </AuthSessionProvider>
-        </ToastProvider>
+          </ToastProvider>
+        </QueryProvider>
       </body>
     </html>
   );

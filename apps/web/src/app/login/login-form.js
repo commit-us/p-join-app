@@ -47,7 +47,7 @@ export default function LoginForm() {
 
     try {
       const payload = await login(loginId, password);
-      setAuthenticatedUser(payload?.data ?? null);
+      await setAuthenticatedUser(payload?.data ?? null);
       router.replace(destination);
       router.refresh();
     } catch (requestError) {

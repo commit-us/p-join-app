@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../lib/api/client.js";
 
 const mocks = vi.hoisted(() => ({
+  clearAuthenticated: vi.fn(),
   getCurrentUser: vi.fn(),
   markAuthenticated: vi.fn(),
   pathname: "/",
@@ -24,15 +25,16 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("../lib/auth/client", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("../lib/auth/session-state", () => ({
+  clearAuthenticated: mocks.clearAuthenticated,
   markAuthenticated: mocks.markAuthenticated,
   wasAuthenticated: mocks.wasAuthenticated,
 }));
 
 import AppHeader from "./app-header";
-import { AuthSessionProvider } from "./auth-session";
+import QueryProvider from "../providers/QueryProvider";
 
 function renderHeader() {
-  return render(<AuthSessionProvider><AppHeader /></AuthSessionProvider>);
+  return render(<QueryProvider><AppHeader /></QueryProvider>);
 }
 
 beforeEach(() => {
@@ -79,4 +81,5 @@ describe("AppHeader", () => {
     expect(screen.queryByRole("link", { name: "로그인" })).toBeNull();
     expect(screen.getAllByRole("banner")).toHaveLength(1);
   });
+
 });
