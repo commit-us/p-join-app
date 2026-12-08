@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { useEffect, useRef } from "react";
 import ProjectSortDropdown from "./ProjectSortDropdown";
 import styles from "../ProjectList.module.css";
@@ -55,10 +56,7 @@ export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister, 
     }}>
       <div className={styles.search}>
         <button type="submit" aria-label="검색">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="2" />
-            <path d="m16 16 4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          <Image src="/ic-search.svg" width={16} height={16} alt="" />
         </button>
         <input
           type="search"

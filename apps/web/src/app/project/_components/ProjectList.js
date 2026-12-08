@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -339,6 +340,7 @@ export default function ProjectList() {
 
           {items?.length === 0 && (
             <div className={styles.feedback}>
+              <Image src="/ic-search-slash.svg" width={24} height={24} alt="" />
               <p>검색 결과가 없습니다.</p>
               {(q || selected.length > 0 || sort !== "createdAt_desc") && <button type="button" onClick={resetConditions}>검색 조건 초기화</button>}
             </div>

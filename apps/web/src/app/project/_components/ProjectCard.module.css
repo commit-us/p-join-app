@@ -114,32 +114,6 @@
   line-height: 20px;
 }
 
-.like svg,
-.bookmark svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.like svg {
-  stroke-width: 2.4px;
-}
-
-.bookmark svg {
-  stroke-width: 2px;
-}
-
-.like[aria-pressed="true"] svg {
-  fill: var(--color-error);
-  stroke: var(--color-error);
-}
-
-.bookmark[aria-pressed="true"] svg {
-  fill: var(--color-accent);
-  stroke: var(--color-accent);
-}
-
 .card h2 a {
   color: inherit;
   text-decoration: none;
@@ -157,15 +131,15 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .reactionIcon[data-motion="like-add"] svg {
+  .reactionIcon[data-motion="like-add"] img {
     animation: like-pop 220ms ease-out;
   }
 
-  .reactionIcon[data-motion="bookmark-add"] svg {
+  .reactionIcon[data-motion="bookmark-add"] img {
     animation: bookmark-drop 220ms ease-out;
   }
 
-  .reactionIcon[data-motion="remove"] svg {
+  .reactionIcon[data-motion="remove"] img {
     animation: reaction-release 140ms ease-out;
   }
 }

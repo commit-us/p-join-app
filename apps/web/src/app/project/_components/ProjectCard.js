@@ -56,18 +56,14 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
           >
             <span key={motion?.reaction === "like" ? motion.sequence : "idle"}
               className={styles.reactionIcon} data-motion={motion?.reaction === "like" ? motion.name : undefined}>
-              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z" />
-            </svg>
+              <Image src={liked ? "/ic-heart.svg" : "/ic-heart-outline.svg"} width={24} height={24} alt="" />
             </span>
             {formattedLikeCount}개
           </button>
           <button type="button" className={styles.bookmark} aria-label="북마크" aria-pressed={bookmarked} disabled={pending} onClick={event => onReaction("bookmark", event.currentTarget)}>
             <span key={motion?.reaction === "bookmark" ? motion.sequence : "idle"}
               className={styles.reactionIcon} data-motion={motion?.reaction === "bookmark" ? motion.name : undefined}>
-              <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 3h14v18l-7-4-7 4V3Z" />
-            </svg>
+              <Image src={bookmarked ? "/ic-bookmark.svg" : "/ic-bookmark-outline.svg"} width={24} height={24} alt="" />
             </span>
           </button>
         </div>
