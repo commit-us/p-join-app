@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./authenticated-header.module.css";
+import NotificationPanel from "./notification-panel";
 
 function profileInitial(nickname = "") {
   return [...nickname.trim()][0] ?? "P";
@@ -40,9 +41,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "" })
           >
             내 프로젝트
           </Link>
-          <span className={styles.notification} aria-label="읽지 않은 알림 0개">
-            <Image src="/notification-bell.svg" width={24} height={24} alt="" />
-          </span>
+          <NotificationPanel />
           <Link
             className={styles.headerAvatar}
             href="/account"

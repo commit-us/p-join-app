@@ -4,7 +4,7 @@ import likesRouter from "./modules/likes/router.js";
 import { MulterError } from "multer";
 import { validateCookieConfiguration } from "./auth/cookies.js";
 import { createCsrfProtection } from "./auth/csrf.js";
-import { sessionMiddleware } from "./auth/middleware.js";
+import { requireAuthentication, sessionMiddleware } from "./auth/middleware.js";
 import { corsAndOrigin } from "./auth/origin.js";
 import { createAuthRouter } from "./auth/routes.js";
 import { ApiError } from "./errors.js";
@@ -13,6 +13,7 @@ import { createProjectsRouter } from "./projects/routes.js";
 import { searchTechStacks } from "./tech-stacks/search.js";
 import { createUsersRouter } from "./users/routes.js";
 import { parseTrustProxy } from "./config.js";
+import { mountCollaboration } from "./modules/collaboration.js";
 
 export function createApp({ prisma, storage, publicUploads }) {
   validateCookieConfiguration();
@@ -42,6 +43,7 @@ export function createApp({ prisma, storage, publicUploads }) {
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
 
   app.use("/api", bookmarksRouter, likesRouter);
+  mountCollaboration(app, { prisma, context, requireAuth: requireAuthentication, requireCsrf: csrf.requireCsrf });
 
   app.use("/api", (_request, _response, next) => {
     next(ApiError.fromCode("NOT_FOUND"));

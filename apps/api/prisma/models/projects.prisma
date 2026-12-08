@@ -21,6 +21,7 @@ model Project {
   lifecycleStatus      ProjectLifecycleStatus @map("lifecycle_status")
   projectTechStacks    ProjectTechStack[]
   projectMembers       ProjectMember[]
+  schedules            Schedule[]
   weeklyGoals          Json?                  @map("weekly_goals") @db.JsonB
   goalsUpdatedBy       String?                @map("goals_updated_by") @db.Uuid
   goalsUpdatedAt       DateTime?              @map("goals_updated_at")

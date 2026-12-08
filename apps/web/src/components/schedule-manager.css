@@ -1,0 +1,8 @@
+.schedules { margin-top: 36px; padding: 28px; border: 1px solid #e4e4eb; border-radius: 16px; }
+.schedules-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.schedules-heading h2 { margin: 0; font-size: 24px; }.schedules-heading p { color: #666; }
+.schedules button { border: 1px solid #ddd; border-radius: 8px; background: white; cursor: pointer; padding: 9px 12px; }
+.schedules button:disabled { opacity: .5; cursor: wait; }.schedules-error { color: #ba2424; }
+.schedule-range { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 20px; }.schedule-range label { display: grid; gap: 6px; font-size: 13px; }.schedule-range input { padding: 8px; border: 1px solid #ccc; border-radius: 8px; font: inherit; }
+.schedule-list { list-style: none; margin: 24px 0; padding: 0; }.schedule-list li { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid #eee; }.schedule-list p { margin: 8px 0; color: #555; }
+.schedule-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }.schedule-form h3 { grid-column: 1 / -1; }.schedule-form label { display: grid; gap: 6px; font-size: 14px; }.schedule-form input, .schedule-form select, .schedule-form textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font: inherit; }
