@@ -20,6 +20,9 @@ const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
 const BOOKMARK_INTENT_TTL_MS = 15 * 60_000;
 
+// The list API accepts UUID filters and returns no matches for an unassigned ID.
+const UNAVAILABLE_TECHNOLOGY_ID = "00000000-0000-0000-0000-000000000000";
+
 const technologyNames = [
   "Python", "FastAPI", "React", "TypeScript", "Next.js",
   "GitHub", "Vue.js", "Node.js", "Supabase", "Figma",
@@ -84,12 +87,13 @@ export default function ProjectList() {
   const idsByName = new Map(catalog.data?.map(({ name, techStackId }) => [
     normalizeTechnology(name), techStackId,
   ]));
-  const technologyIds = selected.map(name => idsByName.get(normalizeTechnology(name))).filter(Boolean);
-  const missingTechnology = catalog.isSuccess && technologyIds.length !== selected.length;
+  const technologyIds = [...new Set(selected.map(name =>
+    idsByName.get(normalizeTechnology(name)) ?? UNAVAILABLE_TECHNOLOGY_ID,
+  ))];
   const userId = user?.userId ?? user?.id ?? null;
   const scope = ["projects", status, userId];
   const waitingForTechnologies = selected.length > 0 && !catalog.isSuccess;
-  const queryEnabled = status !== "checking" && !waitingForTechnologies && !missingTechnology;
+  const queryEnabled = status !== "checking" && !waitingForTechnologies;
   const queryKey = [...scope, q, selected, technologyIds, sort];
   const projects = useInfiniteQuery({
     queryKey,
@@ -297,7 +301,7 @@ export default function ProjectList() {
     });
   }
 
-  const filterError = selected.length > 0 && (catalog.isError || missingTechnology);
+  const filterError = selected.length > 0 && catalog.isError;
   const listError = queryEnabled && projects.isError && !isFetchNextPageError;
   const error = filterError || listError;
   const itemsById = new Map();
@@ -351,9 +355,7 @@ export default function ProjectList() {
               </span>
               <div className={styles.resultsPanelMessage} role="alert">
                 <h2>프로젝트를 불러오지 못했습니다</h2>
-                <p>{missingTechnology
-                  ? "선택한 기술 스택을 찾을 수 없습니다. 필터 설정을 확인해 주세요."
-                  : "검색 조건을 유지했습니다. 네트워크 연결을 확인한 후 다시 시도하세요."}</p>
+                <p>검색 조건을 유지했습니다. 네트워크 연결을 확인한 후 다시 시도하세요.</p>
               </div>
               <button
                 type="button"
