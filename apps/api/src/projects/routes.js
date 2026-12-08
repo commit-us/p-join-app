@@ -6,7 +6,9 @@ import {
   changeOwnedProjectStatus,
   createOwnedProject,
   deleteOwnedProject,
+  getPublicProject,
   listOwnedProjects,
+  listPublicProjects,
   updateOwnedProject,
 } from "./service.js";
 
@@ -21,13 +23,23 @@ function projectRoute(prisma, operation, status = 200) {
   };
 }
 
-export function createProjectsRouter(prisma, requireCsrf, context) {
+export function createProjectsRouter(prisma, requireCsrf, context, storage) {
   const router = Router();
   for (const path of ["/me", "/", "/:projectId", "/:projectId/status"]) router.options(path, context);
+  const [publicContext] = context;
+  router.get("/", context, (_request, response, next) => {
+    response.set("Cache-Control", "private, no-store");
+    next();
+  }, projectRoute(prisma,
+    (db, actorId, request) => listPublicProjects(db, request.query, storage, actorId),
+  ));
   router.get("/me", context, requireAuthentication, projectRoute(prisma,
     (db, actorId, request) => listOwnedProjects(db, actorId, request.query),
   ));
 
+  router.get("/:projectId", publicContext, projectRoute(prisma,
+    (db, _actorId, request) => getPublicProject(db, request.params.projectId, storage),
+  ));
   router.post("/", context, requireAuthentication, requireCsrf, json(), projectRoute(prisma,
     (db, actorId, request) => createOwnedProject(db, actorId, request.body),
     201,

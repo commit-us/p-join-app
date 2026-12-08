@@ -39,7 +39,7 @@ export function createApp({ prisma, storage, publicUploads }) {
 
   app.use("/api/auth", createAuthRouter(prisma, csrf, context));
   app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
-  app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context));
+  app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
 
   app.use("/api", bookmarksRouter, likesRouter);
 
