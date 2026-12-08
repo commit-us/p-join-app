@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AUTH_MESSAGES, AUTH_RULES, hasNullByte, textLength } from "@pjoin/auth-contract";
+import { useAuthSession } from "../../components/auth-session";
 import { ApiClientError } from "../../lib/api/client";
-import { getCurrentUser, signup } from "../../lib/auth/client";
+import { signup } from "../../lib/auth/client";
 import { safeReturnTo } from "../../lib/auth/return-to";
-import { markAuthenticated } from "../../lib/auth/session-state";
 import styles from "./signup.module.css";
 
 const FIELD_NAMES = new Set(["loginId", "password", "email", "nickname"]);
@@ -48,6 +48,7 @@ export default function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const destination = safeReturnTo(searchParams.get("returnTo"));
+  const { setAuthenticatedUser, status } = useAuthSession();
   const [values, setValues] = useState({ loginId: "", password: "", email: "", nickname: "" });
   const [errors, setErrors] = useState({});
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -55,27 +56,13 @@ export default function SignupForm() {
   const [serviceError, setServiceError] = useState("");
 
   useEffect(() => {
-    let active = true;
-    getCurrentUser({ notifyOnUnauthenticated: false })
-      .then(() => {
-        if (active) {
-          markAuthenticated();
-          router.replace(destination);
-        }
-      })
-      .catch((requestError) => {
-        if (!active || requestError.status === 401) return;
-        if (requestError.status >= 500 ||
-            ["NETWORK_ERROR", "INVALID_RESPONSE"].includes(requestError.code)) {
-          setServiceError(SERVICE_MESSAGE);
-        }
-      });
-    return () => { active = false; };
-  }, [destination, router]);
+    if (status === "authenticated") router.replace(destination);
+  }, [destination, router, status]);
 
   const validationErrors = validate(values);
   const canSubmit = Object.values(values).every((value) => value.length > 0) &&
     Object.keys(validationErrors).length === 0 && !submitting;
+  const displayedServiceError = serviceError || (status === "unavailable" ? SERVICE_MESSAGE : "");
   const loginHref = `/login?${new URLSearchParams({ returnTo: destination })}`;
 
   function updateField(field, value) {
@@ -103,13 +90,13 @@ export default function SignupForm() {
     setErrors({});
     setServiceError("");
     try {
-      await signup({
+      const payload = await signup({
         loginId: values.loginId.trim(),
         password: values.password,
         email: values.email.trim(),
         nickname: values.nickname.trim(),
       });
-      markAuthenticated();
+      setAuthenticatedUser(payload?.data ?? null);
       router.replace(destination);
       router.refresh();
     } catch (requestError) {
@@ -137,7 +124,7 @@ export default function SignupForm() {
     <section className={styles.signupSection} aria-labelledby="signup-title">
       <h1 id="signup-title" className={styles.title}>회원가입</h1>
       <p className={styles.description}>계정을 만들고 프로젝트 협업을 시작하세요.</p>
-      {serviceError && <p className={styles.serviceError} role="alert">{serviceError}</p>}
+      {displayedServiceError && <p className={styles.serviceError} role="alert">{displayedServiceError}</p>}
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
         <Field

@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../../lib/api/client.js";
 
 const mocks = vi.hoisted(() => ({
-  getCurrentUser: vi.fn(),
   signup: vi.fn(),
-  markAuthenticated: vi.fn(),
+  setAuthenticatedUser: vi.fn(),
+  status: "unauthenticated",
   replace: vi.fn(),
   refresh: vi.fn(),
   searchParams: new URLSearchParams(),
@@ -22,16 +22,20 @@ vi.mock("next/link", () => ({
   default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
 }));
 vi.mock("../../lib/auth/client", () => ({
-  getCurrentUser: mocks.getCurrentUser,
   signup: mocks.signup,
 }));
-vi.mock("../../lib/auth/session-state", () => ({ markAuthenticated: mocks.markAuthenticated }));
+vi.mock("../../components/auth-session", () => ({
+  useAuthSession: () => ({
+    setAuthenticatedUser: mocks.setAuthenticatedUser,
+    status: mocks.status,
+  }),
+}));
 
 import SignupForm from "./signup-form";
 
 beforeEach(() => {
   mocks.searchParams = new URLSearchParams();
-  mocks.getCurrentUser.mockRejectedValue(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
+  mocks.status = "unauthenticated";
   mocks.signup.mockResolvedValue({ data: { id: "user-1" } });
 });
 
@@ -150,16 +154,16 @@ describe("SignupForm", () => {
     await user.click(screen.getByRole("button", { name: "계정 만들기" }));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/project/123"));
-    expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
+    expect(mocks.setAuthenticatedUser).toHaveBeenCalledWith({ id: "user-1" });
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   test("redirects an existing session away from signup", async () => {
     mocks.searchParams = new URLSearchParams("returnTo=%2Fproject%2F123");
-    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1" } });
+    mocks.status = "authenticated";
     render(<SignupForm />);
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/project/123"));
-    expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
+    expect(mocks.signup).not.toHaveBeenCalled();
   });
 
   test("sends a created account to login when session storage fails", async () => {

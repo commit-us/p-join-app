@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AUTH_MESSAGES } from "@pjoin/auth-contract";
+import { useAuthSession } from "../../components/auth-session";
 import { ApiClientError } from "../../lib/api/client";
-import { getCurrentUser, login } from "../../lib/auth/client";
+import { login } from "../../lib/auth/client";
 import { safeReturnTo } from "../../lib/auth/return-to";
-import { markAuthenticated } from "../../lib/auth/session-state";
 import styles from "./login.module.css";
 
 const INVALID_CREDENTIALS_MESSAGE = AUTH_MESSAGES.invalidCredentials;
@@ -18,6 +18,7 @@ export default function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const destination = safeReturnTo(searchParams.get("returnTo"));
+  const { setAuthenticatedUser, status } = useAuthSession();
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -30,26 +31,12 @@ export default function LoginForm() {
   const signupHref = `/signup?${new URLSearchParams({ returnTo: destination })}`;
 
   useEffect(() => {
-    if (signupSessionFailed) return undefined;
-    let active = true;
-    getCurrentUser({ notifyOnUnauthenticated: false })
-      .then(() => {
-        if (active) {
-          markAuthenticated();
-          router.replace(destination);
-        }
-      })
-      .catch((requestError) => {
-        if (!active || requestError.status === 401) return;
-        if (requestError.status >= 500 ||
-            ["NETWORK_ERROR", "INVALID_RESPONSE"].includes(requestError.code)) {
-          setServiceError(SERVICE_MESSAGE);
-        }
-      });
-    return () => { active = false; };
-  }, [destination, router, signupSessionFailed]);
+    if (signupSessionFailed) return;
+    if (status === "authenticated") router.replace(destination);
+  }, [destination, router, signupSessionFailed, status]);
 
   const canSubmit = loginId.trim().length > 0 && password.length > 0 && !submitting;
+  const displayedServiceError = serviceError || (status === "unavailable" ? SERVICE_MESSAGE : "");
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -59,8 +46,8 @@ export default function LoginForm() {
     setServiceError("");
 
     try {
-      await login(loginId, password);
-      markAuthenticated();
+      const payload = await login(loginId, password);
+      setAuthenticatedUser(payload?.data ?? null);
       router.replace(destination);
       router.refresh();
     } catch (requestError) {
@@ -91,7 +78,7 @@ export default function LoginForm() {
       {passwordChanged && (
         <p className={styles.sessionNotice}>비밀번호가 변경되었습니다. 다시 로그인해 주세요.</p>
       )}
-      {serviceError && <p className={styles.serviceError} role="alert">{serviceError}</p>}
+      {displayedServiceError && <p className={styles.serviceError} role="alert">{displayedServiceError}</p>}
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
         <label className={styles.fieldLabel} htmlFor="loginId">ID 또는 이메일</label>

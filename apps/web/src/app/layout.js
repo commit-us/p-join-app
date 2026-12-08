@@ -1,5 +1,7 @@
 import "./globals.css";
 import AuthBoundary from "../components/auth-boundary";
+import AppHeader from "../components/app-header";
+import { AuthSessionProvider } from "../components/auth-session";
 import { ToastProvider } from "../components/toast/ToastProvider";
 
 export const metadata = {
@@ -12,7 +14,12 @@ export default function RootLayout({ children }) {
     <html lang="ko">
       <body>
         <ToastProvider>
-          <AuthBoundary>{children}</AuthBoundary>
+          <AuthSessionProvider>
+            <AuthBoundary>
+              <AppHeader />
+              {children}
+            </AuthBoundary>
+          </AuthSessionProvider>
         </ToastProvider>
       </body>
     </html>

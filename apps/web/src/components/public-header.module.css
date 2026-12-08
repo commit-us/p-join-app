@@ -26,7 +26,13 @@
   object-fit: contain;
 }
 
-.exploreLink {
+.navigation {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.headerLink {
   color: var(--color-text);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold);
