@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
-import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
+import { getProjects, updateProjectReaction } from "../../../lib/api/projects";
 import { buildLoginHref } from "../../../lib/auth/navigation";
 import styles from "../ProjectList.module.css";
 import LoginPromptDialog from "./LoginPromptDialog";
@@ -20,17 +20,10 @@ const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
 const BOOKMARK_INTENT_TTL_MS = 15 * 60_000;
 
-// The list API accepts UUID filters and returns no matches for an unassigned ID.
-const UNAVAILABLE_TECHNOLOGY_ID = "00000000-0000-0000-0000-000000000000";
-
 const technologyNames = [
   "Python", "FastAPI", "React", "TypeScript", "Next.js",
   "GitHub", "Vue.js", "Node.js", "Supabase", "Figma",
 ];
-
-function normalizeTechnology(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^vuejs$/, "vue");
-}
 
 function readConditions(params) {
   const q = [...(params.get("q") ?? "").trim()].slice(0, 100).join("");
@@ -78,27 +71,14 @@ export default function ProjectList() {
     return () => window.removeEventListener("popstate", restoreConditions);
   }, []);
 
-  const catalog = useQuery({
-    queryKey: ["project-technologies"],
-    queryFn: ({ signal }) => getProjectTechnologies(signal),
-    staleTime: 300_000,
-    retry: false,
-  });
-  const idsByName = new Map(catalog.data?.map(({ name, techStackId }) => [
-    normalizeTechnology(name), techStackId,
-  ]));
-  const technologyIds = [...new Set(selected.map(name =>
-    idsByName.get(normalizeTechnology(name)) ?? UNAVAILABLE_TECHNOLOGY_ID,
-  ))];
   const userId = user?.userId ?? user?.id ?? null;
   const scope = ["projects", status, userId];
-  const waitingForTechnologies = selected.length > 0 && !catalog.isSuccess;
-  const queryEnabled = status !== "checking" && !waitingForTechnologies;
-  const queryKey = [...scope, q, selected, technologyIds, sort];
+  const queryEnabled = status !== "checking";
+  const queryKey = [...scope, q, sort];
   const projects = useInfiniteQuery({
     queryKey,
     initialPageParam: null,
-    queryFn: ({ pageParam, signal }) => getProjects({ q, technologyIds, sort, cursor: pageParam, signal }),
+    queryFn: ({ pageParam, signal }) => getProjects({ q, technologyIds: [], sort, cursor: pageParam, signal }),
     getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) =>
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
@@ -301,9 +281,7 @@ export default function ProjectList() {
     });
   }
 
-  const filterError = selected.length > 0 && catalog.isError;
-  const listError = queryEnabled && projects.isError && !isFetchNextPageError;
-  const error = filterError || listError;
+  const error = queryEnabled && projects.isError && !isFetchNextPageError;
   const itemsById = new Map();
   if (queryEnabled && !error && !projects.isPlaceholderData) {
     for (const page of projects.data?.pages ?? []) {
@@ -360,8 +338,8 @@ export default function ProjectList() {
               <button
                 type="button"
                 className={styles.resultsPanelButton}
-                disabled={filterError ? catalog.isFetching : isFetching}
-                onClick={() => void (filterError ? catalog.refetch() : projects.refetch())}
+                disabled={isFetching}
+                onClick={() => void projects.refetch()}
               >
                 다시 시도
               </button>
@@ -380,9 +358,7 @@ export default function ProjectList() {
                 <h2>검색 결과가 없습니다</h2>
                 <p>{q
                   ? <>‘{q}’에 대한 검색 결과가 없습니다. 다른 검색어로 검색해 보세요.</>
-                  : selected.length > 0
-                    ? "선택한 기술 스택에 맞는 프로젝트가 없습니다. 필터를 변경해 보세요."
-                    : "표시할 프로젝트가 없습니다."}</p>
+                  : "표시할 프로젝트가 없습니다."}</p>
               </div>
               {hasConditions && (
                 <button type="button" className={styles.resultsPanelButton} onClick={resetConditions}>
