@@ -11,6 +11,8 @@ import { buildLoginHref } from "../../../lib/auth/navigation";
 import styles from "../ProjectList.module.css";
 import LoginPromptDialog from "./LoginPromptDialog";
 import ProjectCard from "./ProjectCard";
+import ProjectCardSkeleton from "./ProjectCardSkeleton";
+import skeletonStyles from "./ProjectCardSkeleton.module.css";
 import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
 
@@ -312,6 +314,7 @@ export default function ProjectList() {
     ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
     : undefined;
   const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
+  const skeletonCount = isLoading ? 6 : !error && projects.isFetchingNextPage ? 2 : 0;
   const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
@@ -362,7 +365,9 @@ export default function ProjectList() {
               </button>
             </div>
           )}
-          {isLoading && <p className={styles.feedback} role="status">프로젝트를 불러오는 중입니다.</p>}
+          <p className={skeletonStyles.loadingStatus} role="status">
+            {skeletonCount > 0 && (isLoading ? "프로젝트를 불러오는 중입니다." : "프로젝트를 더 불러오는 중입니다.")}
+          </p>
 
           {isEmpty && (
             <div className={styles.resultsPanel}>
@@ -384,19 +389,19 @@ export default function ProjectList() {
               )}
             </div>
           )}
-          {items?.length > 0 && (
+          {(items?.length > 0 || skeletonCount > 0) && (
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
-              {items.map(project => (
+              {items?.map(project => (
                 <li key={project.id}>
                   <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking"} />
                 </li>
               ))}
+              {Array.from({ length: skeletonCount }, (_, index) => (
+                <ProjectCardSkeleton key={`skeleton-${index}`} />
+              ))}
             </ul>
           )}
           {queryEnabled && items && hasNextPage && <div ref={tail} className={styles.listTail} aria-hidden="true" />}
-          {projects.isFetchingNextPage && (
-            <p className={styles.feedback} role="status">프로젝트를 더 불러오는 중입니다.</p>
-          )}
           {!error && isFetchNextPageError && (
             <div className={styles.feedback} role="alert">
               <p>추가 프로젝트를 불러오지 못했습니다.</p>
