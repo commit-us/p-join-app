@@ -24,6 +24,7 @@ model User {
   withdrawnAt     DateTime?  @map("withdrawn_at")
 
   sessions           Session[]
+  externalAccounts   UserExternalAccount[]
   projectMemberships ProjectMember[]
   likes              Like[]
   bookmarks          Bookmark[]
