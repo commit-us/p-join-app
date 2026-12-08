@@ -19,6 +19,15 @@ vi.mock("../lib/auth/session-state", () => ({
 }));
 
 import RequireAuthentication from "./require-authentication";
+import { AuthSessionProvider } from "./auth-session";
+
+function renderGuard() {
+  return render(
+    <AuthSessionProvider>
+      <RequireAuthentication><p>private content</p></RequireAuthentication>
+    </AuthSessionProvider>,
+  );
+}
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/dashboard");
@@ -31,11 +40,20 @@ afterEach(() => {
 });
 
 describe("RequireAuthentication", () => {
+  test("reuses the provider's single session check for protected content", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });
+    renderGuard();
+
+    expect(await screen.findByText("private content")).toBeTruthy();
+    expect(mocks.getCurrentUser).toHaveBeenCalledOnce();
+    expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
+  });
+
   test("redirects an expired known session and preserves the destination", async () => {
     mocks.getCurrentUser.mockRejectedValue(
       new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."),
     );
-    render(<RequireAuthentication><p>private content</p></RequireAuthentication>);
+    renderGuard();
 
     await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledOnce());
     const url = new URL(mocks.router.replace.mock.calls[0][0], "https://pjoin.local");
@@ -49,7 +67,7 @@ describe("RequireAuthentication", () => {
     mocks.getCurrentUser
       .mockRejectedValueOnce(new ApiClientError(503, "SERVICE_UNAVAILABLE", "unavailable"))
       .mockResolvedValueOnce({ data: { id: "user-1" } });
-    render(<RequireAuthentication><p>private content</p></RequireAuthentication>);
+    renderGuard();
 
     expect(await screen.findByText("일시적으로 세션을 확인할 수 없습니다.")).toBeTruthy();
     expect(mocks.router.replace).not.toHaveBeenCalled();

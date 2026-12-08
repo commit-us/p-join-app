@@ -2,14 +2,17 @@ import Image from "next/image";
 import Link from "next/link";
 import styles from "./public-header.module.css";
 
-export default function PublicHeader() {
+export default function PublicHeader({ showLogin = false }) {
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
         <Link className={styles.logoLink} href="/" aria-label="P Join 홈">
           <Image src="/pjoin-logo.png" width={120} height={40} alt="P Join" priority />
         </Link>
-        <Link className={styles.exploreLink} href="/project">프로젝트 탐색</Link>
+        <nav className={styles.navigation} aria-label="주요 메뉴">
+          <Link className={styles.headerLink} href="/project">프로젝트 탐색</Link>
+          {showLogin && <Link className={styles.headerLink} href="/login">로그인</Link>}
+        </nav>
       </div>
     </header>
   );

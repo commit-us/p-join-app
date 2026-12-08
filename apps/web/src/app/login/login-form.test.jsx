@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../../lib/api/client.js";
 
 const mocks = vi.hoisted(() => ({
-  getCurrentUser: vi.fn(),
   login: vi.fn(),
-  markAuthenticated: vi.fn(),
+  setAuthenticatedUser: vi.fn(),
+  status: "unauthenticated",
   replace: vi.fn(),
   refresh: vi.fn(),
   searchParams: new URLSearchParams(),
@@ -22,16 +22,21 @@ vi.mock("next/link", () => ({
   default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
 }));
 vi.mock("../../lib/auth/client", () => ({
-  getCurrentUser: mocks.getCurrentUser,
   login: mocks.login,
 }));
-vi.mock("../../lib/auth/session-state", () => ({ markAuthenticated: mocks.markAuthenticated }));
+vi.mock("../../components/auth-session", () => ({
+  useAuthSession: () => ({
+    setAuthenticatedUser: mocks.setAuthenticatedUser,
+    status: mocks.status,
+  }),
+}));
 
 import LoginForm from "./login-form";
 
 beforeEach(() => {
   mocks.searchParams = new URLSearchParams();
-  mocks.getCurrentUser.mockRejectedValue(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
+  mocks.status = "unauthenticated";
+  mocks.login.mockResolvedValue({ data: { id: "user-1", nickname: "테스터" } });
 });
 
 afterEach(() => {
@@ -92,12 +97,24 @@ describe("LoginForm", () => {
     expect(screen.getByRole("button", { name: "비밀번호 숨기기" })).toBeTruthy();
   });
 
+  test("stores the authenticated user and returns to the requested page", async () => {
+    const user = userEvent.setup();
+    mocks.searchParams = new URLSearchParams("returnTo=%2Fproject%2F123");
+    render(<LoginForm />);
+    await user.type(screen.getByLabelText("ID 또는 이메일"), "tester_1");
+    await user.type(screen.getByLabelText("비밀번호"), "correct-password");
+    await user.click(screen.getByRole("button", { name: "로그인" }));
+
+    expect(mocks.setAuthenticatedUser).toHaveBeenCalledWith({ id: "user-1", nickname: "테스터" });
+    expect(mocks.replace).toHaveBeenCalledWith("/project/123");
+  });
+
   test("redirects an existing session to the safe return destination", async () => {
     mocks.searchParams = new URLSearchParams("returnTo=%2Fproject%2F123");
-    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1" } });
+    mocks.status = "authenticated";
     render(<LoginForm />);
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/project/123"));
-    expect(mocks.markAuthenticated).toHaveBeenCalledOnce();
+    expect(mocks.login).not.toHaveBeenCalled();
   });
 
   test("explains that the account exists after signup session storage fails", () => {

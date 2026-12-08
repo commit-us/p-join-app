@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api/client";
 import {
   changePassword,
@@ -11,7 +11,7 @@ import {
   uploadProfileAvatar,
 } from "../../lib/auth/client";
 import { clearAuthenticated } from "../../lib/auth/session-state";
-import AuthenticatedHeader from "../../components/authenticated-header";
+import { useAuthSession } from "../../components/auth-session";
 import AccountSecurityCard from "./account-security-card";
 import AccountWithdrawalPlaceholder from "./account-withdrawal-placeholder";
 import {
@@ -84,6 +84,7 @@ function clearProfileDraft() {
 
 export default function AccountForm() {
   const router = useRouter();
+  const { setUnauthenticated, updateAuthenticatedUser } = useAuthSession();
   const fileInput = useRef(null);
   const avatarSelectionVersion = useRef(0);
   const mutationInFlight = useRef(false);
@@ -102,7 +103,7 @@ export default function AccountForm() {
   const [passwordErrors, setPasswordErrors] = useState({});
   const [changingPassword, setChangingPassword] = useState(false);
 
-  async function loadProfile() {
+  const loadProfile = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
@@ -118,14 +119,15 @@ export default function AccountForm() {
       setValues(draft ?? serverValues);
       if (draft) setSaveMessage("저장되지 않은 입력을 복원했습니다. 확인 후 다시 저장해 주세요.");
       setAvatarUrl(profile?.avatarUrl ?? null);
+      updateAuthenticatedUser({ avatarUrl: profile?.avatarUrl ?? null, nickname: profile?.nickname ?? "" });
     } catch (error) {
       setLoadError(requestMessage(error, "프로필을 불러오지 못했습니다."));
     } finally {
       setLoading(false);
     }
-  }
+  }, [updateAuthenticatedUser]);
 
-  useEffect(() => { void loadProfile(); }, []);
+  useEffect(() => { void loadProfile(); }, [loadProfile]);
   useEffect(() => () => {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   }, [avatarPreview]);
@@ -257,6 +259,7 @@ export default function AccountForm() {
           setValues({ nickname: profile.nickname, bio: profile.bio ?? "", websiteUrl: profile.websiteUrl ?? "" });
         }
         setAvatarUrl(profile.avatarUrl ?? null);
+        updateAuthenticatedUser({ avatarUrl: profile.avatarUrl ?? null, nickname: profile.nickname });
       } catch {
         verificationFailed = true;
       }
@@ -293,6 +296,7 @@ export default function AccountForm() {
       await changePassword(passwords.currentPassword, passwords.newPassword);
       setPasswords({ currentPassword: "", newPassword: "" });
       clearAuthenticated();
+      setUnauthenticated();
       router.replace("/login?returnTo=%2Faccount&reason=password-changed");
       router.refresh();
     } catch (error) {
@@ -312,8 +316,6 @@ export default function AccountForm() {
   const mutationPending = saving || changingPassword;
   return (
     <div className={styles.shell}>
-      <AuthenticatedHeader avatarUrl={displayedAvatar} nickname={values.nickname} />
-
       {loading ? (
         <main className={styles.statusPage} aria-live="polite">프로필을 불러오고 있습니다.</main>
       ) : loadError ? (

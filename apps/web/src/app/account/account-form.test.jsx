@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   getProfile: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
+  setUnauthenticated: vi.fn(),
+  updateAuthenticatedUser: vi.fn(),
   updateProfile: vi.fn(),
   uploadProfileAvatar: vi.fn(),
 }));
@@ -38,6 +40,12 @@ vi.mock("../../lib/auth/client", () => ({
   uploadProfileAvatar: mocks.uploadProfileAvatar,
 }));
 vi.mock("../../lib/auth/session-state", () => ({ clearAuthenticated: mocks.clearAuthenticated }));
+vi.mock("../../components/auth-session", () => ({
+  useAuthSession: () => ({
+    setUnauthenticated: mocks.setUnauthenticated,
+    updateAuthenticatedUser: mocks.updateAuthenticatedUser,
+  }),
+}));
 
 import AccountForm from "./account-form";
 
@@ -75,7 +83,6 @@ describe("AccountForm", () => {
     expect(await screen.findByDisplayValue("민지")).toBeTruthy();
     expect(screen.getByDisplayValue("소개글입니다!")).toBeTruthy();
     expect(screen.getByDisplayValue("https://example.com")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "내 프로젝트" }).getAttribute("href")).toBe("/admin/project");
     expect(document.querySelector(`img[src="/profile-camera.svg"]`)).toBeTruthy();
     expect(screen.getByText("준비 중")).toBeTruthy();
     expect(screen.getByLabelText("기술 스택 검색").disabled).toBe(true);
@@ -149,13 +156,12 @@ describe("AccountForm", () => {
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
-  test("keeps the authenticated header while loading fails and retries", async () => {
+  test("keeps the account screen available while loading fails and retries", async () => {
     mocks.getProfile
       .mockRejectedValueOnce(new ApiClientError(503, "SERVICE_UNAVAILABLE", "unavailable"))
       .mockResolvedValueOnce({ data: profile });
     render(<AccountForm />);
 
-    expect(screen.getByRole("link", { name: "P Join 홈" })).toBeTruthy();
     expect(await screen.findByText("일시적인 오류입니다. 잠시 후 다시 시도해 주세요.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByDisplayValue("민지")).toBeTruthy();
@@ -399,6 +405,7 @@ describe("AccountForm", () => {
       "/login?returnTo=%2Faccount&reason=password-changed",
     ));
     expect(mocks.clearAuthenticated).toHaveBeenCalledOnce();
+    expect(mocks.setUnauthenticated).toHaveBeenCalledOnce();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 

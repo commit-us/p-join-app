@@ -3,8 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { getCurrentUser } from "../lib/auth/client";
 import styles from "./authenticated-header.module.css";
 
 function profileInitial(nickname = "") {
@@ -15,28 +13,8 @@ function isPathActive(pathname, prefix) {
   return pathname === prefix || Boolean(pathname?.startsWith(`${prefix}/`));
 }
 
-export default function AuthenticatedHeader({ avatarUrl, nickname }) {
+export default function AuthenticatedHeader({ avatarUrl = null, nickname = "" }) {
   const pathname = usePathname();
-  const [loadedUser, setLoadedUser] = useState(null);
-  const needsCurrentUser = nickname === undefined;
-
-  useEffect(() => {
-    if (!needsCurrentUser) return undefined;
-    let active = true;
-    getCurrentUser()
-      .then((payload) => {
-        if (active && payload?.data) {
-          setLoadedUser({ nickname: payload.data.nickname ?? "" });
-        }
-      })
-      .catch(() => {
-        // Header falls back to the default initial when profile loading is unavailable.
-      });
-    return () => { active = false; };
-  }, [needsCurrentUser]);
-
-  const resolvedAvatarUrl = avatarUrl ?? null;
-  const resolvedNickname = nickname !== undefined ? nickname : loadedUser?.nickname ?? "";
   const exploreActive = isPathActive(pathname, "/project");
   const myProjectsActive = isPathActive(pathname, "/admin/project");
   const accountActive = pathname === "/account";
@@ -71,9 +49,9 @@ export default function AuthenticatedHeader({ avatarUrl, nickname }) {
             aria-label="내 프로필"
             aria-current={accountActive ? "page" : undefined}
           >
-            {resolvedAvatarUrl
-              ? <Image src={resolvedAvatarUrl} width={40} height={40} unoptimized alt="" />
-              : profileInitial(resolvedNickname)}
+            {avatarUrl
+              ? <Image src={avatarUrl} width={40} height={40} unoptimized alt="" />
+              : profileInitial(nickname)}
           </Link>
         </nav>
       </div>
