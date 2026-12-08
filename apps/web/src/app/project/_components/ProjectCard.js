@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { formatUpdatedAgo } from "../../../lib/format-updated-ago";
 import styles from "./ProjectCard.module.css";
 
 const likeCountFormat = new Intl.NumberFormat("ko-KR");
@@ -18,7 +19,8 @@ const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 export default function ProjectCard({ project, onReaction, pending }) {
   const { id, title, description, lifecycleStatus, recruitmentEndAt, owner, updatedAt,
     likeCount, isLiked: liked, isBookmarked: bookmarked, techStacks } = project;
-  const today = dateFormat.format(new Date());
+  const now = new Date();
+  const today = dateFormat.format(now);
   const remaining = recruitmentEndAt
     ? (Date.parse(recruitmentEndAt) - Date.parse(today)) / 86_400_000
     : null;
@@ -42,7 +44,7 @@ export default function ProjectCard({ project, onReaction, pending }) {
       </ul>
 
       <div className={styles.footer}>
-        <p className={styles.metadata}>{owner?.nickname ?? "작성자 정보 없음"} · 업데이트 {updatedAt ? dateFormat.format(new Date(updatedAt)) : "—"}</p>
+        <p className={styles.metadata}>{owner?.nickname ?? "작성자 정보 없음"} · 업데이트 {formatUpdatedAgo(updatedAt, now)}</p>
         <div className={styles.reactions}>
           <button
             type="button"
