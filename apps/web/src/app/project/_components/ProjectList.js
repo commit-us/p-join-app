@@ -47,6 +47,7 @@ function applyPendingReaction(project, pending) {
 export default function ProjectList() {
   const router = useRouter();
   const [recruitmentStatus, setRecruitmentStatus] = useState("all");
+  const [searchPending, setSearchPending] = useState(false);
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
   const queryClient = useQueryClient();
@@ -65,6 +66,7 @@ export default function ProjectList() {
 
   useEffect(() => {
     function restoreConditions() {
+      setSearchPending(false);
       setConditions(readConditions(new URLSearchParams(window.location.search)));
     }
     window.addEventListener("popstate", restoreConditions);
@@ -90,7 +92,7 @@ export default function ProjectList() {
   const scrollIntent = useRef({ key: null, movedDown: false });
   const scrollKey = JSON.stringify(queryKey);
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = projects;
-  const canAutoLoad = queryEnabled && hasNextPage && !isFetching && !projects.isError;
+  const canAutoLoad = !searchPending && queryEnabled && hasNextPage && !isFetching && !projects.isError;
 
   useEffect(() => {
     if (scrollIntent.current.key !== scrollKey) {
@@ -165,7 +167,7 @@ export default function ProjectList() {
     },
   });
 
-  function updateConditions(query, technologies, { replace = false, sort: nextSort } = {}) {
+  function updateConditions(query, technologies, { replace = false, sort: nextSort, resetResults = false } = {}) {
     const current = new URLSearchParams(window.location.search);
     const next = new URLSearchParams(current);
     next.delete("q");
@@ -176,6 +178,9 @@ export default function ProjectList() {
     if (keyword) next.set("q", keyword);
     technologies.forEach(name => next.append("tech", name));
     const conditions = readConditions(next);
+    if (resetResults) {
+      void queryClient.resetQueries({ queryKey: [...scope, conditions.q, conditions.sort], exact: true });
+    }
     setConditions(previous => previous.q === conditions.q && previous.sort === conditions.sort &&
       previous.selected.join() === conditions.selected.join() ? previous : conditions);
     const search = next.toString();
@@ -191,6 +196,7 @@ export default function ProjectList() {
   }
 
   function resetConditions() {
+    setSearchPending(false);
     setRecruitmentStatus("all");
     resetSearch();
     updateConditions("", [], { sort: "createdAt_desc" });
@@ -281,7 +287,7 @@ export default function ProjectList() {
     });
   }
 
-  const error = queryEnabled && projects.isError && !isFetchNextPageError;
+  const error = !searchPending && queryEnabled && projects.isError && !isFetchNextPageError;
   const itemsById = new Map();
   if (queryEnabled && !error && !projects.isPlaceholderData) {
     for (const page of projects.data?.pages ?? []) {
@@ -292,10 +298,10 @@ export default function ProjectList() {
   }
   const pendingReaction = reaction.isPending && status === "authenticated" &&
     reaction.variables.scope[2] === userId ? reaction.variables : null;
-  const items = projects.data && queryEnabled && !error
+  const items = !searchPending && projects.data && queryEnabled && !error
     ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
     : undefined;
-  const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
+  const isLoading = !error && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
   const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
   const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
@@ -308,9 +314,11 @@ export default function ProjectList() {
         onSortChange={value => updateConditions(q, selected, { sort: value })}
         query={q}
         resetVersion={resetVersion}
+        onSearchStart={() => setSearchPending(true)}
         onSearch={(value, options) => {
+          setSearchPending(false);
           const current = new URLSearchParams(window.location.search);
-          updateConditions(value, current.getAll("tech"), options);
+          updateConditions(value, current.getAll("tech"), { ...options, resetResults: true });
         }}
         onRegister={() => { if (!requireLogin("/new-project")) router.push("/new-project"); }}
       />
@@ -380,7 +388,7 @@ export default function ProjectList() {
             </ul>
           )}
           {queryEnabled && items && hasNextPage && <div ref={tail} className={styles.listTail} aria-hidden="true" />}
-          {!error && isFetchNextPageError && (
+          {!isLoading && !error && isFetchNextPageError && (
             <div className={styles.feedback} role="alert">
               <p>추가 프로젝트를 불러오지 못했습니다.</p>
               <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>다시 시도</button>

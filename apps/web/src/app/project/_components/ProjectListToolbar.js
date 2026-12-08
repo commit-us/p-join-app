@@ -4,7 +4,7 @@ import styles from "../ProjectList.module.css";
 
 const SEARCH_DELAY_MS = 500;
 
-export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister, sort, onSortChange }) {
+export function ProjectListToolbar({ query, resetVersion, onSearchStart, onSearch, onRegister, sort, onSortChange }) {
   const timeout = useRef(null);
   const composing = useRef(false);
   const searchInput = useRef(null);
@@ -61,13 +61,17 @@ export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister, 
         name="q"
         ref={searchInput}
         defaultValue={query}
-        onInput={event => schedule(event.currentTarget.value)}
+        onInput={event => {
+          onSearchStart();
+          schedule(event.currentTarget.value);
+        }}
         onCompositionStart={() => {
           composing.current = true;
           clearTimeout(timeout.current);
         }}
         onCompositionEnd={event => {
           composing.current = false;
+          onSearchStart();
           schedule(event.currentTarget.value);
         }}
       />
