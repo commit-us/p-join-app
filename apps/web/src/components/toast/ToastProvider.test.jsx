@@ -20,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("stacks results oldest first and dismisses each on its own timer", () => {
+test("shows the newest toast at the bottom and dismisses each on its own timer", () => {
   vi.useFakeTimers();
   const { container } = render(<ToastProvider><FeedbackButtons /></ToastProvider>);
   const visibleTones = () => [...container.querySelectorAll("[data-tone]")]

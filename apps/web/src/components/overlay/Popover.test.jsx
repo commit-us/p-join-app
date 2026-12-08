@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Popover from "./Popover";
 
 let reportIntersection;
-let repositionFrame;
+let requestFrame;
 
 beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", class {
@@ -16,10 +16,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   });
-  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-    repositionFrame = callback;
-    return 1;
-  });
+  requestFrame = vi.spyOn(document.defaultView, "requestAnimationFrame").mockReturnValue(1);
 });
 
 afterEach(() => {
@@ -57,8 +54,10 @@ test("repositions on page scroll and closes when the anchor leaves view", () => 
   expect(panel.style.top).toBe("138px");
   expect(root.style.overflowY).toBe("");
 
-  fireEvent.scroll(window);
-  act(() => repositionFrame(0));
+  fireEvent.scroll(document, { bubbles: true });
+  expect(requestFrame).toHaveBeenCalledTimes(1);
+  const [[reposition]] = requestFrame.mock.calls;
+  act(() => reposition(0));
   expect(measureAnchor).toHaveBeenCalledTimes(2);
   expect(panel.style.top).toBe("98px");
 
@@ -89,13 +88,13 @@ test("keeps the viewport panel open during background interaction", () => {
 
   const panel = screen.getByRole("dialog", { name: "팝업 예시" });
   const background = screen.getByRole("button", { name: "배경 버튼" });
-  fireEvent.scroll(window);
+  fireEvent.scroll(document, { bubbles: true });
   fireEvent.pointerDown(background);
   fireEvent.click(background);
 
   expect(onBackgroundClick).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("dialog", { name: "팝업 예시" })).toBe(panel);
-  expect(window.requestAnimationFrame).not.toHaveBeenCalled();
+  expect(requestFrame).not.toHaveBeenCalled();
   expect(document.documentElement.style.overflowY).toBe("");
 });
 
