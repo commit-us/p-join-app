@@ -23,7 +23,8 @@ function normalizeTechnology(name) {
 function readConditions(params) {
   const q = [...(params.get("q") ?? "").trim()].slice(0, 100).join("");
   const selected = technologyNames.filter(name => params.getAll("tech").includes(name));
-  return { q, selected };
+  const sort = params.get("sort") === "likeCount_desc" ? "likeCount_desc" : "createdAt_desc";
+  return { q, selected, sort };
 }
 
 export default function ProjectList() {
@@ -32,7 +33,7 @@ export default function ProjectList() {
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const { status, user } = useAuthSession();
-  const [{ q, selected }, setConditions] = useState(() => readConditions(params));
+  const [{ q, selected, sort }, setConditions] = useState(() => readConditions(params));
 
   useEffect(() => {
     function restoreConditions() {
@@ -54,10 +55,10 @@ export default function ProjectList() {
   const technologyIds = selected.map(name => idsByName.get(normalizeTechnology(name))).filter(Boolean);
   const missingTechnology = catalog.isSuccess && technologyIds.length !== selected.length;
   const scope = ["projects", status, user?.userId ?? user?.id ?? null];
-  const queryKey = [...scope, q, technologyIds];
+  const queryKey = [...scope, q, technologyIds, sort];
   const projects = useQuery({
     queryKey,
-    queryFn: ({ signal }) => getProjects({ q, technologyIds, signal }),
+    queryFn: ({ signal }) => getProjects({ q, technologyIds, sort, signal }),
     enabled: status !== "checking" && (!selected.length || (catalog.isSuccess && !missingTechnology)),
     retry: false,
     staleTime: 30_000,
@@ -77,16 +78,18 @@ export default function ProjectList() {
     },
   });
 
-  function updateConditions(query, technologies, { replace = false } = {}) {
+  function updateConditions(query, technologies, { replace = false, sort: nextSort } = {}) {
     const current = new URLSearchParams(window.location.search);
     const next = new URLSearchParams(current);
     next.delete("q");
     next.delete("tech");
+    if (nextSort === "createdAt_desc") next.delete("sort");
+    if (nextSort === "likeCount_desc") next.set("sort", nextSort);
     const keyword = [...query.trim()].slice(0, 100).join("");
     if (keyword) next.set("q", keyword);
     technologies.forEach(name => next.append("tech", name));
     const conditions = readConditions(next);
-    setConditions(previous => previous.q === conditions.q &&
+    setConditions(previous => previous.q === conditions.q && previous.sort === conditions.sort &&
       previous.selected.join() === conditions.selected.join() ? previous : conditions);
     const search = next.toString();
     if (search === current.toString()) return;
@@ -118,6 +121,8 @@ export default function ProjectList() {
   return (
     <>
       <ProjectListToolbar
+        sort={sort}
+        onSortChange={value => updateConditions(q, selected, { sort: value })}
         query={q}
         resetVersion={resetVersion}
         onSearch={(value, options) => {

@@ -13,3 +13,9 @@ GET {{baseUrl}}/api/projects?techStackIds={{techStackId}}
 
 ### 기술 스택 카탈로그 · 200 data.items
 GET {{baseUrl}}/api/tech-stacks
+
+### 좋아요순 목록 · 200
+GET {{baseUrl}}/api/projects?sort=likeCount_desc
+
+### 지원하지 않는 정렬 · 400 INVALID_QUERY
+GET {{baseUrl}}/api/projects?sort=invalid

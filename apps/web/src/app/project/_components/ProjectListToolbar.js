@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
+import ProjectSortDropdown from "./ProjectSortDropdown";
 import styles from "../ProjectList.module.css";
 
 const SEARCH_DELAY_MS = 500;
 
-export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister }) {
+export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister, sort, onSortChange }) {
   const timeout = useRef(null);
   const composing = useRef(false);
   const searchInput = useRef(null);
@@ -80,12 +81,7 @@ export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister }
       <button type="button" className={styles.register} onClick={onRegister}>
         프로젝트 등록 <span aria-hidden="true">+</span>
       </button>
-      <button type="button" className={styles.sort} disabled>
-        최신순
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-          <path d="m3.5 4.5 2.5 3 2.5-3" stroke="currentColor" strokeLinecap="round" />
-        </svg>
-      </button>
+      <ProjectSortDropdown value={sort} onChange={onSortChange} />
     </form>
   );
 }
