@@ -2,6 +2,7 @@ import "./globals.css";
 import AuthBoundary from "../components/auth-boundary";
 import AppHeader from "../components/app-header";
 import { AuthSessionProvider } from "../components/auth-session";
+import { ToastProvider } from "../components/toast/ToastProvider";
 
 export const metadata = {
   title: "P Join",
@@ -12,12 +13,14 @@ export default function RootLayout({ children }) {
   return (
     <html lang="ko">
       <body>
-        <AuthSessionProvider>
-          <AuthBoundary>
-            <AppHeader />
-            {children}
-          </AuthBoundary>
-        </AuthSessionProvider>
+        <ToastProvider>
+          <AuthSessionProvider>
+            <AuthBoundary>
+              <AppHeader />
+              {children}
+            </AuthBoundary>
+          </AuthSessionProvider>
+        </ToastProvider>
       </body>
     </html>
   );
