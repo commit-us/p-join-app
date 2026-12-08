@@ -37,37 +37,26 @@
 }
 
 .search {
-  gap: 12px;
-  padding: 0 24px;
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-text-secondary);
-}
-
-.search:focus-within {
-  outline: 2px solid var(--color-border-strong);
-  outline-offset: 2px;
-}
-
-.search img {
-  flex: none;
-}
-
-.search input {
   width: 100%;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
+  padding: 0 24px 0 52px;
+  border: 1px solid var(--color-border-strong);
+  background: transparent url("/ic-search.svg") no-repeat left 24px center / 16px 16px;
   color: var(--color-text);
 }
 
-.search input::placeholder {
+.search:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+}
+
+.search::placeholder {
   color: var(--color-placeholder);
   opacity: 1;
 }
 
 .register {
+  cursor: pointer;
   padding: 0 23px;
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
@@ -111,6 +100,7 @@
 }
 
 .filterHeading button {
+  cursor: pointer;
   padding: 0;
   border: 0;
   background: transparent;
@@ -148,6 +138,7 @@
 }
 
 .technologyOption {
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -263,17 +254,6 @@
   .cardGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.search button {
-  display: grid;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
 }
 
 .technologyOption input:checked {

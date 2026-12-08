@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { useEffect, useRef } from "react";
 import ProjectSortDropdown from "./ProjectSortDropdown";
 import styles from "../ProjectList.module.css";
@@ -54,28 +53,24 @@ export function ProjectListToolbar({ query, resetVersion, onSearch, onRegister, 
       clearTimeout(timeout.current);
       submit(event.currentTarget.elements.q.value);
     }}>
-      <div className={styles.search}>
-        <button type="submit" aria-label="검색">
-          <Image src="/ic-search.svg" width={16} height={16} alt="" />
-        </button>
-        <input
-          type="search"
-          aria-label="프로젝트명 검색"
-          placeholder="프로젝트명 검색"
-          name="q"
-          ref={searchInput}
-          defaultValue={query}
-          onInput={event => schedule(event.currentTarget.value)}
-          onCompositionStart={() => {
-            composing.current = true;
-            clearTimeout(timeout.current);
-          }}
-          onCompositionEnd={event => {
-            composing.current = false;
-            schedule(event.currentTarget.value);
-          }}
-        />
-      </div>
+      <input
+        className={styles.search}
+        type="search"
+        aria-label="프로젝트명 검색"
+        placeholder="프로젝트명 검색"
+        name="q"
+        ref={searchInput}
+        defaultValue={query}
+        onInput={event => schedule(event.currentTarget.value)}
+        onCompositionStart={() => {
+          composing.current = true;
+          clearTimeout(timeout.current);
+        }}
+        onCompositionEnd={event => {
+          composing.current = false;
+          schedule(event.currentTarget.value);
+        }}
+      />
       <button type="button" className={styles.register} onClick={onRegister}>
         프로젝트 등록 <span aria-hidden="true">+</span>
       </button>

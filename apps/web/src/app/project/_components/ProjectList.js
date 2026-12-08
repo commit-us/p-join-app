@@ -296,7 +296,7 @@ export default function ProjectList() {
     ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
     : undefined;
   const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
-  const skeletonCount = isLoading ? 6 : !error && projects.isFetchingNextPage ? 2 : 0;
+  const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
   const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
