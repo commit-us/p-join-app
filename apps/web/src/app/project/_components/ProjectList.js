@@ -48,6 +48,7 @@ function applyPendingReaction(project, pending) {
 
 export default function ProjectList() {
   const router = useRouter();
+  const [recruitmentStatus, setRecruitmentStatus] = useState("all");
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
   const queryClient = useQueryClient();
@@ -198,7 +199,13 @@ export default function ProjectList() {
     else window.history.pushState(null, "", href);
   }
 
+  function resetFilters() {
+    setRecruitmentStatus("all");
+    updateConditions(q, []);
+  }
+
   function resetConditions() {
+    setRecruitmentStatus("all");
     resetSearch();
     updateConditions("", [], { sort: "createdAt_desc" });
   }
@@ -288,7 +295,7 @@ export default function ProjectList() {
     });
   }
 
-  const filterError = selected.length > 0 && (catalog.isError || missingTechnology);
+  const filterError = selected.length > 0 && catalog.isError;
   const error = filterError || (queryEnabled && projects.isError && !projects.data);
   const itemsById = new Map();
   if (queryEnabled && !error && !projects.isPlaceholderData) {
@@ -303,7 +310,9 @@ export default function ProjectList() {
   const items = projects.data && queryEnabled && !error
     ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
     : undefined;
-  const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
+  const isLoading = !error && !missingTechnology && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
+  const isEmpty = !error && !isLoading && (missingTechnology || items?.length === 0);
+  const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
   return (
     <>
@@ -323,26 +332,41 @@ export default function ProjectList() {
         <ProjectListFilters
           options={technologyNames}
           selected={selected}
+          recruitmentStatus={recruitmentStatus}
+          onRecruitmentChange={setRecruitmentStatus}
           onToggle={name => updateConditions(q, selected.includes(name)
             ? selected.filter(item => item !== name)
             : [...selected, name])}
-          onReset={resetConditions}
+          onReset={resetFilters}
         />
         <div>
           {error && (
             <div className={styles.feedback} role="alert">
-              <p>{missingTechnology ? "선택한 기술 스택을 찾을 수 없습니다." : "프로젝트를 불러오지 못했습니다."}</p>
+              <p>프로젝트를 불러오지 못했습니다.</p>
               <button type="button" onClick={() => filterError ? catalog.refetch() : projects.refetch()}>다시 시도</button>
               {filterError && <button type="button" onClick={() => updateConditions(q, [])}>기술 스택 초기화</button>}
             </div>
           )}
           {isLoading && <p className={styles.feedback} role="status">프로젝트를 불러오는 중입니다.</p>}
 
-          {items?.length === 0 && (
-            <div className={styles.feedback}>
-              <Image src="/ic-search-slash.svg" width={24} height={24} alt="" />
-              <p>검색 결과가 없습니다.</p>
-              {(q || selected.length > 0 || sort !== "createdAt_desc") && <button type="button" onClick={resetConditions}>검색 조건 초기화</button>}
+          {isEmpty && (
+            <div className={styles.emptyResults}>
+              <span className={styles.emptyResultsIcon} aria-hidden="true">
+                <Image src="/ic-search-slash.svg" width={24} height={24} alt="" />
+              </span>
+              <div className={styles.emptyResultsMessage} role="status">
+                <h2>검색 결과가 없습니다</h2>
+                <p>{q
+                  ? <>‘{q}’에 대한 검색 결과가 없습니다. 다른 검색어로 검색해 보세요.</>
+                  : selected.length > 0
+                    ? "선택한 기술 스택에 맞는 프로젝트가 없습니다. 필터를 변경해 보세요."
+                    : "표시할 프로젝트가 없습니다."}</p>
+              </div>
+              {hasConditions && (
+                <button type="button" className={styles.emptyResultsReset} onClick={resetConditions}>
+                  검색 조건 초기화
+                </button>
+              )}
             </div>
           )}
           {items?.length > 0 && (

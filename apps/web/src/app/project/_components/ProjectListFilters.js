@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import styles from "../ProjectList.module.css";
 
 const recruitmentOptions = [
@@ -16,20 +16,14 @@ function TechnologyOption({ children, checked, onChange }) {
   );
 }
 
-export function ProjectListFilters({ options, selected, onToggle, onReset }) {
+export function ProjectListFilters({ options, selected, recruitmentStatus, onRecruitmentChange, onToggle, onReset }) {
   const groupName = useId();
-  const [recruitmentStatus, setRecruitmentStatus] = useState("all");
-
-  function resetFilters() {
-    setRecruitmentStatus("all");
-    onReset();
-  }
 
   return (
     <aside className={styles.filters} aria-labelledby="project-filters-title">
       <div className={styles.filterHeading}>
         <h2 id="project-filters-title">필터</h2>
-        <button type="button" onClick={resetFilters}>초기화</button>
+        <button type="button" onClick={onReset}>초기화</button>
       </div>
 
       <fieldset className={styles.filterGroup}>
@@ -42,7 +36,7 @@ export function ProjectListFilters({ options, selected, onToggle, onReset }) {
                 name={groupName}
                 value={value}
                 checked={recruitmentStatus === value}
-                onChange={() => setRecruitmentStatus(value)}
+                onChange={() => onRecruitmentChange(value)}
               />
               <span>{label}</span>
             </label>
