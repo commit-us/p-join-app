@@ -1,10 +1,119 @@
+import Image from "next/image";
 import { notFound } from "next/navigation";
-import PublicProjectDetail from "../../../features/project-management/PublicProjectDetail";
+import ProjectOwnerProfile from "../../../features/project-management/ProjectOwnerProfile";
+import { getPublicProject } from "../../../features/projects/public-project";
+import styles from "./project-detail.module.css";
 
 const PROJECT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function recruitmentLabel({ lifecycleStatus, recruitmentEndAt }) {
+  if (lifecycleStatus === "completed") return "프로젝트 완료";
+  if (lifecycleStatus === "stopped") return "프로젝트 중단";
+  if (!recruitmentEndAt) return "상시 모집";
+
+  const parts = Object.fromEntries(SEOUL_DATE.formatToParts(new Date()).map(({ type, value }) => [type, value]));
+  const today = `${parts.year}-${parts.month}-${parts.day}`;
+  const daysLeft = (Date.parse(recruitmentEndAt) - Date.parse(today)) / 86_400_000;
+
+  if (daysLeft < 0) return "모집 마감";
+  if (daysLeft === 0) return "모집 중 · 오늘 마감";
+  return `모집 중 · D-${daysLeft}`;
+}
 
 export default async function Page({ params }) {
   const { id } = await params;
   if (!PROJECT_ID.test(id)) notFound();
-  return <PublicProjectDetail id={id} />;
+
+  const project = await getPublicProject(id);
+  if (!project) notFound();
+
+  const { owner, projectStartAt, projectEndAt, recruitmentEndAt } = project;
+
+  return (
+    <main className={styles.layout}>
+      <article className={styles.project} aria-labelledby="project-title">
+        <header className={styles.overview}>
+          <h1 className={styles.title} id="project-title">{project.title}</h1>
+          {project.detailDescription && <p className={styles.summary}>{project.description}</p>}
+          <div className={styles.badges}>
+            <span className={styles.recruitmentBadge}>{recruitmentLabel(project)}</span>
+            {project.techStacks.map(({ techStackId, name }) => (
+              <span className={styles.stackBadge} key={techStackId}>{name}</span>
+            ))}
+          </div>
+          <dl className={styles.projectFormat}>
+            <dt>
+              <Image src="/ic-calendar.svg" width={24} height={24} alt="" unoptimized />
+              프로젝트 방식
+            </dt>
+            <dd>
+              진행 방식 정보 없음
+              {projectStartAt && projectEndAt && (
+                <>
+                  {" · 기간 "}<time dateTime={projectStartAt}>{projectStartAt}</time>
+                  {" ~ "}<time dateTime={projectEndAt}>{projectEndAt}</time>
+                </>
+              )}
+              {projectStartAt && !projectEndAt && (
+                <>{" · 시작일 "}<time dateTime={projectStartAt}>{projectStartAt}</time></>
+              )}
+              {!projectStartAt && projectEndAt && (
+                <>{" · 종료일 "}<time dateTime={projectEndAt}>{projectEndAt}</time></>
+              )}
+            </dd>
+            {recruitmentEndAt && (
+              <>
+                <dt className={styles.deadlineLabel}>모집 마감일</dt>
+                <dd><time dateTime={recruitmentEndAt}>{recruitmentEndAt}</time></dd>
+              </>
+            )}
+          </dl>
+        </header>
+
+        <section className={styles.introduction} aria-labelledby="project-introduction">
+          <h2 id="project-introduction">{project.detailTitle || "프로젝트 소개"}</h2>
+          <p>{project.detailDescription || project.description}</p>
+        </section>
+      </article>
+
+      <aside className={styles.ownerPanel} aria-label="프로젝트 모집자와 지원">
+        <div className={styles.ownerInfo}>
+          <p className={styles.ownerLabel} lang="en">PROJECT OWNER</p>
+          {owner ? (
+            <ProjectOwnerProfile profile={owner} />
+          ) : (
+            <div className={styles.ownerIdentity}>
+              <span className={styles.avatar} aria-hidden="true">?</span>
+              <div>
+                <p className={styles.ownerName}>모집자 정보 없음</p>
+                <p className={styles.ownerRole}>프로젝트 모집자</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.reactions}>
+          <button className={styles.reactionButton} type="button" disabled>
+            <Image src="/ic-heart-outline.svg" width={24} height={24} alt="" unoptimized />
+            좋아요 · {project.likeCount.toLocaleString("ko-KR")}
+          </button>
+          <button className={styles.reactionButton} type="button" disabled>
+            <Image src="/ic-bookmark-outline.svg" width={24} height={24} alt="" unoptimized />
+            북마크
+          </button>
+        </div>
+
+        <div className={styles.applyAction}>
+          <button className={styles.applyButton} type="button" disabled>지원하기</button>
+          <p>지원 코멘트와 개인정보 동의가 필요합니다.</p>
+        </div>
+      </aside>
+    </main>
+  );
 }

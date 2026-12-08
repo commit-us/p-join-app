@@ -1,0 +1,230 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 820px) 350px;
+  gap: 50px;
+  width: min(var(--page-max-width), calc(100% - 48px));
+  margin: 48px auto 64px;
+}
+
+.project {
+  min-width: 0;
+}
+
+.overview {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.title {
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+}
+
+.summary {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.recruitmentBadge,
+.stackBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: var(--font-size-body);
+  line-height: 18px;
+}
+
+.recruitmentBadge {
+  background: var(--color-accent-10);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-bold);
+}
+
+.stackBadge {
+  background: var(--color-subtle-background);
+}
+
+.projectFormat {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 16px;
+  margin: 2px 0 0;
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.projectFormat dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+}
+
+.projectFormat dd {
+  margin: 0;
+}
+
+.deadlineLabel {
+  padding-left: 32px;
+}
+
+.introduction {
+  padding-top: 25px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.introduction h2 {
+  margin-bottom: 12px;
+  color: var(--color-text);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
+  line-height: 24px;
+}
+
+.summary,
+.introduction p,
+.ownerIntro p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ownerPanel {
+  align-self: start;
+  min-width: 0;
+  min-height: 558px;
+  margin-top: 18px;
+  padding: 22px 23px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+}
+
+.ownerInfo {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ownerLabel {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ownerIdentity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.avatar {
+  display: grid;
+  flex: 0 0 56px;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-subtle-background);
+  color: var(--color-text-secondary);
+  font-size: 20px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ownerName {
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 22px;
+}
+
+.ownerRole {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ownerIntro {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 42px;
+}
+
+.reactionButton,
+.applyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 18px;
+}
+
+.applyAction {
+  margin-top: 44px;
+  padding-top: 78px;
+  border-top: 1px solid var(--color-border);
+}
+
+.applyButton {
+  width: 100%;
+  border-color: transparent;
+  background: var(--color-text);
+  color: var(--color-background);
+  font-weight: var(--font-weight-medium);
+}
+
+.applyAction p {
+  margin-top: 10px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin-top: 32px;
+  }
+
+  .ownerPanel {
+    min-height: auto;
+    margin-top: 0;
+  }
+
+  .applyAction {
+    padding-top: 24px;
+  }
+}
