@@ -3,13 +3,19 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
 import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
 import { buildLoginHref } from "../../../lib/auth/navigation";
 import styles from "../ProjectList.module.css";
+import LoginPromptDialog from "./LoginPromptDialog";
 import ProjectCard from "./ProjectCard";
 import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
+
+const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
+const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
+const BOOKMARK_INTENT_TTL_MS = 15 * 60_000;
 
 const technologyNames = [
   "Python", "FastAPI", "React", "TypeScript", "Next.js",
@@ -27,12 +33,34 @@ function readConditions(params) {
   return { q, selected, sort };
 }
 
+function applyPendingReaction(project, pending) {
+  if (!pending || pending.id !== project.id) return project;
+  if (pending.reaction === "bookmark") return { ...project, isBookmarked: pending.active };
+
+  if (Boolean(project.isLiked) === pending.active) return project;
+  return {
+    ...project,
+    isLiked: pending.active,
+    likeCount: Math.max(0, project.likeCount + (pending.active ? 1 : -1)),
+  };
+}
+
 export default function ProjectList() {
   const router = useRouter();
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const { status, user } = useAuthSession();
+  const showToast = useToast();
+  const [reactionMotion, setReactionMotion] = useState(null);
+
+  useEffect(() => {
+    if (!reactionMotion) return;
+    const timer = setTimeout(() => setReactionMotion(null), 240);
+    return () => clearTimeout(timer);
+  }, [reactionMotion]);
+  const [loginPrompt, setLoginPrompt] = useState(null);
+  const reactionTrigger = useRef(null);
   const [{ q, selected, sort }, setConditions] = useState(() => readConditions(params));
 
   useEffect(() => {
@@ -54,7 +82,8 @@ export default function ProjectList() {
   ]));
   const technologyIds = selected.map(name => idsByName.get(normalizeTechnology(name))).filter(Boolean);
   const missingTechnology = catalog.isSuccess && technologyIds.length !== selected.length;
-  const scope = ["projects", status, user?.userId ?? user?.id ?? null];
+  const userId = user?.userId ?? user?.id ?? null;
+  const scope = ["projects", status, userId];
   const waitingForTechnologies = selected.length > 0 && !catalog.isSuccess;
   const queryEnabled = status !== "checking" && !waitingForTechnologies && !missingTechnology;
   const queryKey = [...scope, q, selected, technologyIds, sort];
@@ -119,6 +148,19 @@ export default function ProjectList() {
 
   const reaction = useMutation({
     mutationFn: updateProjectReaction,
+    onMutate: ({ id, reaction, active }) => {
+      setReactionMotion(previous => ({
+        id,
+        reaction,
+        name: active ? reaction + "-add" : "remove",
+        sequence: (previous?.sequence ?? 0) + 1,
+      }));
+    },
+    onError: (_error, { id, reaction }) => {
+      setReactionMotion(previous => previous?.id === id && previous.reaction === reaction ? null : previous);
+      const label = reaction === "like" ? "좋아요" : "북마크";
+      showToast(`${label} 변경에 실패했습니다`, { tone: "error" });
+    },
     onSuccess: async (data, { id, reaction, scope: mutationScope }) => {
       const changes = reaction === "like"
         ? { isLiked: data.isLiked, likeCount: data.likeCount }
@@ -160,15 +202,83 @@ export default function ProjectList() {
     updateConditions("", [], { sort: "createdAt_desc" });
   }
 
+  const { mutate: submitReaction, isPending: reactionPending } = reaction;
+  const bookmarkIntent = params.get(BOOKMARK_INTENT_PARAM);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !bookmarkIntent || reactionPending) return;
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(BOOKMARK_INTENT_PARAM) !== bookmarkIntent) return;
+    url.searchParams.delete(BOOKMARK_INTENT_PARAM);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+
+    let saved;
+    try {
+      saved = JSON.parse(window.sessionStorage.getItem(BOOKMARK_INTENT_KEY));
+      if (saved?.token !== bookmarkIntent) return;
+      window.sessionStorage.removeItem(BOOKMARK_INTENT_KEY);
+    } catch {
+      return;
+    }
+
+    if (typeof saved.projectId !== "string" || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
+      return;
+    }
+
+    submitReaction({
+      id: saved.projectId,
+      reaction: "bookmark",
+      active: true,
+      scope: ["projects", status, userId],
+    });
+  }, [bookmarkIntent, reactionPending, status, submitReaction, userId]);
+
   function requireLogin(destination) {
     if (status === "authenticated") return false;
     router.push(buildLoginHref(destination));
     return true;
   }
 
-  function reactToProject(project, kind) {
-    const currentUrl = `/project${params.size ? `?${params}` : ""}`;
-    if (reaction.isPending || requireLogin(currentUrl)) return;
+  function closeLoginPrompt() {
+    const trigger = reactionTrigger.current;
+    reactionTrigger.current = null;
+    setLoginPrompt(null);
+    if (trigger) requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+  }
+
+  function loginFromPrompt() {
+    reactionTrigger.current = null;
+    setLoginPrompt(null);
+    if (!loginPrompt) return;
+
+    let { returnTo } = loginPrompt;
+    if (loginPrompt.kind === "bookmark") {
+      try {
+        const token = window.crypto.randomUUID();
+        const url = new URL(returnTo, window.location.origin);
+        url.searchParams.set(BOOKMARK_INTENT_PARAM, token);
+        window.sessionStorage.setItem(BOOKMARK_INTENT_KEY, JSON.stringify({
+          token,
+          projectId: loginPrompt.projectId,
+          expiresAt: Date.now() + BOOKMARK_INTENT_TTL_MS,
+        }));
+        returnTo = url.pathname + url.search + url.hash;
+      } catch {
+        // Login remains available when session storage is unavailable.
+      }
+    }
+    router.push(buildLoginHref(returnTo));
+  }
+
+  function reactToProject(project, kind, trigger) {
+    if (reaction.isPending || status === "checking") return;
+    if (status !== "authenticated") {
+      reactionTrigger.current = trigger;
+      const { pathname, search } = window.location;
+      setLoginPrompt({ kind, projectId: project.id, returnTo: pathname + search });
+      return;
+    }
     reaction.mutate({
       id: project.id,
       reaction: kind,
@@ -187,11 +297,16 @@ export default function ProjectList() {
       }
     }
   }
-  const items = projects.data && queryEnabled && !error ? [...itemsById.values()] : undefined;
+  const pendingReaction = reaction.isPending && status === "authenticated" &&
+    reaction.variables.scope[2] === userId ? reaction.variables : null;
+  const items = projects.data && queryEnabled && !error
+    ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
+    : undefined;
   const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
 
   return (
     <>
+      <LoginPromptDialog reaction={loginPrompt?.kind} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
       <ProjectListToolbar
         sort={sort}
         onSortChange={value => updateConditions(q, selected, { sort: value })}
@@ -221,7 +336,7 @@ export default function ProjectList() {
             </div>
           )}
           {isLoading && <p className={styles.feedback} role="status">프로젝트를 불러오는 중입니다.</p>}
-          {reaction.isError && <p className={styles.feedback} role="alert">{reaction.error.message}</p>}
+
           {items?.length === 0 && (
             <div className={styles.feedback}>
               <p>검색 결과가 없습니다.</p>
@@ -232,7 +347,7 @@ export default function ProjectList() {
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
               {items.map(project => (
                 <li key={project.id}>
-                  <ProjectCard project={project} onReaction={kind => reactToProject(project, kind)} pending={reaction.isPending} />
+                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking"} />
                 </li>
               ))}
             </ul>
