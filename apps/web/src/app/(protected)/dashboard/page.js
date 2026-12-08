@@ -1,3 +1,8 @@
+import DashboardView from "../../../features/dashboard/DashboardView";
+import { getDashboardMockProjects } from "../../../features/dashboard/DashboardMockData";
+import { getKoreaDate } from "../../../features/dashboard/RecruitmentLabel";
+
 export default function Page() {
-  return <main className="page"><h1>내 대시보드</h1></main>;
+  const today = getKoreaDate();
+  return <DashboardView projects={getDashboardMockProjects(today)} today={today} />;
 }
