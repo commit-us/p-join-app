@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useReducer, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthSession } from "../../../components/auth-session";
 import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
@@ -19,13 +20,27 @@ function normalizeTechnology(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^vuejs$/, "vue");
 }
 
+function readConditions(params) {
+  const q = [...(params.get("q") ?? "").trim()].slice(0, 100).join("");
+  const selected = technologyNames.filter(name => params.getAll("tech").includes(name));
+  return { q, selected };
+}
+
 export default function ProjectList() {
   const router = useRouter();
+  const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const { status, user } = useAuthSession();
-  const q = [...(params.get("q") ?? "").trim()].slice(0, 100).join("");
-  const selected = technologyNames.filter(name => params.getAll("tech").includes(name));
+  const [{ q, selected }, setConditions] = useState(() => readConditions(params));
+
+  useEffect(() => {
+    function restoreConditions() {
+      setConditions(readConditions(new URLSearchParams(window.location.search)));
+    }
+    window.addEventListener("popstate", restoreConditions);
+    return () => window.removeEventListener("popstate", restoreConditions);
+  }, []);
 
   const catalog = useQuery({
     queryKey: ["project-technologies"],
@@ -62,15 +77,22 @@ export default function ProjectList() {
     },
   });
 
-  function updateConditions(query, technologies) {
-    const next = new URLSearchParams(params.toString());
+  function updateConditions(query, technologies, { replace = false } = {}) {
+    const current = new URLSearchParams(window.location.search);
+    const next = new URLSearchParams(current);
     next.delete("q");
     next.delete("tech");
     const keyword = [...query.trim()].slice(0, 100).join("");
     if (keyword) next.set("q", keyword);
     technologies.forEach(name => next.append("tech", name));
+    const conditions = readConditions(next);
+    setConditions(previous => previous.q === conditions.q &&
+      previous.selected.join() === conditions.selected.join() ? previous : conditions);
     const search = next.toString();
-    router.push(search ? `/project?${search}` : "/project");
+    if (search === current.toString()) return;
+    const href = search ? `/project?${search}` : "/project";
+    if (replace) window.history.replaceState(null, "", href);
+    else window.history.pushState(null, "", href);
   }
 
   function requireLogin(destination) {
@@ -96,9 +118,12 @@ export default function ProjectList() {
   return (
     <>
       <ProjectListToolbar
-        key={q}
         query={q}
-        onSearch={value => updateConditions(value, selected)}
+        resetVersion={resetVersion}
+        onSearch={(value, options) => {
+          const current = new URLSearchParams(window.location.search);
+          updateConditions(value, current.getAll("tech"), options);
+        }}
         onRegister={() => { if (!requireLogin("/new-project")) router.push("/new-project"); }}
       />
       <div className={styles.results}>
@@ -108,7 +133,7 @@ export default function ProjectList() {
           onToggle={name => updateConditions(q, selected.includes(name)
             ? selected.filter(item => item !== name)
             : [...selected, name])}
-          onReset={() => updateConditions("", [])}
+          onReset={() => { resetSearch(); updateConditions("", []); }}
         />
         <div>
           {error && (
@@ -123,7 +148,7 @@ export default function ProjectList() {
           {!error && projects.data?.length === 0 && (
             <div className={styles.feedback}>
               <p>검색 결과가 없습니다.</p>
-              {(q || selected.length > 0) && <button type="button" onClick={() => updateConditions("", [])}>검색 조건 초기화</button>}
+              {(q || selected.length > 0) && <button type="button" onClick={() => { resetSearch(); updateConditions("", []); }}>검색 조건 초기화</button>}
             </div>
           )}
           {projects.data?.length > 0 && (
