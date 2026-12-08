@@ -20,10 +20,7 @@ test("Google account identifiers remain unique until withdrawal cleanup releases
     adapter: new PrismaPg({ connectionString: process.env.PJOIN_TEST_DATABASE_URL }),
   });
   const tag = randomBytes(6).toString("hex");
-  const users = await Promise.all([
-    prisma.user.create({ data: { nickname: `ExternalOne${tag}` } }),
-    prisma.user.create({ data: { nickname: `ExternalTwo${tag}` } }),
-  ]);
+  const users = [];
 
   context.after(async () => {
     try {
@@ -35,6 +32,9 @@ test("Google account identifiers remain unique until withdrawal cleanup releases
       await prisma.$disconnect();
     }
   });
+
+  users.push(await prisma.user.create({ data: { nickname: `ExternalOne${tag}` } }));
+  users.push(await prisma.user.create({ data: { nickname: `ExternalTwo${tag}` } }));
 
   const providerUserId = `google-subject-${tag}`;
   const original = await prisma.userExternalAccount.create({
