@@ -295,8 +295,9 @@ export default function ProjectList() {
     });
   }
 
-  const filterError = selected.length > 0 && catalog.isError;
-  const error = filterError || (queryEnabled && projects.isError && !projects.data);
+  const filterError = selected.length > 0 && (catalog.isError || missingTechnology);
+  const listError = queryEnabled && projects.isError && !isFetchNextPageError;
+  const error = filterError || listError;
   const itemsById = new Map();
   if (queryEnabled && !error && !projects.isPlaceholderData) {
     for (const page of projects.data?.pages ?? []) {
@@ -310,8 +311,8 @@ export default function ProjectList() {
   const items = projects.data && queryEnabled && !error
     ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
     : undefined;
-  const isLoading = !error && !missingTechnology && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
-  const isEmpty = !error && !isLoading && (missingTechnology || items?.length === 0);
+  const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
+  const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
   return (
@@ -341,20 +342,34 @@ export default function ProjectList() {
         />
         <div>
           {error && (
-            <div className={styles.feedback} role="alert">
-              <p>프로젝트를 불러오지 못했습니다.</p>
-              <button type="button" onClick={() => filterError ? catalog.refetch() : projects.refetch()}>다시 시도</button>
-              {filterError && <button type="button" onClick={() => updateConditions(q, [])}>기술 스택 초기화</button>}
+            <div className={styles.resultsPanel}>
+              <span className={styles.resultsPanelIcon} aria-hidden="true">
+                <Image src="/ic-alert-circle.svg" width={24} height={24} alt="" />
+              </span>
+              <div className={styles.resultsPanelMessage} role="alert">
+                <h2>프로젝트를 불러오지 못했습니다</h2>
+                <p>{missingTechnology
+                  ? "선택한 기술 스택을 찾을 수 없습니다. 필터 설정을 확인해 주세요."
+                  : "검색 조건을 유지했습니다. 네트워크 연결을 확인한 후 다시 시도하세요."}</p>
+              </div>
+              <button
+                type="button"
+                className={styles.resultsPanelButton}
+                disabled={filterError ? catalog.isFetching : isFetching}
+                onClick={() => void (filterError ? catalog.refetch() : projects.refetch())}
+              >
+                다시 시도
+              </button>
             </div>
           )}
           {isLoading && <p className={styles.feedback} role="status">프로젝트를 불러오는 중입니다.</p>}
 
           {isEmpty && (
-            <div className={styles.emptyResults}>
-              <span className={styles.emptyResultsIcon} aria-hidden="true">
+            <div className={styles.resultsPanel}>
+              <span className={styles.resultsPanelIcon} aria-hidden="true">
                 <Image src="/ic-search-slash.svg" width={24} height={24} alt="" />
               </span>
-              <div className={styles.emptyResultsMessage} role="status">
+              <div className={styles.resultsPanelMessage} role="status">
                 <h2>검색 결과가 없습니다</h2>
                 <p>{q
                   ? <>‘{q}’에 대한 검색 결과가 없습니다. 다른 검색어로 검색해 보세요.</>
@@ -363,7 +378,7 @@ export default function ProjectList() {
                     : "표시할 프로젝트가 없습니다."}</p>
               </div>
               {hasConditions && (
-                <button type="button" className={styles.emptyResultsReset} onClick={resetConditions}>
+                <button type="button" className={styles.resultsPanelButton} onClick={resetConditions}>
                   검색 조건 초기화
                 </button>
               )}
@@ -382,7 +397,7 @@ export default function ProjectList() {
           {projects.isFetchingNextPage && (
             <p className={styles.feedback} role="status">프로젝트를 더 불러오는 중입니다.</p>
           )}
-          {isFetchNextPageError && (
+          {!error && isFetchNextPageError && (
             <div className={styles.feedback} role="alert">
               <p>추가 프로젝트를 불러오지 못했습니다.</p>
               <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>다시 시도</button>
