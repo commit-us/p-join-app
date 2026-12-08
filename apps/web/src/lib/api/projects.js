@@ -1,0 +1,29 @@
+import { ApiClientError, apiRequest } from "./client.js";
+import { API_PATHS } from "./paths.js";
+import { authenticatedMutation } from "../auth/client.js";
+
+export async function getProjects({ q, technologyIds, signal }) {
+  const params = new URLSearchParams({ sort: "createdAt_desc" });
+  if (q) params.set("q", q);
+  if (technologyIds.length) params.set("techStackIds", technologyIds.join(","));
+  const payload = await apiRequest(`${API_PATHS.projects}?${params}`, { signal, cache: "no-store" });
+  if (!Array.isArray(payload?.data?.items)) {
+    throw new ApiClientError(200, "INVALID_RESPONSE", "프로젝트 목록 응답을 확인해 주세요.");
+  }
+  return payload.data.items;
+}
+
+export async function getProjectTechnologies(signal) {
+  const payload = await apiRequest(API_PATHS.techStacks, { signal });
+  if (!Array.isArray(payload?.data?.items)) {
+    throw new ApiClientError(200, "INVALID_RESPONSE", "기술 스택 응답을 확인해 주세요.");
+  }
+  return payload.data.items;
+}
+
+export async function updateProjectReaction({ id, reaction, active }) {
+  const payload = await authenticatedMutation(`${API_PATHS.projects}/${encodeURIComponent(id)}/${reaction}`, undefined, {
+    method: active ? "PUT" : "DELETE",
+  });
+  return payload.data;
+}

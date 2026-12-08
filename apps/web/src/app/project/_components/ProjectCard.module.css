@@ -1,0 +1,150 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 208px;
+  padding: 17px 19px 19px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+}
+
+.open {
+  color: var(--color-accent);
+}
+
+.closed {
+  color: #64408a;
+}
+
+.card[data-emphasized="true"] .open {
+  color: var(--color-text-secondary);
+}
+
+.card h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 7px;
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
+  line-height: 25px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: 21px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.technologies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: auto;
+  padding-top: 26px;
+}
+
+.technology {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 118px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.technology img {
+  display: block;
+  flex: none;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.metadata {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.card[data-emphasized="true"] .metadata {
+  color: var(--color-text);
+}
+
+.reactions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.like,
+.bookmark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.like svg,
+.bookmark svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.like svg {
+  stroke-width: 2.4px;
+}
+
+.bookmark svg {
+  stroke-width: 2px;
+}
+
+.like[aria-pressed="true"] svg {
+  fill: var(--color-error);
+  stroke: var(--color-error);
+}
+
+.bookmark[aria-pressed="true"] svg {
+  fill: var(--color-accent);
+  stroke: var(--color-accent);
+}
+
+.card h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card h2 a:hover {
+  text-decoration: underline;
+}

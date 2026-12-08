@@ -1,5 +1,6 @@
 import "./globals.css";
 import { Suspense } from "react";
+import QueryProvider from "../components/QueryProvider";
 import AppHeader from "../components/app-header";
 import { AuthSessionCacheBridge } from "../components/auth-session";
 import InternalNavigationTracker from "../components/internal-navigation-tracker";
@@ -17,13 +18,13 @@ export default function RootLayout({ children }) {
       <body>
         <QueryProvider>
           <ToastProvider>
-            <AuthSessionCacheBridge />
-            <Suspense fallback={null}>
-              <InternalNavigationTracker />
-            </Suspense>
-            <AppHeader />
-            {children}
-          </ToastProvider>
+              <AuthSessionCacheBridge />
+              <Suspense fallback={null}>
+                <InternalNavigationTracker />
+              </Suspense>
+              <AppHeader />
+              {children}
+              </ToastProvider>
         </QueryProvider>
       </body>
     </html>
