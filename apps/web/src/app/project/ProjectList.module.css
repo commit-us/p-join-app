@@ -147,7 +147,6 @@
   line-height: 21px;
 }
 
-.recruitmentOption,
 .technologyOption {
   display: flex;
   align-items: center;
@@ -158,34 +157,53 @@
   line-height: 20px;
 }
 
-.recruitmentOption {
+.recruitmentOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
   clear: both;
-  gap: 10px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
 }
 
-.recruitmentOption input {
+.recruitmentChoice {
+  position: relative;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.recruitmentChoice input {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: 0;
   opacity: 0;
 }
 
-.switchTrack {
-  display: flex;
-  align-items: center;
-  width: 34px;
-  height: 18px;
-  padding: 3px;
-  border-radius: 9px;
-  background: #999;
+.recruitmentChoice span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.switchTrack::before {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--color-background);
-  content: "";
+.recruitmentChoice input:focus-visible + span {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.recruitmentChoice input:checked + span {
+  background: var(--color-accent-10);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
 }
 
 .technologyOptions {

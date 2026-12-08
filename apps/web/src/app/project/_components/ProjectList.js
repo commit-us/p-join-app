@@ -55,11 +55,13 @@ export default function ProjectList() {
   const technologyIds = selected.map(name => idsByName.get(normalizeTechnology(name))).filter(Boolean);
   const missingTechnology = catalog.isSuccess && technologyIds.length !== selected.length;
   const scope = ["projects", status, user?.userId ?? user?.id ?? null];
-  const queryKey = [...scope, q, technologyIds, sort];
+  const waitingForTechnologies = selected.length > 0 && !catalog.isSuccess;
+  const queryEnabled = status !== "checking" && !waitingForTechnologies && !missingTechnology;
+  const queryKey = [...scope, q, selected, technologyIds, sort];
   const projects = useQuery({
     queryKey,
     queryFn: ({ signal }) => getProjects({ q, technologyIds, sort, signal }),
-    enabled: status !== "checking" && (!selected.length || (catalog.isSuccess && !missingTechnology)),
+    enabled: queryEnabled,
     retry: false,
     staleTime: 30_000,
   });
@@ -98,6 +100,11 @@ export default function ProjectList() {
     else window.history.pushState(null, "", href);
   }
 
+  function resetConditions() {
+    resetSearch();
+    updateConditions("", [], { sort: "createdAt_desc" });
+  }
+
   function requireLogin(destination) {
     if (status === "authenticated") return false;
     router.push(buildLoginHref(destination));
@@ -116,7 +123,9 @@ export default function ProjectList() {
   }
 
   const filterError = selected.length > 0 && (catalog.isError || missingTechnology);
-  const error = filterError || projects.isError;
+  const error = filterError || (queryEnabled && projects.isError);
+  const items = queryEnabled && !error && !projects.isPlaceholderData ? projects.data : undefined;
+  const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
 
   return (
     <>
@@ -138,7 +147,7 @@ export default function ProjectList() {
           onToggle={name => updateConditions(q, selected.includes(name)
             ? selected.filter(item => item !== name)
             : [...selected, name])}
-          onReset={() => { resetSearch(); updateConditions("", []); }}
+          onReset={resetConditions}
         />
         <div>
           {error && (
@@ -148,17 +157,17 @@ export default function ProjectList() {
               {filterError && <button type="button" onClick={() => updateConditions(q, [])}>기술 스택 초기화</button>}
             </div>
           )}
-          {!error && projects.isPending && <p className={styles.feedback} role="status">프로젝트를 불러오는 중입니다.</p>}
+          {isLoading && <p className={styles.feedback} role="status">프로젝트를 불러오는 중입니다.</p>}
           {reaction.isError && <p className={styles.feedback} role="alert">{reaction.error.message}</p>}
-          {!error && projects.data?.length === 0 && (
+          {items?.length === 0 && (
             <div className={styles.feedback}>
               <p>검색 결과가 없습니다.</p>
-              {(q || selected.length > 0) && <button type="button" onClick={() => { resetSearch(); updateConditions("", []); }}>검색 조건 초기화</button>}
+              {(q || selected.length > 0 || sort !== "createdAt_desc") && <button type="button" onClick={resetConditions}>검색 조건 초기화</button>}
             </div>
           )}
-          {projects.data?.length > 0 && (
+          {items?.length > 0 && (
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
-              {projects.data.map(project => (
+              {items.map(project => (
                 <li key={project.id}>
                   <ProjectCard project={project} onReaction={kind => reactToProject(project, kind)} pending={reaction.isPending} />
                 </li>

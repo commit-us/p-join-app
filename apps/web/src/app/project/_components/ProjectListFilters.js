@@ -1,4 +1,11 @@
+import { useId, useState } from "react";
 import styles from "../ProjectList.module.css";
+
+const recruitmentOptions = [
+  { value: "all", label: "전체" },
+  { value: "open", label: "모집 중" },
+  { value: "closed", label: "마감" },
+];
 
 function TechnologyOption({ children, checked, onChange }) {
   return (
@@ -10,20 +17,37 @@ function TechnologyOption({ children, checked, onChange }) {
 }
 
 export function ProjectListFilters({ options, selected, onToggle, onReset }) {
+  const groupName = useId();
+  const [recruitmentStatus, setRecruitmentStatus] = useState("all");
+
+  function resetFilters() {
+    setRecruitmentStatus("all");
+    onReset();
+  }
+
   return (
     <aside className={styles.filters} aria-labelledby="project-filters-title">
       <div className={styles.filterHeading}>
         <h2 id="project-filters-title">필터</h2>
-        <button type="button" onClick={onReset}>초기화</button>
+        <button type="button" onClick={resetFilters}>초기화</button>
       </div>
 
       <fieldset className={styles.filterGroup}>
         <legend>모집 상태</legend>
-        <label className={styles.recruitmentOption}>
-          <input type="checkbox" role="switch" disabled />
-          <span className={styles.switchTrack} aria-hidden="true" />
-          모집 중만 보기
-        </label>
+        <div className={styles.recruitmentOptions}>
+          {recruitmentOptions.map(({ value, label }) => (
+            <label key={value} className={styles.recruitmentChoice}>
+              <input
+                type="radio"
+                name={groupName}
+                value={value}
+                checked={recruitmentStatus === value}
+                onChange={() => setRecruitmentStatus(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
 
       <fieldset className={styles.filterGroup}>
