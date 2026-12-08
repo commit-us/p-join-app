@@ -1,0 +1,139 @@
+.page {
+  width: calc(100% - 48px);
+  max-width: var(--page-max-width);
+  margin: 92px auto 0;
+}
+
+.content {
+  display: flex;
+  width: min(760px, 100%);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.iconBox {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #edf2ff;
+  place-items: center;
+}
+
+.iconBox img {
+  display: block;
+}
+
+.status {
+  color: var(--color-accent);
+  font-size: 42px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--color-text);
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.35;
+}
+
+.description {
+  color: var(--color-placeholder);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.primaryAction,
+.secondaryAction {
+  display: inline-flex;
+  min-width: 0;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  border-radius: var(--radius-default);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.primaryAction {
+  border: 1px solid var(--color-text);
+  color: var(--color-background);
+  background: var(--color-text);
+}
+
+.secondaryAction {
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+.primaryAction:focus-visible,
+.secondaryAction:focus-visible {
+  outline: 3px solid var(--color-accent-10);
+  outline-offset: 3px;
+}
+
+.primaryAction:disabled {
+  border-color: var(--color-disabled-background);
+  color: var(--color-disabled-text);
+  background: var(--color-disabled-background);
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .primaryAction:not(:disabled):hover {
+    border-color: #363636;
+    background: #363636;
+  }
+
+  .secondaryAction:hover {
+    border-color: var(--color-border-strong);
+  }
+}
+
+@media (max-width: 580px) {
+  .page {
+    width: calc(100% - 32px);
+    margin-top: 64px;
+  }
+
+  .status {
+    font-size: 36px;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .description {
+    font-size: 14px;
+  }
+
+  .actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}

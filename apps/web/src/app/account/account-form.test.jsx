@@ -157,15 +157,37 @@ describe("AccountForm", () => {
   });
 
   test("keeps the account screen available while loading fails and retries", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.getProfile
-      .mockRejectedValueOnce(new ApiClientError(503, "SERVICE_UNAVAILABLE", "unavailable"))
+      .mockRejectedValueOnce(new ApiClientError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "unavailable",
+        undefined,
+        "request-503",
+      ))
       .mockResolvedValueOnce({ data: profile });
     render(<AccountForm />);
 
-    expect(await screen.findByText("일시적인 오류입니다. 잠시 후 다시 시도해 주세요.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "일시적인 오류가 발생했습니다" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByDisplayValue("민지")).toBeTruthy();
     expect(mocks.getProfile).toHaveBeenCalledTimes(2);
+    expect(errorLog).toHaveBeenCalledWith("API 페이지 오류", {
+      status: 503,
+      code: "SERVICE_UNAVAILABLE",
+      requestId: "request-503",
+    });
+    errorLog.mockRestore();
+  });
+
+  test("shows the shared permission state when profile access is forbidden", async () => {
+    mocks.getProfile.mockRejectedValueOnce(new ApiClientError(403, "FORBIDDEN", "forbidden"));
+    render(<AccountForm />);
+
+    expect(await screen.findByRole("heading", { name: "접근 권한이 없습니다" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "이전 화면" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
   });
 
   test("restores non-sensitive profile input after an unauthenticated save", async () => {
@@ -350,14 +372,16 @@ describe("AccountForm", () => {
   });
 
   test("rejects a malformed initial profile response and supports retry", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.getProfile
       .mockResolvedValueOnce({ data: { nickname: "ID 없음" } })
       .mockResolvedValueOnce({ data: profile });
     render(<AccountForm />);
 
-    expect(await screen.findByText("일시적인 오류입니다. 잠시 후 다시 시도해 주세요.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "서버 응답을 확인할 수 없습니다" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByDisplayValue("민지")).toBeTruthy();
+    errorLog.mockRestore();
   });
 
   test("shows the current-password error beside its field", async () => {

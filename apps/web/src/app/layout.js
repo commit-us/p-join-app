@@ -1,5 +1,4 @@
 import "./globals.css";
-import AuthBoundary from "../components/auth-boundary";
 import AppHeader from "../components/app-header";
 import { AuthSessionProvider } from "../components/auth-session";
 import { ToastProvider } from "../components/toast/ToastProvider";
@@ -15,10 +14,8 @@ export default function RootLayout({ children }) {
       <body>
         <ToastProvider>
           <AuthSessionProvider>
-            <AuthBoundary>
-              <AppHeader />
-              {children}
-            </AuthBoundary>
+            <AppHeader />
+            {children}
           </AuthSessionProvider>
         </ToastProvider>
       </body>

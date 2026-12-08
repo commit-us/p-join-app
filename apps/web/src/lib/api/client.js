@@ -1,12 +1,13 @@
 import { notifySessionExpired } from "../auth/navigation.js";
 
 export class ApiClientError extends Error {
-  constructor(status, code, message, field) {
+  constructor(status, code, message, field, requestId) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.field = field;
+    this.requestId = requestId;
   }
 }
 
@@ -39,5 +40,8 @@ export async function apiRequest(path, options = {}, { notifyOnUnauthenticated =
   const message = payload?.error?.message ?? "요청을 처리하지 못했습니다.";
   if (notifyOnUnauthenticated && code === "UNAUTHENTICATED") notifySessionExpired();
   const field = typeof payload?.error?.field === "string" ? payload.error.field : undefined;
-  throw new ApiClientError(response.status, code, message, field);
+  const requestId = typeof payload?.error?.requestId === "string"
+    ? payload.error.requestId
+    : undefined;
+  throw new ApiClientError(response.status, code, message, field, requestId);
 }
