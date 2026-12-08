@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getPublicProject } from "../../../features/projects/public-project";
+import ApplyDialog from "./_components/ApplyDialog";
 import OwnerProfile from "./_components/OwnerProfile";
 import styles from "./ProjectDetail.module.css";
 
@@ -12,18 +13,23 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-function recruitmentLabel({ lifecycleStatus, recruitmentEndAt }) {
-  if (lifecycleStatus === "completed") return "프로젝트 완료";
-  if (lifecycleStatus === "stopped") return "프로젝트 중단";
-  if (!recruitmentEndAt) return "상시 모집";
+function getRecruitment({ lifecycleStatus, recruitmentEndAt }) {
+  if (lifecycleStatus === "completed") {
+    return { label: "프로젝트 완료", blockedReason: "완료된 프로젝트에는 지원할 수 없습니다." };
+  }
+  if (lifecycleStatus === "stopped") {
+    return { label: "프로젝트 중단", blockedReason: "중단된 프로젝트에는 지원할 수 없습니다." };
+  }
+  if (!recruitmentEndAt) return { label: "상시 모집" };
 
   const parts = Object.fromEntries(SEOUL_DATE.formatToParts(new Date()).map(({ type, value }) => [type, value]));
   const today = `${parts.year}-${parts.month}-${parts.day}`;
   const daysLeft = (Date.parse(recruitmentEndAt) - Date.parse(today)) / 86_400_000;
 
-  if (daysLeft < 0) return "모집 마감";
-  if (daysLeft === 0) return "모집 중 · 오늘 마감";
-  return `모집 중 · D-${daysLeft}`;
+  if (daysLeft < 0) {
+    return { label: "모집 마감", blockedReason: "모집이 마감된 프로젝트입니다." };
+  }
+  return { label: daysLeft === 0 ? "모집 중 · 오늘 마감" : `모집 중 · D-${daysLeft}` };
 }
 
 export default async function Page({ params }) {
@@ -34,6 +40,7 @@ export default async function Page({ params }) {
   if (!project) notFound();
 
   const { owner, projectStartAt, projectEndAt, recruitmentEndAt } = project;
+  const recruitment = getRecruitment(project);
 
   return (
     <main className={styles.layout}>
@@ -42,7 +49,7 @@ export default async function Page({ params }) {
           <h1 className={styles.title} id="project-title">{project.title}</h1>
           {project.detailDescription && <p className={styles.summary}>{project.description}</p>}
           <div className={styles.badges}>
-            <span className={styles.recruitmentBadge}>{recruitmentLabel(project)}</span>
+            <span className={styles.recruitmentBadge}>{recruitment.label}</span>
             {project.techStacks.map(({ techStackId, name }) => (
               <span className={styles.stackBadge} key={techStackId}>{name}</span>
             ))}
@@ -129,10 +136,13 @@ export default async function Page({ params }) {
           </button>
         </div>
 
-        <div className={styles.applyAction}>
-          <button className={styles.applyButton} type="button" disabled>지원하기</button>
-          <p>지원 코멘트와 개인정보 동의가 필요합니다.</p>
-        </div>
+        <ApplyDialog
+          key={project.id}
+          projectId={project.id}
+          projectTitle={project.title}
+          ownerId={owner?.userId}
+          recruitmentBlockedReason={recruitment.blockedReason}
+        />
       </aside>
     </main>
   );
