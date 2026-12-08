@@ -1,7 +1,7 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useReducer, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthSession } from "../../../components/auth-session";
 import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
@@ -58,13 +58,64 @@ export default function ProjectList() {
   const waitingForTechnologies = selected.length > 0 && !catalog.isSuccess;
   const queryEnabled = status !== "checking" && !waitingForTechnologies && !missingTechnology;
   const queryKey = [...scope, q, selected, technologyIds, sort];
-  const projects = useQuery({
+  const projects = useInfiniteQuery({
     queryKey,
-    queryFn: ({ signal }) => getProjects({ q, technologyIds, sort, signal }),
+    initialPageParam: null,
+    queryFn: ({ pageParam, signal }) => getProjects({ q, technologyIds, sort, cursor: pageParam, signal }),
+    getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) =>
+      lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
     retry: false,
     staleTime: 30_000,
   });
+
+  const tail = useRef(null);
+  const scrollIntent = useRef({ key: null, movedDown: false });
+  const scrollKey = JSON.stringify(queryKey);
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = projects;
+  const canAutoLoad = queryEnabled && hasNextPage && !isFetching && !projects.isError;
+
+  useEffect(() => {
+    if (scrollIntent.current.key !== scrollKey) {
+      scrollIntent.current = { key: scrollKey, movedDown: false };
+    }
+
+    let previousY = window.scrollY;
+    function recordScroll() {
+      const currentY = window.scrollY;
+      if (currentY > previousY) scrollIntent.current.movedDown = true;
+      previousY = currentY;
+    }
+
+    window.addEventListener("scroll", recordScroll, { passive: true });
+    return () => window.removeEventListener("scroll", recordScroll);
+  }, [scrollKey]);
+
+  useEffect(() => {
+    if (!canAutoLoad || !tail.current) return;
+    let nearEnd = false;
+
+    function loadIfReady() {
+      const root = document.scrollingElement ?? document.documentElement;
+      const canScroll = root.scrollHeight > root.clientHeight;
+      if (nearEnd && (scrollIntent.current.movedDown || !canScroll)) {
+        void fetchNextPage({ cancelRefetch: false });
+      }
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      nearEnd = entry.isIntersecting;
+      loadIfReady();
+    }, { rootMargin: "0px 0px 120px 0px" });
+    observer.observe(tail.current);
+    window.addEventListener("scroll", loadIfReady, { passive: true });
+    window.addEventListener("resize", loadIfReady);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", loadIfReady);
+      window.removeEventListener("resize", loadIfReady);
+    };
+  }, [canAutoLoad, fetchNextPage, scrollKey]);
 
   const reaction = useMutation({
     mutationFn: updateProjectReaction,
@@ -73,9 +124,13 @@ export default function ProjectList() {
         ? { isLiked: data.isLiked, likeCount: data.likeCount }
         : { isBookmarked: data.isBookmarked };
       await queryClient.cancelQueries({ queryKey: mutationScope });
-      queryClient.setQueriesData({ queryKey: mutationScope }, items =>
-        items?.map(item => item.id === id ? { ...item, ...changes } : item),
-      );
+      queryClient.setQueriesData({ queryKey: mutationScope }, data => data && ({
+        ...data,
+        pages: data.pages.map(page => ({
+          ...page,
+          items: page.items.map(item => item.id === id ? { ...item, ...changes } : item),
+        })),
+      }));
       await queryClient.invalidateQueries({ queryKey: mutationScope });
     },
   });
@@ -123,8 +178,16 @@ export default function ProjectList() {
   }
 
   const filterError = selected.length > 0 && (catalog.isError || missingTechnology);
-  const error = filterError || (queryEnabled && projects.isError);
-  const items = queryEnabled && !error && !projects.isPlaceholderData ? projects.data : undefined;
+  const error = filterError || (queryEnabled && projects.isError && !projects.data);
+  const itemsById = new Map();
+  if (queryEnabled && !error && !projects.isPlaceholderData) {
+    for (const page of projects.data?.pages ?? []) {
+      for (const item of page.items) {
+        if (!itemsById.has(item.id)) itemsById.set(item.id, item);
+      }
+    }
+  }
+  const items = projects.data && queryEnabled && !error ? [...itemsById.values()] : undefined;
   const isLoading = !error && (!queryEnabled || projects.isPending || projects.isPlaceholderData);
 
   return (
@@ -173,6 +236,16 @@ export default function ProjectList() {
                 </li>
               ))}
             </ul>
+          )}
+          {queryEnabled && items && hasNextPage && <div ref={tail} className={styles.listTail} aria-hidden="true" />}
+          {projects.isFetchingNextPage && (
+            <p className={styles.feedback} role="status">프로젝트를 더 불러오는 중입니다.</p>
+          )}
+          {isFetchNextPageError && (
+            <div className={styles.feedback} role="alert">
+              <p>추가 프로젝트를 불러오지 못했습니다.</p>
+              <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>다시 시도</button>
+            </div>
           )}
         </div>
       </div>

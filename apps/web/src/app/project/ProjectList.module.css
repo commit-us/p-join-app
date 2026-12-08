@@ -289,3 +289,7 @@
 .feedback button {
   margin: 8px 8px 0 0;
 }
+
+.listTail {
+  min-height: 1px;
+}
