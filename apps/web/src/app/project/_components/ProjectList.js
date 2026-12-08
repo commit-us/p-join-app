@@ -51,7 +51,7 @@ export default function ProjectList() {
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
   const queryClient = useQueryClient();
-  const { status, user } = useAuthSession();
+  const { status, user, retry: retrySession } = useAuthSession();
   const showToast = useToast();
   const [reactionMotion, setReactionMotion] = useState(null);
 
@@ -85,7 +85,7 @@ export default function ProjectList() {
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
     retry: false,
-    staleTime: 30_000,
+    staleTime: status === "authenticated" ? 0 : 30_000,
   });
 
   const tail = useRef(null);
@@ -234,10 +234,10 @@ export default function ProjectList() {
     });
   }, [bookmarkIntent, reactionPending, status, submitReaction, userId]);
 
-  function requireLogin(destination) {
-    if (status === "authenticated") return false;
-    router.push(buildLoginHref(destination));
-    return true;
+  function registerProject() {
+    const destination = "/new-project";
+    if (status === "authenticated") router.push(destination);
+    else if (status === "unauthenticated") router.push(buildLoginHref(destination));
   }
 
   function closeLoginPrompt() {
@@ -250,7 +250,7 @@ export default function ProjectList() {
   function loginFromPrompt() {
     reactionTrigger.current = null;
     setLoginPrompt(null);
-    if (!loginPrompt) return;
+    if (status !== "unauthenticated" || !loginPrompt) return;
 
     let { returnTo } = loginPrompt;
     if (loginPrompt.kind === "bookmark") {
@@ -272,13 +272,14 @@ export default function ProjectList() {
   }
 
   function reactToProject(project, kind, trigger) {
-    if (reaction.isPending || status === "checking") return;
-    if (status !== "authenticated") {
+    if (reaction.isPending) return;
+    if (status === "unauthenticated") {
       reactionTrigger.current = trigger;
       const { pathname, search } = window.location;
       setLoginPrompt({ kind, projectId: project.id, returnTo: pathname + search });
       return;
     }
+    if (status !== "authenticated") return;
     reaction.mutate({
       id: project.id,
       reaction: kind,
@@ -308,7 +309,7 @@ export default function ProjectList() {
 
   return (
     <>
-      <LoginPromptDialog reaction={loginPrompt?.kind} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
+      <LoginPromptDialog reaction={status === "unauthenticated" ? loginPrompt?.kind : undefined} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
       <ProjectListToolbar
         sort={sort}
         onSortChange={value => updateConditions(q, selected, { sort: value })}
@@ -320,8 +321,16 @@ export default function ProjectList() {
           const current = new URLSearchParams(window.location.search);
           updateConditions(value, current.getAll("tech"), { ...options, resetResults: true });
         }}
-        onRegister={() => { if (!requireLogin("/new-project")) router.push("/new-project"); }}
+        onRegister={registerProject}
       />
+      {status === "unavailable" && (
+        <div className={styles.feedback}>
+          <p role="alert">로그인 상태를 확인하지 못했습니다.</p>
+          <button type="button" onClick={() => void retrySession({ cancelRefetch: false })}>
+            로그인 상태 다시 확인
+          </button>
+        </div>
+      )}
       <div className={styles.results}>
         <ProjectListFilters
           options={technologyNames}
@@ -379,7 +388,7 @@ export default function ProjectList() {
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
               {items?.map(project => (
                 <li key={project.id}>
-                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking"} />
+                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking" || status === "unavailable"} />
                 </li>
               ))}
               {Array.from({ length: skeletonCount }, (_, index) => (
