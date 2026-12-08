@@ -134,5 +134,13 @@ describe("LoginForm", () => {
     render(<LoginForm />);
     expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href"))
       .toBe("/signup?returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
+    expect(screen.getByRole("link", { name: "Google로 계속하기" }).getAttribute("href"))
+      .toBe("/api/auth/google?returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
+  });
+
+  test("explains Google cancellation without treating it as a credential error", () => {
+    mocks.searchParams = new URLSearchParams("reason=google-cancelled");
+    render(<LoginForm />);
+    expect(screen.getByRole("alert").textContent).toBe("Google 로그인이 취소되었습니다.");
   });
 });

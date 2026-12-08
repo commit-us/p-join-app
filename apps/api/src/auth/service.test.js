@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hashPassword } from "./password.js";
-import { login, signup } from "./service.js";
+import { googleLogin, login, signup } from "./service.js";
 
 const validInput = { loginId: "tester_1", password: "correct-password" };
 
@@ -50,6 +50,87 @@ test("login accepts either ID or email and queries both case-insensitively", asy
     assert.equal(result.user.id, user.id);
     assert.deepEqual(query.where, expectedWhere);
   }
+});
+
+test("Google login reuses an active linked account and creates a session", async () => {
+  const user = { id: "00000000-0000-4000-8000-000000000001", status: "ACTIVE", authVersion: 0 };
+  const prisma = {
+    userExternalAccount: { findUnique: async () => ({ status: "CONNECTED", user }) },
+    session: { create: async ({ data }) => data },
+  };
+  const result = await googleLogin(prisma, { providerUserId: "google-1", email: "user@example.com" });
+  assert.equal(result.user, user);
+  assert.equal(result.session.userId, user.id);
+});
+
+test("Google login creates a user and external account atomically", async () => {
+  let createData;
+  const created = { id: "00000000-0000-4000-8000-000000000002", status: "ACTIVE", authVersion: 0 };
+  const prisma = {
+    userExternalAccount: { findUnique: async () => null },
+    user: { findUnique: async () => null },
+    $transaction: async (callback) => callback({
+      user: { create: async ({ data }) => { createData = data; return created; } },
+    }),
+    session: { create: async ({ data }) => data },
+  };
+  const result = await googleLogin(prisma, {
+    providerUserId: "google-2", email: "new@example.com", name: "새 사용자",
+  });
+  assert.equal(result.user, created);
+  assert.equal(createData.email, "new@example.com");
+  assert.match(createData.nickname, /^새 사용자_[0-9a-f]{12}$/);
+  assert.deepEqual(createData.externalAccounts.create, { provider: "GOOGLE", providerUserId: "google-2" });
+  assert.equal(Object.hasOwn(createData, "passwordHash"), false);
+});
+
+test("Google login never auto-links an existing email and blocks withdrawn links", async () => {
+  const identity = { providerUserId: "google-3", email: "existing@example.com" };
+  await assert.rejects(() => googleLogin({
+    userExternalAccount: { findUnique: async () => null },
+    user: { findUnique: async () => ({ id: "local-user" }) },
+  }, identity), { code: "GOOGLE_ACCOUNT_CONFLICT" });
+
+  await assert.rejects(() => googleLogin({
+    userExternalAccount: { findUnique: async () => ({ status: "CONNECTED", user: { status: "WITHDRAWN" } }) },
+  }, identity), { code: "GOOGLE_ACCOUNT_WITHDRAWN" });
+});
+
+test("Google login rejects a non-connected external account", async () => {
+  await assert.rejects(() => googleLogin({
+    userExternalAccount: {
+      findUnique: async () => ({ status: "DISCONNECTED", user: { status: "ACTIVE" } }),
+    },
+  }, { providerUserId: "google-4", email: "user@example.com" }), { code: "GOOGLE_ACCOUNT_UNAVAILABLE" });
+});
+
+test("Google signup retries a generated nickname collision with another bounded candidate", async () => {
+  let attempts = 0;
+  const nicknames = [];
+  const created = { id: "00000000-0000-4000-8000-000000000005", status: "ACTIVE", authVersion: 0 };
+  const prisma = {
+    userExternalAccount: { findUnique: async () => null },
+    user: { findUnique: async () => null },
+    $transaction: async (callback) => callback({
+      user: {
+        create: async ({ data }) => {
+          attempts += 1;
+          nicknames.push(data.nickname);
+          if (attempts === 1) throw Object.assign(new Error("nickname collision"), { code: "P2002" });
+          return created;
+        },
+      },
+    }),
+    session: { create: async ({ data }) => data },
+  };
+  await googleLogin(prisma, {
+    providerUserId: "google-5",
+    email: "retry@example.com",
+    name: "제어\0문자가 아주 긴 Google 사용자 이름",
+  });
+  assert.equal(attempts, 2);
+  assert.notEqual(nicknames[0], nicknames[1]);
+  assert(nicknames.every((nickname) => Array.from(nickname).length <= 20 && !nickname.includes("\0")));
 });
 
 test("signup keeps the created account when session storage fails", async () => {

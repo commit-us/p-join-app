@@ -7,6 +7,7 @@ import { createCsrfProtection } from "./auth/csrf.js";
 import { sessionMiddleware } from "./auth/middleware.js";
 import { corsAndOrigin } from "./auth/origin.js";
 import { createAuthRouter } from "./auth/routes.js";
+import { validateGoogleConfiguration } from "./auth/Google.js";
 import { ApiError } from "./errors.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { createProjectsRouter } from "./projects/routes.js";
@@ -16,6 +17,7 @@ import { parseTrustProxy } from "./config.js";
 
 export function createApp({ prisma, storage, publicUploads }) {
   validateCookieConfiguration();
+  validateGoogleConfiguration();
   const csrf = createCsrfProtection();
   const app = express();
 

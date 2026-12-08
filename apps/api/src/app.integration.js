@@ -351,8 +351,11 @@ test("protected mutations distinguish expired sessions, CSRF rejection, and sess
   assert.equal(unavailable.headers["set-cookie"], undefined);
 });
 
-test("production boot requires secure cookie configuration and a deployment-specific secret", async (context) => {
-  for (const name of ["NODE_ENV", "COOKIE_SECURE", "CSRF_SECRET"]) {
+test("production boot requires secure cookie, CSRF, and Google configuration", async (context) => {
+  for (const name of [
+    "NODE_ENV", "COOKIE_SECURE", "CSRF_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_REDIRECT_URIS", "FRONTEND_ORIGINS",
+  ]) {
     const previous = process.env[name];
     context.after(() => {
       if (previous === undefined) delete process.env[name];
@@ -360,6 +363,10 @@ test("production boot requires secure cookie configuration and a deployment-spec
     });
   }
   process.env.NODE_ENV = "production";
+  process.env.FRONTEND_ORIGINS = "https://app.example.com";
+  process.env.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com";
+  process.env.GOOGLE_CLIENT_SECRET = "client-secret";
+  process.env.GOOGLE_REDIRECT_URIS = "https://app.example.com/api/auth/google/callback";
   const create = () => createApp({ prisma: {}, storage: new MemoryObjectStorage() });
 
   process.env.COOKIE_SECURE = "false";
