@@ -1,8 +1,8 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import ProjectOwnerProfile from "../../../features/project-management/ProjectOwnerProfile";
 import { getPublicProject } from "../../../features/projects/public-project";
-import styles from "./project-detail.module.css";
+import OwnerProfile from "./_components/OwnerProfile";
+import styles from "./ProjectDetail.module.css";
 
 const PROJECT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
@@ -85,18 +85,38 @@ export default async function Page({ params }) {
       <aside className={styles.ownerPanel} aria-label="프로젝트 모집자와 지원">
         <div className={styles.ownerInfo}>
           <p className={styles.ownerLabel} lang="en">PROJECT OWNER</p>
-          {owner ? (
-            <ProjectOwnerProfile profile={owner} />
-          ) : (
-            <div className={styles.ownerIdentity}>
-              <span className={styles.avatar} aria-hidden="true">?</span>
-              <div>
-                <p className={styles.ownerName}>모집자 정보 없음</p>
-                <p className={styles.ownerRole}>프로젝트 모집자</p>
-              </div>
-            </div>
-          )}
+          <OwnerProfile key={owner?.userId} owner={owner} />
         </div>
+
+        {owner?.bio && (
+          <div className={styles.ownerIntro}>
+            <p className={styles.ownerLabel}>소개</p>
+            <p>{owner.bio}</p>
+          </div>
+        )}
+
+        {owner?.githubUrl && (
+          <a className={styles.profileLink} href={owner.githubUrl} target="_blank" rel="noreferrer">
+            GitHub 프로필 열기 <span aria-hidden="true">↗</span>
+          </a>
+        )}
+
+        {owner?.featuredRepositories?.length > 0 && (
+          <section className={styles.ownerIntro} aria-label="대표 프로젝트">
+            <p className={styles.ownerLabel}>대표 프로젝트</p>
+            <ul>
+              {owner.featuredRepositories.map((repository) => (
+                <li key={repository.url}>
+                  <a className={styles.profileLink} href={repository.url} target="_blank" rel="noreferrer">
+                    {repository.name}
+                  </a>
+                  {repository.description && <p>{repository.description}</p>}
+                  {repository.language && <small>{repository.language}</small>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div className={styles.reactions}>
           <button className={styles.reactionButton} type="button" disabled>
