@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   classifyPageError,
   PAGE_ERROR_KIND,
@@ -13,6 +13,8 @@ import { buildLoginHref } from "../lib/auth/navigation";
 import PageErrorContent from "./page-error-content";
 import PreviousPageButton from "./previous-page-button";
 import styles from "./page-error-state.module.css";
+
+const SYNC_RETRY_LOCK_MS = 1_000;
 
 export default function PageErrorState({
   kind,
@@ -25,8 +27,13 @@ export default function PageErrorState({
 }) {
   const router = useRouter();
   const [retrying, setRetrying] = useState(false);
+  const retryUnlockTimer = useRef(null);
   const preset = PAGE_ERROR_PRESETS[kind] ?? PAGE_ERROR_PRESETS[PAGE_ERROR_KIND.UNEXPECTED];
   const displayedStatus = status ?? preset.status;
+
+  useEffect(() => () => {
+    if (retryUnlockTimer.current !== null) clearTimeout(retryUnlockTimer.current);
+  }, []);
 
   function goToLogin() {
     const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -43,6 +50,11 @@ export default function PageErrorState({
           () => setRetrying(false),
           () => setRetrying(false),
         );
+      } else {
+        retryUnlockTimer.current = setTimeout(() => {
+          retryUnlockTimer.current = null;
+          setRetrying(false);
+        }, SYNC_RETRY_LOCK_MS);
       }
     } catch (error) {
       setRetrying(false);

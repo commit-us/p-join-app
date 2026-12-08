@@ -1,8 +1,9 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../lib/api/client.js";
+import { initializeInternalHistory, recordInternalPath } from "../lib/navigation/internal-history.js";
 import { PAGE_ERROR_KIND } from "../lib/api/page-error.js";
 
 const mocks = vi.hoisted(() => ({
@@ -14,11 +15,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 import PageErrorState, { ApiPageErrorState } from "./page-error-state";
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  initializeInternalHistory(window.sessionStorage, "/dashboard");
+  recordInternalPath(window.sessionStorage, "/project/missing?tab=issues#open");
   window.history.pushState({}, "", "/project/missing?tab=issues#open");
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });
@@ -34,7 +39,7 @@ describe("PageErrorState", () => {
       .toBe("/project");
 
     await user.click(screen.getByRole("button", { name: "이전 화면" }));
-    expect(mocks.router.back).toHaveBeenCalledOnce();
+    expect(mocks.router.replace).toHaveBeenCalledWith("/dashboard");
   });
 
   test("builds a safe login return destination for a 401", async () => {
@@ -63,11 +68,10 @@ describe("PageErrorState", () => {
 
   test("uses a safe fallback when no previous page exists", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window.history, "length", "get").mockReturnValue(1);
+    window.sessionStorage.clear();
     render(<PageErrorState kind={PAGE_ERROR_KIND.FORBIDDEN} backHref="/dashboard" />);
 
     await user.click(screen.getByRole("button", { name: "이전 화면" }));
-    expect(mocks.router.back).not.toHaveBeenCalled();
     expect(mocks.router.replace).toHaveBeenCalledWith("/dashboard");
   });
 
@@ -86,7 +90,8 @@ describe("PageErrorState", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "다시 시도" }).disabled).toBe(false));
   });
 
-  test("keeps a synchronous Next.js retry locked until the error boundary is replaced", () => {
+  test("re-enables a synchronous Next.js retry when the error boundary remains", () => {
+    vi.useFakeTimers();
     const onRetry = vi.fn();
     render(<PageErrorState kind={PAGE_ERROR_KIND.TEMPORARY} onRetry={onRetry} />);
 
@@ -96,6 +101,25 @@ describe("PageErrorState", () => {
 
     expect(onRetry).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "다시 시도 중" }).disabled).toBe(true);
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(screen.getByRole("button", { name: "다시 시도" }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(onRetry).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  test("re-enables router.refresh when the error screen remains", () => {
+    vi.useFakeTimers();
+    render(<PageErrorState kind={PAGE_ERROR_KIND.TEMPORARY} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도 중" }));
+    expect(mocks.router.refresh).toHaveBeenCalledOnce();
+
+    act(() => vi.advanceTimersByTime(1_000));
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(mocks.router.refresh).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 
   test("re-enables retry and records a synchronous recovery failure", () => {

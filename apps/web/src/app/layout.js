@@ -1,6 +1,8 @@
 import "./globals.css";
+import { Suspense } from "react";
 import AppHeader from "../components/app-header";
 import { AuthSessionProvider } from "../components/auth-session";
+import InternalNavigationTracker from "../components/internal-navigation-tracker";
 import { ToastProvider } from "../components/toast/ToastProvider";
 
 export const metadata = {
@@ -14,6 +16,9 @@ export default function RootLayout({ children }) {
       <body>
         <ToastProvider>
           <AuthSessionProvider>
+            <Suspense fallback={null}>
+              <InternalNavigationTracker />
+            </Suspense>
             <AppHeader />
             {children}
           </AuthSessionProvider>
