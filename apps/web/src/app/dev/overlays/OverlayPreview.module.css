@@ -1,0 +1,144 @@
+.page {
+  display: grid;
+  width: min(760px, calc(100% - 32px));
+  margin: clamp(32px, 8vw, 96px) auto;
+  gap: 16px;
+  line-height: 1.5;
+}
+
+.heading {
+  margin-bottom: 12px;
+}
+
+.heading h1 {
+  font-size: clamp(30px, 5vw, 44px);
+}
+
+.heading p,
+.section > p {
+  margin-top: 8px;
+  color: var(--color-text-secondary);
+}
+
+.section {
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+}
+
+.section h2 {
+  font-size: 20px;
+  font-weight: var(--font-weight-bold);
+}
+
+.section > p {
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+.section > h2 + .actions {
+  margin-top: 16px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.footerActions {
+  justify-content: flex-end;
+}
+
+.button,
+.primary {
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--color-border-strong);
+}
+
+.primary {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-background);
+}
+
+.primary:disabled {
+  border-color: transparent;
+  background: var(--color-disabled-background);
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+.summary {
+  padding: 12px;
+  border-radius: var(--radius-default);
+  background: var(--color-subtle-background);
+}
+
+.result {
+  margin-top: 12px;
+}
+
+.fields,
+.field {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  gap: 6px;
+  font-size: 14px;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.field button {
+  justify-self: start;
+}
+
+.popupContent {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.popupContent h3 {
+  font-weight: var(--font-weight-bold);
+}
+
+.popupList {
+  max-height: 128px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+}
+
+.popupList li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-border);
+}

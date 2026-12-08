@@ -1,0 +1,66 @@
+.viewport {
+  position: fixed;
+  display: grid;
+  gap: 8px;
+  z-index: 50;
+  right: max(16px, calc((100% - var(--page-max-width)) / 2), env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: min(330px, calc(100% - 32px));
+  pointer-events: none;
+}
+
+.announcements {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.toast {
+  --toast-fade-duration: min(200ms, var(--toast-duration));
+
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background-color: var(--color-background);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.5;
+  animation: toast-fade-out var(--toast-fade-duration) ease-out
+    calc(var(--toast-duration) - var(--toast-fade-duration)) forwards;
+}
+
+@keyframes toast-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
+.message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.errorIcon {
+  width: 16px;
+  height: 16px;
+  background-color: var(--color-error);
+  mask: url("/ic-alert-circle.svg") center / contain no-repeat;
+}
