@@ -23,7 +23,7 @@
   display: flex;
   flex: 1 1 320px;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -60,7 +60,7 @@
   background: var(--color-subtle-background);
 }
 
-.projectPeriod {
+.projectMetadata {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
@@ -69,14 +69,14 @@
   line-height: 20px;
 }
 
-.projectPeriod dt {
+.projectMetadata dt {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   color: var(--color-text-muted);
 }
 
-.projectPeriod dd {
+.projectMetadata dd {
   margin: 0;
 }
 

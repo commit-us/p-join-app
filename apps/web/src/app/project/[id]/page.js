@@ -58,9 +58,9 @@ export default async function Page({ params }) {
                 {recruitment.label}
               </span>
             </div>
-            <dl className={styles.projectPeriod}>
+            <dl className={styles.projectMetadata}>
               <dt>
-                <Image src="/ic-calendar.svg" width={24} height={24} alt="" unoptimized />
+                <Image src="/ic-calendar.svg" width={18} height={18} alt="" unoptimized />
                 프로젝트 기간
               </dt>
               <dd>
@@ -78,6 +78,11 @@ export default async function Page({ params }) {
                   </>
                 )}
               </dd>
+              <dt>
+                <Image src="/ic-users.svg" width={18} height={18} alt="" unoptimized />
+                모집 인원
+              </dt>
+              <dd>3명</dd>
             </dl>
           </div>
 
