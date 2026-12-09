@@ -14,6 +14,7 @@ import {
 } from "./project-api";
 import styles from "./project-management.module.css";
 
+const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" });
 const statusLabels = { active: "진행 중", completed: "완료", stopped: "중단" };
 const dateTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium" });
 
@@ -23,6 +24,8 @@ function dateLabel(value) {
 
 function Overview({ project }) {
   const settings = projectSettingsPath(project.id);
+  const recruitmentStatus = project.lifecycleStatus !== "active" ||
+    (project.recruitmentEndAt && project.recruitmentEndAt < seoulDate.format(new Date())) ? "마감" : "모집 중";
   const [membersOpen, setMembersOpen] = useState(false);
   return (
     <div className={styles.overviewGrid}>
@@ -73,9 +76,10 @@ function Overview({ project }) {
               </dd>
             </div>
             <div>
-              <dt>모집 기간</dt>
+              <dt>모집 기간 <span className={styles.status}>{recruitmentStatus}</span></dt>
               <dd>
-                {project.recruitmentStartAt && dateLabel(project.recruitmentStartAt)}
+                {!project.recruitmentEndAt && recruitmentStatus === "모집 중" && "상시 모집"}
+                {project.recruitmentEndAt && project.recruitmentStartAt && dateLabel(project.recruitmentStartAt)}
                 {project.recruitmentEndAt && `${project.recruitmentStartAt ? " – " : "~ "}${dateLabel(project.recruitmentEndAt)}`}
               </dd>
             </div>

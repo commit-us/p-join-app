@@ -8,7 +8,7 @@ import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
 import { ApiPageErrorState } from "../../components/page-error-state";
 import { useToast } from "../../components/toast/ToastProvider";
-import CollaborationSpace, { validCollaborationUrl } from "./CollaborationSpace";
+import CollaborationSpace, { MAX_COLLABORATION_LINKS, validCollaborationUrl } from "./CollaborationSpace";
 import ProjectLayout, { ProjectIcon } from "./ProjectLayout";
 import TechStackPicker from "./TechStackPicker";
 import { applicantsPath, myProjectPath, saveProject } from "./project-api";
@@ -30,6 +30,20 @@ function editorValues(project) {
   };
 }
 
+function canStoreDraftUrl(address) {
+  if (address === "") return true;
+  if (typeof address !== "string" || !validCollaborationUrl(address.trim())) return false;
+  const { hostname, pathname, search, hash } = new URL(address.trim());
+  // Invite links and URLs carrying credentials or tokens are kept out of storage.
+  return !search && !hash && !hostname.endsWith("discord.gg") && !hostname.endsWith("open.kakao.com") &&
+    !/\/(?:invite|join|token|share)(?:\/|$)/i.test(pathname);
+}
+
+function isDraftLinkList(links) {
+  return Array.isArray(links) && links.length <= MAX_COLLABORATION_LINKS &&
+    links.every((link) => typeof link?.title === "string" && (link.url === null || canStoreDraftUrl(link.url)));
+}
+
 function readDraft(key, initial) {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(key));
@@ -40,6 +54,13 @@ function readDraft(key, initial) {
       const restored = { ...initial, title: saved.title, description: saved.description, techStacks: saved.techStacks };
       for (const field of ["recruitmentTarget", ...PROJECT_DATE_FIELDS]) {
         if (typeof saved[field] === "string") restored[field] = saved[field];
+      }
+      if (canStoreDraftUrl(saved.coverImageUrl)) restored.coverImageUrl = saved.coverImageUrl;
+      if (isDraftLinkList(saved.collaborationLinks)) {
+        restored.collaborationLinks = saved.collaborationLinks.map(({ title, url }, index) => ({
+          title,
+          url: url ?? (initial.collaborationLinks[index]?.title === title ? initial.collaborationLinks[index].url : ""),
+        }));
       }
       return restored;
     }
@@ -53,8 +74,14 @@ function writeDraft(key, values) {
   try {
     if (values) {
       const { title, description, techStacks, recruitmentTarget, recruitmentEndAt, projectStartAt, projectEndAt } = values;
+      const { coverImageUrl, collaborationLinks } = values;
       window.sessionStorage.setItem(key, JSON.stringify({
         title, description, techStacks, recruitmentTarget, recruitmentEndAt, projectStartAt, projectEndAt,
+        ...(canStoreDraftUrl(coverImageUrl) && { coverImageUrl }),
+        collaborationLinks: collaborationLinks.map(({ title, url }) => ({
+          title,
+          url: canStoreDraftUrl(url) ? url : null,
+        })),
       }));
     } else {
       window.sessionStorage.removeItem(key);
@@ -83,8 +110,8 @@ function inputErrors(values, baseline) {
   if (target && (!/^\d+$/.test(target) || Number(target) > 2_147_483_647)) {
     errors.recruitmentTarget = "모집 예정 인원은 0 이상의 정수로 입력해 주세요.";
   }
-  if (values.collaborationLinks.some(({ name, url }) =>
-    !name.trim() || name.includes("\0") || !validCollaborationUrl(url.trim()))) {
+  if (values.collaborationLinks.length > MAX_COLLABORATION_LINKS || values.collaborationLinks.some(({ title, url }) =>
+    !title.trim() || title.includes("\0") || !validCollaborationUrl(url.trim()))) {
     errors.collaborationLinks = "모든 협업 링크의 이름과 주소를 입력해 주세요.";
   }
   if (values.projectStartAt && values.projectEndAt && values.projectStartAt > values.projectEndAt) {
@@ -94,7 +121,8 @@ function inputErrors(values, baseline) {
 }
 
 function CoverField({ value, existing, onChange, error, disabled }) {
-  const [editing, setEditing] = useState(value !== existing);
+  const [editingOverride, setEditing] = useState(null);
+  const editing = editingOverride ?? value !== existing;
   return (
     <div className={styles.field}>
       <span className={styles.strongLabel}>대표 이미지</span>
@@ -221,10 +249,27 @@ function ProjectPeriods({ projectId, values, baseline, error, pending, update })
 
 function useDiscardNavigation(dirty) {
   const router = useRouter();
-  const [destination, setDestination] = useState("");
+  const [destination, setDestination] = useState(null);
+  const leaving = useRef(false);
+  const cleanupTimer = useRef(null);
 
   useEffect(() => {
     if (!dirty) return;
+    window.clearTimeout(cleanupTimer.current);
+
+    const currentUrl = window.location.href;
+    const guardKey = "pjoinProjectEdit";
+    function pushGuard() {
+      window.history.pushState({ ...window.history.state, [guardKey]: true }, "", currentUrl);
+    }
+    if (!window.history.state?.[guardKey]) pushGuard();
+
+    function onBack(event) {
+      if (leaving.current || window.location.href !== currentUrl || event.state?.[guardKey]) return;
+      event.stopImmediatePropagation();
+      pushGuard();
+      setDestination({ back: true });
+    }
 
     function warnOnUnload(event) {
       event.preventDefault();
@@ -240,21 +285,32 @@ function useDiscardNavigation(dirty) {
           (link.pathname === location.pathname && link.search === location.search)) return;
 
       event.preventDefault();
-      setDestination(`${link.pathname}${link.search}${link.hash}`);
+      setDestination({ href: `${link.pathname}${link.search}${link.hash}` });
     }
 
+    window.addEventListener("popstate", onBack, true);
     window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", interceptLink, true);
     return () => {
+      window.removeEventListener("popstate", onBack, true);
       window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", interceptLink, true);
+      cleanupTimer.current = window.setTimeout(() => {
+        if (!leaving.current && window.location.href === currentUrl && window.history.state?.[guardKey]) {
+          window.history.back();
+        }
+      }, 0);
     };
   }, [dirty]);
 
   return {
     destination,
-    dismiss: () => setDestination(""),
-    leave: () => router.push(destination),
+    dismiss: () => setDestination(null),
+    leave: () => {
+      leaving.current = true;
+      if (destination.back) window.history.go(-2);
+      else router.replace(destination.href);
+    },
   };
 }
 
@@ -307,10 +363,11 @@ export default function ProjectEditor({ project }) {
       coverImageUrl: values.coverImageUrl.trim() || null,
       recruitmentTarget: values.recruitmentTarget.trim() ? Number(values.recruitmentTarget) : null,
     };
+    if (!project && values.recruitmentEndAt) payload.recruitmentEndAt = values.recruitmentEndAt;
     if (project) {
       if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline.collaborationLinks)) {
-        payload.collaborationLinks = values.collaborationLinks.map(({ name, url }) => ({
-          name: name.trim(),
+        payload.collaborationLinks = values.collaborationLinks.map(({ title, url }) => ({
+          title: title.trim(),
           url: url.trim(),
         }));
       }
@@ -488,6 +545,18 @@ export default function ProjectEditor({ project }) {
               </header>
               {techStacks}
               {recruitmentTargetField}
+              <div className={styles.field}>
+                <label htmlFor="creation-recruitment-end">모집 마감일</label>
+                <input
+                  className={styles.control}
+                  id="creation-recruitment-end"
+                  type="date"
+                  value={values.recruitmentEndAt}
+                  disabled={pending}
+                  onChange={(event) => update("recruitmentEndAt", event.target.value)}
+                />
+                <p className={styles.muted}>비워 두면 상시 모집으로 표시됩니다.</p>
+              </div>
               <RepositorySection />
             </section>
           )}

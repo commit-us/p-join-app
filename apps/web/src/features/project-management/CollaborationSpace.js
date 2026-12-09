@@ -1,5 +1,7 @@
 import styles from "./project-management.module.css";
 
+export const MAX_COLLABORATION_LINKS = 4;
+
 export function validCollaborationUrl(address) {
   const url = /^https?:\/\//i.test(address) && URL.parse(address);
   return Boolean(url && ["https:", "http:"].includes(url.protocol) &&
@@ -21,10 +23,10 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
       </p>
       {editing ? (
         <>
-          {links.map(({ name, url }, index) => {
+          {links.map(({ title, url }, index) => {
             const address = url.trim();
             const urlError = address && !validCollaborationUrl(address);
-            const missingField = Boolean(name.trim()) !== Boolean(address);
+            const missingField = Boolean(title.trim()) !== Boolean(address);
             return (
               <fieldset
                 className={styles.collaborationLink}
@@ -36,8 +38,8 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
                   링크 이름
                   <input
                     className={styles.control}
-                    value={name}
-                    onChange={(event) => update(index, "name", event.target.value)}
+                    value={title}
+                    onChange={(event) => update(index, "title", event.target.value)}
                     required
                   />
                 </label>
@@ -76,17 +78,18 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
           <button
             className={styles.button}
             type="button"
-            disabled={disabled}
-            onClick={() => onChange([...links, { name: "", url: "" }])}
+            disabled={disabled || links.length >= MAX_COLLABORATION_LINKS}
+            onClick={() => onChange([...links, { title: "", url: "" }])}
           >
             + 링크 추가
           </button>
+          <p className={styles.muted}>협업 링크는 최대 {MAX_COLLABORATION_LINKS}개까지 등록할 수 있습니다.</p>
         </>
       ) : links.length ? (
         <dl className={styles.links}>
-          {links.map(({ name, url }, index) => (
+          {links.map(({ title, url }, index) => (
             <div key={index}>
-              <dt>{name}</dt>
+              <dt>{title}</dt>
               <dd>
                 {validCollaborationUrl(url) ? <a href={url} target="_blank" rel="noreferrer">{url}</a> : url}
               </dd>
