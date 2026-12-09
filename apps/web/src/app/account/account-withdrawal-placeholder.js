@@ -11,6 +11,7 @@ export default function AccountWithdrawalPlaceholder() {
   const [notice, setNotice] = useState("");
   const [blockers, setBlockers] = useState(null);
   const [checking, setChecking] = useState(false);
+  const [showChecking, setShowChecking] = useState(false);
   const [pending, setPending] = useState(false);
   const cancelButton = useRef(null);
   const eligibilityRequest = useRef(null);
@@ -40,13 +41,19 @@ export default function AccountWithdrawalPlaceholder() {
     eligibilityRequest.current = controller;
     setNotice("");
     setChecking(true);
+    setShowChecking(false);
     setBlockers(null);
+    const timer = window.setTimeout(() => {
+      if (!controller.signal.aborted) setShowChecking(true);
+    }, 500);
+    controller.signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
     try {
       const result = await getWithdrawalStatus({ signal: controller.signal });
       if (!controller.signal.aborted) setBlockers(result.data.blockers);
     } catch (error) {
       if (!controller.signal.aborted) setNotice(error.message);
     } finally {
+      window.clearTimeout(timer);
       if (!controller.signal.aborted) setChecking(false);
     }
   }
@@ -102,7 +109,7 @@ export default function AccountWithdrawalPlaceholder() {
             <li key={id}><a href={`/project/${id}/settings`}>{title} · {action === "transfer" ? "소유권 이전" : "프로젝트 나가기"}</a></li>
           ))}
         </ul>}
-        {checking && <p role="status">탈퇴 조건을 확인하는 중…</p>}
+        {checking && showChecking && <p role="status">탈퇴 조건을 확인하는 중…</p>}
         {pending && !checking && <p role="status">회원 탈퇴 처리 중…</p>}
         {notice && <p className={styles.withdrawalNotice} role="status">{notice}</p>}
       </Dialog>

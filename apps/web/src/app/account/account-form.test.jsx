@@ -97,6 +97,7 @@ afterEach(() => {
   cleanup();
   delete HTMLDialogElement.prototype.showModal;
   delete HTMLDialogElement.prototype.close;
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -134,6 +135,40 @@ describe("AccountForm", () => {
     });
     expect(screen.getByDisplayValue("사용자B")).toBeTruthy();
     expect(screen.queryByDisplayValue("민지")).toBeNull();
+  });
+
+  test("shows the eligibility loading message only after 500 ms", async () => {
+    let resolveStatus;
+    mocks.getWithdrawalStatus.mockReturnValue(new Promise((resolve) => { resolveStatus = resolve; }));
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "회원 탈퇴" });
+    expect(confirm.disabled).toBe(true);
+    act(() => vi.advanceTimersByTime(499));
+    expect(within(dialog).queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(within(dialog).getByText("탈퇴 조건을 확인하는 중…")).toBeTruthy();
+    await act(async () => resolveStatus({ data: { blockers: [] } }));
+    expect(within(dialog).queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    expect(confirm.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  test("does not show a loading message after a fast eligibility response", async () => {
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: { blockers: [] } });
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    vi.useRealTimers();
   });
 
   test("checks withdrawal eligibility again inside the dialog after a failed request", async () => {
