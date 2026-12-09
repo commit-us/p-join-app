@@ -68,6 +68,9 @@ function projectResult({
 }) {
   return {
     ...project,
+    ...(project.collaborationLinks && {
+      collaborationLinks: project.collaborationLinks.map(({ title, name, url }) => ({ title: title ?? name, url })),
+    }),
     recruitmentEndAt: recruitmentEndDate?.toISOString().slice(0, 10) ?? null,
     projectStartAt: projectStartDate?.toISOString().slice(0, 10) ?? null,
     projectEndAt: projectEndDate?.toISOString().slice(0, 10) ?? null,
@@ -348,17 +351,17 @@ function parseOptionalDetail(field, value) {
 
 function parseCollaborationLinks(value) {
   const invalid = () => fail("INVALID_PROJECT_INPUT", "협업 링크의 이름과 HTTP(S) 주소를 확인해 주세요.");
-  if (!Array.isArray(value)) invalid();
+  if (!Array.isArray(value) || value.length > 4) invalid();
   return value.map((link) => {
-    if (!link || typeof link.name !== "string" || typeof link.url !== "string" ||
+    if (!link || typeof link.title !== "string" || typeof link.url !== "string" ||
         Object.keys(link).length !== 2) invalid();
 
-    const name = link.name.trim();
+    const title = link.title.trim();
     const address = link.url.trim();
     const url = /^https?:\/\//i.test(address) && URL.parse(address);
-    if (!name || name.includes("\0") || address.includes("\0") || !url ||
+    if (!title || title.includes("\0") || address.includes("\0") || !url ||
         !["https:", "http:"].includes(url.protocol) || url.username || url.password) invalid();
-    return { name, url: address };
+    return { title, url: address };
   });
 }
 
