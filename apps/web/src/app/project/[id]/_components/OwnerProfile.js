@@ -9,6 +9,11 @@ function ProfileAvatar({ avatarUrl, nickname }) {
 }
 
 export default function OwnerProfile({ owner }) {
+  const websiteUrl = owner?.websiteUrl;
+  const portfolioUrl = typeof websiteUrl === "string" ? URL.parse(websiteUrl) : null;
+  const hasPortfolio = portfolioUrl && ["http:", "https:"].includes(portfolioUrl.protocol)
+    && !portfolioUrl.username && !portfolioUrl.password;
+
   return (
     <>
       <div className={styles.ownerInfo}>
@@ -43,7 +48,13 @@ export default function OwnerProfile({ owner }) {
         </section>
         <section className={styles.profileField}>
           <h2 className={styles.ownerLabel}>포트폴리오</h2>
-          <p className={styles.profileBio}>포트폴리오가 없습니다</p>
+          {hasPortfolio ? (
+            <a className={styles.profileLink} href={portfolioUrl.href} target="_blank" rel="noreferrer">
+              {websiteUrl}
+            </a>
+          ) : (
+            <p className={styles.profileBio}>포트폴리오가 없습니다</p>
+          )}
         </section>
       </div>
     </>
