@@ -1,4 +1,6 @@
 import { fileURLToPath } from "node:url";
+import { setTimeout } from "node:timers/promises";
+import { purgeWithdrawnAccounts } from "./auth/withdrawal.js";
 import { createApp } from "./app.js";
 import { prisma } from "./db/client.js";
 import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage } from "./storage/local.js";
@@ -11,3 +13,16 @@ const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(
 app.listen(port, () => {
   console.log(`P Join API listening on http://localhost:${port}`);
 });
+
+async function runAccountPurge() {
+  for (;;) {
+    try {
+      await purgeWithdrawnAccounts(prisma, storage);
+    } catch (error) {
+      console.error("Account data purge failed", { code: error.code ?? error.name });
+    }
+    await setTimeout(60 * 60 * 1000, undefined, { ref: false });
+  }
+}
+
+void runAccountPurge();

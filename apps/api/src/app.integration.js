@@ -663,3 +663,74 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.ok(saved.profileImageKey);
   assert.deepEqual([...storage.objects.keys()], [saved.profileImageKey]);
 });
+
+test("withdrawal blocks active members and releases identifiers only after cleanup", {
+  skip: !process.env.PJOIN_TEST_DATABASE_URL && "Set PJOIN_TEST_DATABASE_URL to a migrated test database",
+}, async (context) => {
+  const { withdraw, purgeWithdrawnAccounts } = await import("./auth/withdrawal.js");
+  const { changeMembership } = await import("./projects/membership.js");
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.PJOIN_TEST_DATABASE_URL }),
+  });
+  context.after(() => prisma.$disconnect());
+  const tag = randomBytes(6).toString("hex");
+  const identity = { loginId: `t_${tag}`, email: `${tag}@example.test`, nickname: `Test${tag}` };
+  const google = { providerUserId: tag, name: "Withdrawal test", email: `google-${tag}@example.test` };
+  const password = "withdrawal-test-password";
+  const owner = await prisma.user.create({
+    data: {
+      ...identity,
+      passwordHash: await hashPassword(password),
+      externalAccounts: { create: { provider: "GOOGLE", providerUserId: tag } },
+    },
+  });
+  const member = await prisma.user.create({ data: { nickname: `Other${tag}` } });
+  const userIds = [owner.id, member.id];
+  const project = await prisma.project.create({
+    data: {
+      title: "Withdrawal test", description: "Withdrawal test", lifecycleStatus: "active",
+      ownerId: owner.id, projectMembers: { create: [{ userId: owner.id, joinedAt: new Date() }, { userId: member.id, joinedAt: new Date() }] },
+    },
+  });
+  context.after(async () => {
+    const cleanup = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.PJOIN_TEST_DATABASE_URL }),
+    });
+    try {
+      await cleanup.project.delete({ where: { id: project.id } });
+      await cleanup.userExternalAccount.deleteMany({ where: { userId: { in: userIds } } });
+      await cleanup.user.deleteMany({ where: { id: { in: userIds } } });
+    } finally {
+      await cleanup.$disconnect();
+    }
+  });
+  assert.equal((await withdraw(prisma, owner.id))[0].action, "transfer");
+  await changeMembership(prisma, owner.id, project.id, { action: "transfer", targetId: member.id });
+  assert.equal((await withdraw(prisma, owner.id))[0].action, "leave");
+  await changeMembership(prisma, owner.id, project.id, { action: "leave" });
+
+  const { createSession } = await import("./auth/session.js");
+  await createSession(prisma, owner);
+  await createSession(prisma, owner);
+  assert.deepEqual(await withdraw(prisma, owner.id), []);
+  assert.equal(await prisma.session.count({ where: { userId: owner.id } }), 0);
+
+  const { login, googleLogin } = await import("./auth/service.js");
+  await assert.rejects(login(prisma, { loginId: identity.loginId, password }), { code: "INVALID_CREDENTIALS" });
+  await assert.rejects(googleLogin(prisma, google), { code: "GOOGLE_ACCOUNT_WITHDRAWN" });
+
+  const withdrawn = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
+  const cutoff = withdrawn.withdrawnAt.getTime() + 30 * 24 * 60 * 60 * 1000;
+  const storage = new MemoryObjectStorage();
+  await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff - 1));
+  await assert.rejects(prisma.user.create({ data: identity }), { code: "P2002" });
+  await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff));
+  await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff + 1));
+  const replacement = await prisma.user.create({ data: identity });
+  userIds.push(replacement.id);
+  assert.notEqual(replacement.id, owner.id);
+  const googleReplacement = (await googleLogin(prisma, google)).user;
+  userIds.push(googleReplacement.id);
+  assert.notEqual(googleReplacement.id, owner.id);
+  assert.equal(await prisma.projectMember.count({ where: { userId: replacement.id } }), 0);
+});

@@ -73,3 +73,19 @@ export function changePassword(currentPassword, newPassword) {
     { method: "PATCH" },
   );
 }
+
+export function getWithdrawalStatus() {
+  return apiRequest("/api/auth/withdrawal", { cache: "no-store" });
+}
+
+export function withdrawAccount() {
+  return authenticatedMutation("/api/auth/withdrawal");
+}
+
+export function getMembershipSettings(projectId) {
+  return apiRequest(`/api/projects/${encodeURIComponent(projectId)}/membership`, { cache: "no-store" });
+}
+
+export function updateMembership(projectId, action, targetId) {
+  return authenticatedMutation(`/api/projects/${encodeURIComponent(projectId)}/membership`, { action, targetId });
+}

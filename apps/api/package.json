@@ -12,7 +12,8 @@
     "generate": "prisma generate",
     "validate": "prisma validate",
     "migrate:dev": "prisma migrate dev",
-    "studio": "prisma studio"
+    "studio": "prisma studio",
+    "accounts:purge": "node src/scripts/purge-withdrawn-accounts.js"
   },
   "dependencies": {
     "@pjoin/auth-contract": "0.1.0",

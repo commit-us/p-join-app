@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   clearAuthenticated: vi.fn(),
   authUser: { id: "user-1" },
   getCurrentUser: vi.fn(),
+  getWithdrawalStatus: vi.fn(),
+  withdrawAccount: vi.fn(),
   getProfile: vi.fn(),
   markAuthenticated: vi.fn(),
   refresh: vi.fn(),
@@ -38,6 +40,8 @@ vi.mock("next/link", () => ({
 vi.mock("../../lib/auth/client", () => ({
   changePassword: mocks.changePassword,
   getCurrentUser: mocks.getCurrentUser,
+  getWithdrawalStatus: mocks.getWithdrawalStatus,
+  withdrawAccount: mocks.withdrawAccount,
   getProfile: mocks.getProfile,
   updateProfile: mocks.updateProfile,
   uploadProfileAvatar: mocks.uploadProfileAvatar,
@@ -128,6 +132,9 @@ describe("AccountForm", () => {
 
   test("opens and closes the withdrawal UI without changing account state", async () => {
     const user = userEvent.setup();
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: {
+      blockers: [{ id: "project-1", title: "진행 중인 팀", action: "transfer" }],
+    } });
     renderAccount();
     await screen.findByLabelText("닉네임");
 
@@ -139,7 +146,8 @@ describe("AccountForm", () => {
     await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
     const modal = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
     await user.click(within(modal).getByRole("button", { name: "회원 탈퇴" }));
-    expect(screen.getByText("회원 탈퇴 기능은 아직 준비 중입니다.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "진행 중인 팀 · 소유권 이전" })).toBeTruthy();
+    expect(mocks.withdrawAccount).not.toHaveBeenCalled();
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
