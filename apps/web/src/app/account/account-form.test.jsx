@@ -75,6 +75,10 @@ function renderAccount() {
 }
 
 beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value() { this.open = true; } },
+    close: { configurable: true, value() { this.open = false; } },
+  });
   window.sessionStorage.clear();
   mocks.authUser = { id: profile.id };
   mocks.getCurrentUser.mockResolvedValue({ data: { id: profile.id } });
@@ -91,6 +95,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -156,10 +162,13 @@ describe("AccountForm", () => {
     renderAccount();
     await screen.findByLabelText("닉네임");
 
-    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
-    expect(screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "취소" }));
+    const entry = screen.getByRole("button", { name: "회원 탈퇴" });
+    await user.click(entry);
+    const dialog = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "취소" }));
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(entry);
 
     await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
     const modal = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });

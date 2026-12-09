@@ -756,7 +756,11 @@ test("withdrawal blocks active members and releases identifiers only after clean
   await ownerClient.mutate("post", "/api/auth/withdrawal").expect(409)
     .expect(({ body }) => assert.equal(body.data.blockers[0].action, "leave"));
   await ownerClient.mutate("delete", leavePath).expect(204);
-  await ownerClient.mutate("post", "/api/auth/withdrawal").expect(204);
+  const withdrawals = await Promise.all([
+    ownerClient.mutate("post", "/api/auth/withdrawal"),
+    ownerClient.mutate("post", "/api/auth/withdrawal"),
+  ]);
+  assert.deepEqual(withdrawals.map(({ status }) => status).sort(), [204, 401]);
   await request(app).get("/api/auth/me").set("Cookie", `pjoin_session=${secondSession.id}`).expect(401);
   assert.equal(await prisma.session.count({ where: { userId: owner.id } }), 0);
 

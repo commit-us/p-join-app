@@ -1,3 +1,4 @@
+import { runSerializable } from "../db/serializable.js";
 import { ApiError } from "../errors.js";
 import { isUuid, PROJECT_FIELDS, projectResult } from "./service.js";
 
@@ -26,7 +27,10 @@ export async function membershipSettings(db, actorId, projectId) {
 }
 
 export function changeMembership(db, actorId, projectId, { action, newOwnerId }) {
-  return db.$transaction(async (tx) => {
+  return runSerializable(db, async (tx) => {
+    const actor = await tx.user.findUnique({ where: { id: actorId }, select: { status: true } });
+    if (actor?.status !== "ACTIVE") throw ApiError.fromCode("UNAUTHENTICATED");
+
     projectId = isUuid(projectId) ? projectId.toLowerCase() : projectId;
     const settings = await membershipSettings(tx, actorId, projectId);
     if (action === "leave") {
@@ -59,5 +63,5 @@ export function changeMembership(db, actorId, projectId, { action, newOwnerId })
       update: {},
     });
     return projectResult(project);
-  }, { isolationLevel: "Serializable" });
+  });
 }

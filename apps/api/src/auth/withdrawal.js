@@ -1,3 +1,4 @@
+import { runSerializable } from "../db/serializable.js";
 import { ApiError } from "../errors.js";
 
 export async function withdrawalBlockers(prisma, userId) {
@@ -15,7 +16,10 @@ export async function withdrawalBlockers(prisma, userId) {
 }
 
 export async function withdraw(prisma, userId) {
-  return prisma.$transaction(async (tx) => {
+  return runSerializable(prisma, async (tx) => {
+    const account = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
+    if (account?.status !== "ACTIVE") throw ApiError.fromCode("UNAUTHENTICATED");
+
     const blockers = await withdrawalBlockers(tx, userId);
     if (blockers.length) return blockers;
 
@@ -26,7 +30,7 @@ export async function withdraw(prisma, userId) {
     if (!result.count) throw ApiError.fromCode("UNAUTHENTICATED");
     await tx.session.deleteMany({ where: { userId } });
     return [];
-  }, { isolationLevel: "Serializable" });
+  });
 }
 
 export async function purgeWithdrawnAccounts(prisma, storage, now = new Date()) {
