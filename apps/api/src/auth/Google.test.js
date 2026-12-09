@@ -68,7 +68,7 @@ test("exchanges a code, verifies ID token claims, and refreshes an unknown signi
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const kid = "test-key";
   const now = Date.now();
-  const token = jwt(privateKey, kid, {
+  const claims = {
     iss: "https://accounts.google.com",
     aud: env.GOOGLE_CLIENT_ID,
     exp: Math.floor(now / 1000) + 300,
@@ -77,7 +77,8 @@ test("exchanges a code, verifies ID token claims, and refreshes an unknown signi
     email_verified: true,
     name: "테스터",
     nonce: "expected-nonce",
-  });
+  };
+  const token = jwt(privateKey, kid, claims);
   const calls = [];
   const fetcher = async (url, options) => {
     calls.push({ url, options });
@@ -100,6 +101,22 @@ test("exchanges a code, verifies ID token claims, and refreshes an unknown signi
   await assert.rejects(() => verifyGoogleIdToken(token, "different-nonce", fetcher, env, now), {
     code: "GOOGLE_AUTH_INVALID",
   });
+
+  const otherClient = "other-client.apps.googleusercontent.com";
+  const wrongParty = jwt(privateKey, kid, { ...claims, azp: otherClient });
+  await assert.rejects(() => verifyGoogleIdToken(wrongParty, claims.nonce, fetcher, env, now), {
+    code: "GOOGLE_AUTH_INVALID",
+  });
+  const extraAudience = jwt(privateKey, kid, {
+    ...claims,
+    aud: [env.GOOGLE_CLIENT_ID, otherClient],
+    azp: env.GOOGLE_CLIENT_ID,
+  });
+  await assert.rejects(() => verifyGoogleIdToken(extraAudience, claims.nonce, fetcher, env, now), {
+    code: "GOOGLE_AUTH_INVALID",
+  });
+  const matchingParty = jwt(privateKey, kid, { ...claims, azp: env.GOOGLE_CLIENT_ID });
+  assert.deepEqual(await verifyGoogleIdToken(matchingParty, claims.nonce, fetcher, env, now), identity);
 
   const rotated = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const rotatedKid = "rotated-key";

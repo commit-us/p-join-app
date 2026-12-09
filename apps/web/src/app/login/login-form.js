@@ -35,7 +35,7 @@ export default function LoginForm() {
     "google-cancelled": "Google 로그인이 취소되었습니다.",
     "google-invalid": "Google 로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.",
     "google-conflict": "이 이메일로 가입된 계정이 있습니다. 기존 로그인 방식을 이용해 주세요.",
-    "google-withdrawn": "탈퇴한 계정에 연결된 Google 계정은 다시 사용할 수 없습니다.",
+    "google-withdrawn": "탈퇴한 계정에 연결된 Google 계정입니다. 탈퇴 후 30일이 지나 개인정보 정리가 완료되면 다시 가입할 수 있습니다.",
     "google-failed": "Google 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
     "google-unavailable": "현재 Google 로그인을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
     "google-account-unavailable": "이 Google 계정 연결은 현재 사용할 수 없습니다.",

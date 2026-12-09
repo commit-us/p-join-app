@@ -183,8 +183,9 @@ export async function verifyGoogleIdToken(token, nonce, fetcher = fetch, env = p
     throw ApiError.fromCode("GOOGLE_AUTH_INVALID");
   }
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  const authorizedPartyValid = audience.length === 1 || claims.azp === clientId;
-  if (!ISSUERS.has(claims.iss) || !audience.includes(clientId) || !authorizedPartyValid || claims.nonce !== nonce ||
+  const audienceValid = audience.length === 1 && audience[0] === clientId;
+  const authorizedPartyValid = claims.azp === undefined || claims.azp === clientId;
+  if (!ISSUERS.has(claims.iss) || !audienceValid || !authorizedPartyValid || claims.nonce !== nonce ||
       typeof claims.exp !== "number" || claims.exp * 1000 <= now || typeof claims.sub !== "string" ||
       !claims.sub || typeof claims.email !== "string" || claims.email_verified !== true) {
     throw ApiError.fromCode("GOOGLE_AUTH_INVALID");
