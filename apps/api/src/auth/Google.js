@@ -13,14 +13,12 @@ function configuredRedirectUris(env) {
     .split(",").map((value) => value.trim()).filter(Boolean);
 }
 
-function parseConfiguration(env = process.env, { required = true } = {}) {
+function requiredConfiguration(env = process.env) {
   const values = {
     clientId: env.GOOGLE_CLIENT_ID?.trim(),
     clientSecret: env.GOOGLE_CLIENT_SECRET?.trim(),
     redirectUris: configuredRedirectUris(env),
   };
-  const configured = Boolean(values.clientId || values.clientSecret || values.redirectUris.length);
-  if (!configured && !required) return null;
   if (!values.clientId || !values.clientSecret || values.redirectUris.length === 0) {
     throw ApiError.fromCode("SERVICE_UNAVAILABLE", "Google 로그인이 설정되지 않았습니다.");
   }
@@ -47,14 +45,6 @@ function parseConfiguration(env = process.env, { required = true } = {}) {
     }
   }
   return values;
-}
-
-export function validateGoogleConfiguration(env = process.env) {
-  parseConfiguration(env, { required: env.NODE_ENV === "production" });
-}
-
-function requiredConfiguration(env = process.env) {
-  return parseConfiguration(env, { required: true });
 }
 
 export function requestOrigin(request) {
@@ -86,7 +76,7 @@ function decodeJson(value) {
   }
 }
 
-function safeReturnTo(value) {
+export function safeReturnTo(value) {
   const fallback = "/dashboard";
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return fallback;
   try {

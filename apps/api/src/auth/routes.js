@@ -6,7 +6,7 @@ import {
 import { requireAuthentication } from "./middleware.js";
 import {
   createGoogleAuthorization, exchangeGoogleCode, frontendUrl, readGoogleContext,
-  redirectUriForOrigin, requestOrigin, safeFrontendOrigin,
+  redirectUriForOrigin, requestOrigin, safeFrontendOrigin, safeReturnTo,
 } from "./Google.js";
 import { authenticationResult, googleLogin, login, logout, signup } from "./service.js";
 
@@ -33,7 +33,10 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
       response.redirect(302, authorization.url);
     } catch (error) {
       console.error("Google 로그인 시작 실패", { code: error?.code || "INTERNAL_SERVER_ERROR", stage: "start" });
-      response.redirect(302, frontendUrl("/login", { reason: "google-unavailable" }, responseOrigin));
+      response.redirect(302, frontendUrl("/login", {
+        reason: "google-unavailable",
+        returnTo: safeReturnTo(request.query.returnTo),
+      }, responseOrigin));
     }
   });
 

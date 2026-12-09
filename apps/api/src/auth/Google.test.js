@@ -6,7 +6,6 @@ import {
   exchangeGoogleCode,
   readGoogleContext,
   redirectUriForOrigin,
-  validateGoogleConfiguration,
   verifyGoogleIdToken,
 } from "./Google.js";
 
@@ -26,7 +25,8 @@ function jwt(privateKey, kid, claims) {
 }
 
 test("validates production configuration and registered callback origins", () => {
-  assert.throws(() => validateGoogleConfiguration({ NODE_ENV: "production" }), { code: "SERVICE_UNAVAILABLE" });
+  assert.throws(() => redirectUriForOrigin("https://app.example.com", { NODE_ENV: "production" }),
+    { code: "SERVICE_UNAVAILABLE" });
   const multiple = {
     ...env,
     FRONTEND_ORIGINS: "http://localhost:3000,http://localhost:3001",
