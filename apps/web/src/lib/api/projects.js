@@ -2,9 +2,12 @@ import { ApiClientError, apiRequest } from "./client.js";
 import { API_PATHS } from "./paths.js";
 import { authenticatedMutation } from "../auth/client.js";
 
-export async function getProjects({ q, technologyIds, sort = "createdAt_desc", cursor, signal }) {
+export async function getProjects({ q, technologyIds, sort = "createdAt_desc", recruitmentStatus, cursor, signal }) {
   const params = new URLSearchParams({ sort, limit: "6" });
   if (q) params.set("q", q);
+  if (recruitmentStatus === "open" || recruitmentStatus === "closed") {
+    params.set("recruitmentStatus", recruitmentStatus);
+  }
   if (cursor) params.set("cursor", cursor);
   if (technologyIds.length) params.set("techStackIds", technologyIds.join(","));
   const payload = await apiRequest(`${API_PATHS.projects}?${params}`, { signal, cache: "no-store" });

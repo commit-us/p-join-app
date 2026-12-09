@@ -29,7 +29,13 @@ function readConditions(params) {
   const q = [...(params.get("q") ?? "").trim()].slice(0, 100).join("");
   const selected = technologyNames.filter(name => params.getAll("tech").includes(name));
   const sort = params.get("sort") === "likeCount_desc" ? "likeCount_desc" : "createdAt_desc";
-  return { q, selected, sort };
+  const status = params.get("recruitmentStatus");
+  const recruitmentStatus = status === "open" || status === "closed" ? status : "all";
+  return { q, selected, sort, recruitmentStatus };
+}
+
+function projectListQueryKey(scope, { q, sort, recruitmentStatus }) {
+  return [...scope, q, sort, recruitmentStatus];
 }
 
 function applyPendingReaction(project, pending) {
@@ -46,7 +52,6 @@ function applyPendingReaction(project, pending) {
 
 export default function ProjectList() {
   const router = useRouter();
-  const [recruitmentStatus, setRecruitmentStatus] = useState("all");
   const [searchPending, setSearchPending] = useState(false);
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
@@ -62,7 +67,8 @@ export default function ProjectList() {
   }, [reactionMotion]);
   const [loginPrompt, setLoginPrompt] = useState(null);
   const reactionTrigger = useRef(null);
-  const [{ q, selected, sort }, setConditions] = useState(() => readConditions(params));
+  const [conditions, setConditions] = useState(() => readConditions(params));
+  const { q, selected, sort, recruitmentStatus } = conditions;
 
   useEffect(() => {
     function restoreConditions() {
@@ -76,11 +82,13 @@ export default function ProjectList() {
   const userId = user?.userId ?? user?.id ?? null;
   const scope = ["projects", status, userId];
   const queryEnabled = status !== "checking";
-  const queryKey = [...scope, q, sort];
+  const queryKey = projectListQueryKey(scope, conditions);
   const projects = useInfiniteQuery({
     queryKey,
     initialPageParam: null,
-    queryFn: ({ pageParam, signal }) => getProjects({ q, technologyIds: [], sort, cursor: pageParam, signal }),
+    queryFn: ({ pageParam, signal }) => getProjects({
+      q, technologyIds: [], sort, recruitmentStatus, cursor: pageParam, signal,
+    }),
     getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) =>
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
@@ -167,22 +175,29 @@ export default function ProjectList() {
     },
   });
 
-  function updateConditions(query, technologies, { replace = false, sort: nextSort, resetResults = false } = {}) {
+  function updateConditions(query, technologies, {
+    replace = false, sort: nextSort, recruitmentStatus: nextRecruitmentStatus, resetResults = false,
+  } = {}) {
     const current = new URLSearchParams(window.location.search);
     const next = new URLSearchParams(current);
     next.delete("q");
     next.delete("tech");
     if (nextSort === "createdAt_desc") next.delete("sort");
     if (nextSort === "likeCount_desc") next.set("sort", nextSort);
+    if (nextRecruitmentStatus === "all") next.delete("recruitmentStatus");
+    if (nextRecruitmentStatus === "open" || nextRecruitmentStatus === "closed") {
+      next.set("recruitmentStatus", nextRecruitmentStatus);
+    }
     const keyword = [...query.trim()].slice(0, 100).join("");
     if (keyword) next.set("q", keyword);
     technologies.forEach(name => next.append("tech", name));
-    const conditions = readConditions(next);
-    if (resetResults) {
-      void queryClient.resetQueries({ queryKey: [...scope, conditions.q, conditions.sort], exact: true });
+    const nextConditions = readConditions(next);
+    if (resetResults || nextConditions.sort !== sort || nextConditions.recruitmentStatus !== recruitmentStatus) {
+      void queryClient.resetQueries({ queryKey: projectListQueryKey(scope, nextConditions), exact: true });
     }
-    setConditions(previous => previous.q === conditions.q && previous.sort === conditions.sort &&
-      previous.selected.join() === conditions.selected.join() ? previous : conditions);
+    setConditions(previous => previous.q === nextConditions.q && previous.sort === nextConditions.sort &&
+      previous.recruitmentStatus === nextConditions.recruitmentStatus &&
+      previous.selected.join() === nextConditions.selected.join() ? previous : nextConditions);
     const search = next.toString();
     if (search === current.toString()) return;
     const href = search ? `/project?${search}` : "/project";
@@ -191,15 +206,13 @@ export default function ProjectList() {
   }
 
   function resetFilters() {
-    setRecruitmentStatus("all");
-    updateConditions(q, []);
+    updateConditions(q, [], { recruitmentStatus: "all" });
   }
 
   function resetConditions() {
     setSearchPending(false);
-    setRecruitmentStatus("all");
     resetSearch();
-    updateConditions("", [], { sort: "createdAt_desc" });
+    updateConditions("", [], { sort: "createdAt_desc", recruitmentStatus: "all" });
   }
 
   const { mutate: submitReaction, isPending: reactionPending } = reaction;
@@ -336,7 +349,7 @@ export default function ProjectList() {
           options={technologyNames}
           selected={selected}
           recruitmentStatus={recruitmentStatus}
-          onRecruitmentChange={setRecruitmentStatus}
+          onRecruitmentChange={value => updateConditions(q, selected, { recruitmentStatus: value })}
           onToggle={name => updateConditions(q, selected.includes(name)
             ? selected.filter(item => item !== name)
             : [...selected, name])}
