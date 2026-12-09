@@ -1,11 +1,13 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
+import { useToast } from "../../components/toast/ToastProvider";
 import { ApiClientError, apiRequest } from "../../lib/api/client";
+import { authenticatedMutation } from "../../lib/auth/client";
 import DashboardListError from "./DashboardListError";
 import DashboardListSkeleton from "./DashboardListSkeleton";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
@@ -27,8 +29,46 @@ async function getBookmarks({ pageParam, signal }) {
   return payload;
 }
 
-function BookmarkCard({ project, today }) {
-  const href = `/project/${encodeURIComponent(project.projectId)}`;
+function BookmarkCard({ project, today, bookmarksQueryKey }) {
+  const projectId = encodeURIComponent(project.projectId);
+  const href = `/project/${projectId}`;
+  const [isBookmarked, setIsBookmarked] = useState(true);
+  const queryClient = useQueryClient();
+  const showToast = useToast();
+  const mounted = useRef(false);
+  const mutationKey = [...bookmarksQueryKey, project.projectId, "toggle"];
+  const isUpdating = useIsMutating({ mutationKey, exact: true }) > 0;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: async (nextIsBookmarked) => {
+      const method = nextIsBookmarked ? "PUT" : "DELETE";
+      const payload = await authenticatedMutation(`/api/projects/${projectId}/bookmark`, undefined, { method });
+      if (payload?.data?.isBookmarked !== nextIsBookmarked) {
+        throw new ApiClientError(200, "INVALID_RESPONSE", "북마크 변경 응답이 올바르지 않습니다.");
+      }
+    },
+    onMutate: (nextIsBookmarked) => {
+      setIsBookmarked(nextIsBookmarked);
+      return isBookmarked;
+    },
+    onError: (_error, nextIsBookmarked, previous) => {
+      setIsBookmarked(previous);
+      showToast(nextIsBookmarked ? "북마크를 등록하지 못했습니다." : "북마크를 해제하지 못했습니다.", { tone: "error" });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: bookmarksQueryKey,
+        exact: true,
+        refetchType: mounted.current ? "none" : "active",
+      });
+    },
+  });
 
   return (
     <article className={styles.card}>
@@ -38,13 +78,20 @@ function BookmarkCard({ project, today }) {
         <p className={styles.recruitmentStatus}>{getRecruitmentLabel(project, today)}</p>
       </div>
       <div className={styles.cardFooter}>
-        <span className={styles.cardStatus}>
-          <Image src="/ic-bookmark-outline.svg" alt="" width={16} height={16} />
-          북마크
-        </span>
-        <Link className={`${styles.secondaryButton} ${styles.cardAction}`} href={href} prefetch={false} tabIndex={-1}>
-          상세 보기
-        </Link>
+        {isBookmarked && (
+          <span className={styles.cardStatus}>
+            <Image src="/ic-bookmark-outline.svg" alt="" width={16} height={16} />
+            북마크
+          </span>
+        )}
+        <button
+          className={`${styles.secondaryButton} ${styles.cardAction}`}
+          type="button"
+          disabled={isUpdating}
+          onClick={() => mutate(!isBookmarked)}
+        >
+          {isBookmarked ? "북마크 해제" : "북마크 등록"}
+        </button>
       </div>
     </article>
   );
@@ -53,10 +100,13 @@ function BookmarkCard({ project, today }) {
 export default function BookmarkPanel({ children }) {
   const { user } = useAuthSession();
   const listEndRef = useRef(null);
+  const bookmarksQueryKey = ["bookmarks", "me", user?.id];
   const query = useInfiniteQuery({
-    queryKey: ["bookmarks", "me", user?.id],
+    queryKey: bookmarksQueryKey,
     enabled: Boolean(user?.id),
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryFn: getBookmarks,
     initialPageParam: null,
     getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) => {
@@ -119,7 +169,7 @@ export default function BookmarkPanel({ children }) {
   return (
     <>
       {bookmarks.length ? bookmarks.map((project) => (
-        <BookmarkCard key={project.projectId} project={project} today={today} />
+        <BookmarkCard key={project.projectId} project={project} today={today} bookmarksQueryKey={bookmarksQueryKey} />
       )) : children}
       {query.hasNextPage && (
         <>
