@@ -1,9 +1,6 @@
-"use client";
-
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect } from "react";
 import BookmarkPanel from "./BookmarkPanel";
+import DashboardTabs from "./DashboardTabs";
 import styles from "./UserDashboard.module.css";
 
 const tabs = [
@@ -24,83 +21,15 @@ const tabs = [
   },
 ];
 
-export default function DashboardView() {
-  const pathname = usePathname();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const tabFromUrl = searchParams.get("tab");
+export default function DashboardView({ tabFromUrl }) {
   const selectedTab = tabs.find(({ id }) => id === tabFromUrl) ?? tabs[0];
-
-  const selectTab = useCallback((id) => {
-    const params = new URLSearchParams(searchParams);
-    params.set("tab", id);
-
-    const query = params.toString();
-    const href = `${pathname}${query ? `?${query}` : ""}${window.location.hash}`;
-    router.replace(href, { scroll: false });
-  }, [pathname, router, searchParams]);
-
-  useEffect(() => {
-    if (tabFromUrl !== selectedTab.id) selectTab(selectedTab.id);
-  }, [selectTab, selectedTab.id, tabFromUrl]);
-
-  function handleTabKeys(event) {
-    const buttons = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'));
-    const focusedIndex = buttons.indexOf(event.target);
-    if (focusedIndex === -1) return;
-
-    let nextIndex;
-
-    switch (event.key) {
-      case "ArrowLeft":
-        nextIndex = (focusedIndex - 1 + tabs.length) % tabs.length;
-        break;
-      case "ArrowRight":
-        nextIndex = (focusedIndex + 1) % tabs.length;
-        break;
-      case "Home":
-        nextIndex = 0;
-        break;
-      case "End":
-        nextIndex = tabs.length - 1;
-        break;
-      default:
-        return;
-    }
-
-    event.preventDefault();
-    selectTab(tabs[nextIndex].id);
-    buttons[nextIndex].focus();
-  }
 
   return (
     <main className={styles.page}>
       <h1 className={styles.title}>내 대시보드</h1>
       <p className={styles.description}>참여·지원·북마크한 프로젝트를 확인하세요.</p>
 
-      <div
-        className={styles.tabs}
-        role="tablist"
-        aria-label="프로젝트 분류"
-        onKeyDown={handleTabKeys}
-      >
-        {tabs.map(({ id, label }) => (
-          <button
-            aria-controls={`dashboard-panel-${id}`}
-            aria-selected={id === selectedTab.id}
-            className={styles.tab}
-            id={`dashboard-tab-${id}`}
-            key={id}
-            onClick={() => selectTab(id)}
-            role="tab"
-            tabIndex={id === selectedTab.id ? 0 : -1}
-            type="button"
-          >
-            <span aria-hidden="true" className={styles.icon} data-icon={id} />
-            {label}
-          </button>
-        ))}
-      </div>
+      <DashboardTabs tabs={tabs} selectedTabId={selectedTab.id} tabFromUrl={tabFromUrl} />
 
       {tabs.map(({ id, emptyTitle }) => {
         const emptyState = (
