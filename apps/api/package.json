@@ -9,6 +9,7 @@
     "test": "node --test",
     "test:integration": "node --test src/app.integration.js",
     "sessions:prune": "node src/scripts/prune-sessions.js",
+    "seed:tech-stacks": "node prisma/seed-tech-stacks.js",
     "generate": "prisma generate",
     "validate": "prisma validate",
     "migrate:dev": "prisma migrate dev",
