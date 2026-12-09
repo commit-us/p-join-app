@@ -29,14 +29,7 @@ export default function OwnerProfile({ owner }) {
               title="모집자와 채팅"
               disabled
             >
-              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M21 11.5c0 4.14-3.81 7.5-8.5 7.5-1.15 0-2.24-.2-3.24-.56L5 20l1.25-3.12C4.85 15.54 4 13.61 4 11.5 4 7.36 7.81 4 12.5 4S21 7.36 21 11.5Z"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <Image src="/ic-chat-outline.svg" width={24} height={24} alt="" unoptimized />
             </button>
           )}
         </div>
