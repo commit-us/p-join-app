@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getPublicProject } from "../../../features/projects/public-project";
 import ApplyDialog from "./_components/ApplyDialog";
 import OwnerProfile from "./_components/OwnerProfile";
+import ProjectLinkCopy from "./_components/ProjectLinkCopy";
 import styles from "./ProjectDetail.module.css";
 
 const PROJECT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -88,6 +89,7 @@ export default async function Page({ params }) {
             <button className={styles.reactionButton} type="button" aria-label="북마크" disabled>
               <Image src="/ic-bookmark-outline.svg" width={24} height={24} alt="" unoptimized />
             </button>
+            <ProjectLinkCopy projectId={project.id} />
           </div>
         </header>
 

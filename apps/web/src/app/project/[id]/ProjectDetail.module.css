@@ -213,6 +213,11 @@
   margin-inline-start: auto;
 }
 
+.copyLinkButton {
+  min-width: 40px;
+  cursor: pointer;
+}
+
 .reactionButton,
 .applyButton {
   display: inline-flex;
