@@ -474,7 +474,29 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     where: { projectId_userId: { projectId: project.body.data.id, userId: signup.body.data.id } },
   });
   assert.ok(membership);
+  assert.equal(project.body.data.recruitmentTarget, null);
   const projectPath = `/api/projects/${project.body.data.id}`;
+  function updateRecruitmentTarget(recruitmentTarget) {
+    return request(app).patch(projectPath)
+      .set("Origin", ORIGIN)
+      .set("Cookie", `${nextSession}; ${nextCsrf}`)
+      .set("X-CSRF-Token", cookieValue(nextCsrf))
+      .send({ recruitmentTarget });
+  }
+  for (const invalid of [-1, 1.5, "3", 2_147_483_648]) {
+    assert.equal((await updateRecruitmentTarget(invalid)).body.error.code, "INVALID_PROJECT_INPUT");
+  }
+  for (const target of [0, 3, null]) {
+    const update = await updateRecruitmentTarget(target);
+    assert.equal(update.status, 200);
+    assert.equal(update.body.data.recruitmentTarget, target);
+    const owned = await request(app).get("/api/projects/me")
+      .query({ projectId: project.body.data.id })
+      .set("Cookie", nextSession);
+    assert.equal(owned.status, 200);
+    assert.equal(owned.body.data.items[0].memberCount, 1);
+    assert.equal(owned.body.data.items[0].recruitmentTarget, target);
+  }
   const logoUrl = "https://example.test/react.svg";
   const techStack = await prisma.techStack.create({ data: { name: `React ${tag}`, logoUrl } });
   createdTechStackIds.push(techStack.id);

@@ -30,6 +30,11 @@ const PROJECT_FIELDS = {
   },
 };
 
+const OWNED_PROJECT_FIELDS = {
+  ...PROJECT_FIELDS,
+  recruitmentTarget: true,
+};
+
 const PUBLIC_PROJECT_FIELDS = {
   ...PROJECT_FIELDS,
   ownerId: true,
@@ -281,28 +286,38 @@ export async function getPublicProject(prisma, projectId, storage) {
 // actorId must come from the caller's verified authentication context.
 export async function listOwnedProjects(prisma, actorId, query = {}) {
   const ownerId = requireActor(actorId);
-  const { sort = "createdAt_desc", status } = query;
+  const { sort = "createdAt_desc", status, projectId } = query;
   const page = parsePageValue(query.page, 1);
   const size = parsePageValue(query.size, 20);
   const skip = (page - 1) * size;
   if (size > 100 || skip > 2_147_483_647 || sort !== "createdAt_desc" ||
-      (status !== undefined && !STATUSES.has(status))) {
+      (status !== undefined && !STATUSES.has(status)) ||
+      (projectId !== undefined && !isUuid(projectId))) {
     fail("INVALID_PAGINATION");
   }
 
-  const where = { ownerId, lifecycleStatus: status };
+  const where = { ownerId, lifecycleStatus: status, id: projectId?.toLowerCase() };
   const [items, total] = await prisma.$transaction([
     prisma.project.findMany({
       where,
       skip,
       take: size,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: PROJECT_FIELDS,
+      select: { ...OWNED_PROJECT_FIELDS, _count: { select: { projectMembers: true } } },
     }),
     prisma.project.count({ where }),
   ], { isolationLevel: "RepeatableRead" });
 
-  return { items: items.map(projectResult), page, size, total, totalPages: Math.ceil(total / size) };
+  return {
+    items: items.map(({ _count, ...project }) => ({
+      ...projectResult(project),
+      memberCount: _count.projectMembers,
+    })),
+    page,
+    size,
+    total,
+    totalPages: Math.ceil(total / size),
+  };
 }
 
 function parseOptionalDate(value) {
@@ -344,6 +359,11 @@ function parseProjectChanges(input) {
       }
       techStackIds = value.map((id) => id.toLowerCase());
       if (new Set(techStackIds).size !== techStackIds.length) fail("INVALID_TECH_STACK");
+    } else if (field === "recruitmentTarget") {
+      if (value !== null && (!Number.isInteger(value) || value < 0 || value > 2_147_483_647)) {
+        fail("INVALID_PROJECT_INPUT", "모집 예정 인원은 0 이상의 정수로 입력해 주세요.");
+      }
+      data.recruitmentTarget = value;
     } else if (Object.hasOwn(DATE_FIELDS, field)) {
       data[DATE_FIELDS[field]] = parseOptionalDate(value);
     } else if (field === "title" || field === "description") {
@@ -390,7 +410,7 @@ export async function createOwnedProject(prisma, actorId, input) {
         lifecycleStatus: "active",
         projectTechStacks: { create: selections },
       },
-      select: PROJECT_FIELDS,
+      select: OWNED_PROJECT_FIELDS,
     });
     // Membership is required even when the project has no selected technologies.
     await tx.projectMember.create({
@@ -434,7 +454,7 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
         const updated = await tx.project.update({
           where: { id, ownerId },
           data: { ...data, projectTechStacks },
-          select: PROJECT_FIELDS,
+          select: OWNED_PROJECT_FIELDS,
         });
         return projectResult(updated);
       }, { isolationLevel: "Serializable" });
