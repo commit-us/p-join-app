@@ -26,7 +26,9 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
     : null;
   const open = lifecycleStatus === "active" && (remaining === null || remaining >= 0);
   const status = open ? (remaining === null ? "상시 모집" : "모집 중") : "마감";
-  const deadline = open && remaining !== null ? `D-${remaining}` : null;
+  const deadline = open && remaining !== null
+    ? (remaining === 0 ? "오늘 마감" : `D-${remaining}`)
+    : null;
   const statusClass = open ? styles.open : styles.closed;
   const formattedLikeCount = likeCountFormat.format(likeCount);
 
