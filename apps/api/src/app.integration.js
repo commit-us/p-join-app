@@ -444,11 +444,12 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   const techStack = await prisma.techStack.create({ data: { name: `React ${tag}`, logoUrl } });
   createdTechStackIds.push(techStack.id);
   await prisma.projectTechStack.create({ data: { projectId: project.body.data.id, techStackId: techStack.id } });
-  await prisma.user.update({ where: { id: signup.body.data.id }, data: { bio: "공개 소개글" } });
+  await prisma.user.update({ where: { id: signup.body.data.id }, data: { bio: "공개 소개글", portfolioUrl: "https://example.test/portfolio" } });
   const publicDetail = await request(app).get(projectPath);
   assert.equal(publicDetail.status, 200);
   assert.deepEqual(publicDetail.body.data.owner, {
     userId: signup.body.data.id, nickname: original.nickname, avatarUrl: null, bio: "공개 소개글",
+    websiteUrl: "https://example.test/portfolio",
   });
   assert.equal(publicDetail.body.data.likeCount, 0);
   assert.equal(publicDetail.body.data.techStacks[0].techStackId, techStack.id);
@@ -507,6 +508,57 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   const reaction = { userId: signup.body.data.id, projectId: project.body.data.id };
   await prisma.like.create({ data: reaction });
   await prisma.bookmark.create({ data: { ...reaction, projectId: secondProject.id } });
+  const likesQuery = { ...query, sort: "likeCount_desc" };
+  const likesFirst = await request(app).get("/api/projects").query(likesQuery);
+  assert.equal(likesFirst.status, 200);
+  assert.deepEqual(likesFirst.body.data.items.map(({ id, likeCount }) => [id, likeCount]), [
+    [project.body.data.id, 1],
+  ]);
+  assert.ok(likesFirst.body.data.nextCursor);
+  const likesSecond = await request(app).get("/api/projects")
+    .query({ ...likesQuery, cursor: likesFirst.body.data.nextCursor });
+  assert.equal(likesSecond.status, 200);
+  assert.deepEqual(likesSecond.body.data.items.map(({ id, likeCount }) => [id, likeCount]), [
+    [secondProject.id, 0],
+  ]);
+  assert.equal(likesSecond.body.data.nextCursor, null);
+  for (const [wrongQuery, cursor] of [
+    [query, likesFirst.body.data.nextCursor],
+    [likesQuery, firstPage.body.data.nextCursor],
+  ]) {
+    const rejected = await request(app).get("/api/projects").query({ ...wrongQuery, cursor });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.error.code, "INVALID_CURSOR");
+  }
+  for (const sort of ["createdAt_desc", "likeCount_desc"]) {
+    for (const [recruitmentStatus, expectedId] of [
+      ["open", project.body.data.id],
+      ["closed", secondProject.id],
+    ]) {
+      const filtered = await request(app).get("/api/projects").query({ ...query, sort, recruitmentStatus });
+      assert.equal(filtered.status, 200);
+      assert.deepEqual(filtered.body.data.items.map(({ id }) => id), [expectedId]);
+      assert.equal(filtered.body.data.nextCursor, null);
+    }
+  }
+  const kstDate = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Seoul", dateStyle: "short",
+  }).format(new Date());
+  const today = new Date(kstDate);
+  const yesterday = new Date(today);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  await prisma.project.update({
+    where: { id: project.body.data.id }, data: { recruitmentEndDate: today },
+  });
+  const openToday = await request(app).get("/api/projects").query({ ...likesQuery, recruitmentStatus: "open" });
+  assert.deepEqual(openToday.body.data.items.map(({ id }) => id), [project.body.data.id]);
+
+  await prisma.project.update({
+    where: { id: project.body.data.id }, data: { recruitmentEndDate: yesterday },
+  });
+  const closedYesterday = await request(app).get("/api/projects")
+    .query({ ...likesQuery, limit: 2, recruitmentStatus: "closed" });
+  assert.deepEqual(closedYesterday.body.data.items.map(({ id }) => id), [project.body.data.id, secondProject.id]);
   const signedInList = await request(app).get("/api/projects")
     .query({ techStackIds: techStack.id }).set("Cookie", nextSession);
   assert.match(signedInList.headers["cache-control"], /no-store/);
@@ -518,13 +570,14 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.ok(anonymousList.body.data.items.every(({ isLiked, isBookmarked }) => !isLiked && !isBookmarked));
 
   const withdrawn = await prisma.user.create({ data: {
-    nickname: `Withdrawn${tag}`, bio: "비공개 소개글", profileImageKey: "hidden.webp", status: "WITHDRAWN",
+    nickname: `Withdrawn${tag}`, bio: "비공개 소개글", profileImageKey: "hidden.webp",
+    portfolioUrl: "https://example.test/hidden", status: "WITHDRAWN",
   } });
   createdIds.push(withdrawn.id);
   await prisma.project.update({ where: { id: secondProject.id }, data: { ownerId: withdrawn.id } });
   const withdrawnDetail = await request(app).get(`/api/projects/${secondProject.id}`);
   assert.deepEqual(withdrawnDetail.body.data.owner, {
-    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null,
+    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null, websiteUrl: null,
   });
   assert.equal(Object.hasOwn(withdrawnDetail.body.data, "isLiked"), false);
   const withdrawnList = await request(app).get("/api/projects").query({ techStackIds: anotherTechStack.id });
