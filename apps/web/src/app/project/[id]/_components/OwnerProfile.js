@@ -1,10 +1,4 @@
-"use client";
-
-import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
-import { useState } from "react";
-import Dialog from "../../../../components/overlay/Dialog";
-import { ApiClientError, apiRequest } from "../../../../lib/api/client";
 import styles from "../ProjectDetail.module.css";
 
 function ProfileAvatar({ avatarUrl, nickname }) {
@@ -15,78 +9,43 @@ function ProfileAvatar({ avatarUrl, nickname }) {
 }
 
 export default function OwnerProfile({ owner }) {
-  const [open, setOpen] = useState(false);
-  const userId = owner?.userId;
-  const { data: profile, error, refetch } = useQuery({
-    queryKey: ["public-profile", userId],
-    enabled: open && Boolean(userId),
-    refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
-      const payload = await apiRequest(
-        `/api/users/${encodeURIComponent(userId)}`,
-        { cache: "no-store", signal },
-        { notifyOnUnauthenticated: false },
-      );
-      if (!payload?.data) {
-        throw new ApiClientError(200, "INVALID_RESPONSE", "공개 프로필 데이터가 없습니다.");
-      }
-      return payload.data;
-    },
-  });
-
-  const ownerName = owner?.nickname ?? "모집자 정보 없음";
-  const identity = (
-    <>
-      <ProfileAvatar avatarUrl={owner?.avatarUrl} nickname={owner?.nickname} />
-      <span>
-        <span className={styles.ownerName}>{ownerName}</span>
-        <span className={styles.ownerRole}>프로젝트 모집자</span>
-      </span>
-    </>
-  );
-
-  if (!userId) return <div className={styles.ownerIdentity}>{identity}</div>;
-
-  const notFound = error?.status === 404;
-  const websiteUrl = /^https?:\/\//i.test(profile?.websiteUrl ?? "") ? profile.websiteUrl : null;
-
   return (
     <>
-      <button
-        className={`${styles.ownerIdentity} ${styles.ownerProfileTrigger}`}
-        type="button"
-        aria-label={`${ownerName} 공개 프로필 보기`}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        {identity}
-      </button>
-
-      <Dialog open={open} onOpenChange={setOpen} title="모집자 공개 프로필" width={480} height={320}>
-        {error ? (
-          <div className={styles.profileDetails}>
-            <p role="alert">{notFound ? "공개 프로필을 찾을 수 없습니다." : "공개 프로필을 불러오지 못했습니다."}</p>
-            {!notFound && (
-              <button className={styles.reactionButton} type="button" onClick={() => refetch()}>다시 시도</button>
-            )}
-          </div>
-        ) : !profile ? (
-          <p role="status">공개 프로필을 불러오는 중입니다.</p>
-        ) : (
-          <div className={styles.profileDetails}>
-            <div className={styles.profileIdentity}>
-              <ProfileAvatar avatarUrl={profile.avatarUrl} nickname={profile.nickname} />
-              <p className={styles.ownerName}>{profile.nickname}</p>
-            </div>
-            <p className={styles.profileBio}>{profile.bio || "등록된 소개가 없습니다."}</p>
-            {websiteUrl && (
-              <a className={styles.profileLink} href={websiteUrl} target="_blank" rel="noreferrer">
-                웹사이트 열기 (새 탭)
-              </a>
-            )}
-          </div>
-        )}
-      </Dialog>
+      <div className={styles.ownerInfo}>
+        <p className={styles.ownerLabel} lang="en">PROJECT OWNER</p>
+        <div className={styles.ownerIdentity}>
+          <ProfileAvatar avatarUrl={owner?.avatarUrl} nickname={owner?.nickname} />
+          <p className={styles.ownerName}>{owner?.nickname ?? "모집자 정보 없음"}</p>
+          {owner?.userId && (
+            <button
+              className={styles.ownerChatButton}
+              type="button"
+              aria-label="모집자와 채팅"
+              title="모집자와 채팅"
+              disabled
+            >
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M21 11.5c0 4.14-3.81 7.5-8.5 7.5-1.15 0-2.24-.2-3.24-.56L5 20l1.25-3.12C4.85 15.54 4 13.61 4 11.5 4 7.36 7.81 4 12.5 4S21 7.36 21 11.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+      <div className={styles.ownerDetails}>
+        <section className={styles.profileField}>
+          <h2 className={styles.ownerLabel}>소개</h2>
+          <p className={styles.profileBio}>{owner?.bio?.trim() ? owner.bio : "소개가 없습니다"}</p>
+        </section>
+        <section className={styles.profileField}>
+          <h2 className={styles.ownerLabel}>포트폴리오</h2>
+          <p className={styles.profileBio}>포트폴리오가 없습니다</p>
+        </section>
+      </div>
     </>
   );
 }

@@ -15,10 +15,10 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
 
 function getRecruitment({ lifecycleStatus, recruitmentEndAt }) {
   if (lifecycleStatus === "completed") {
-    return { label: "프로젝트 완료", blockedReason: "완료된 프로젝트에는 지원할 수 없습니다." };
+    return { label: "프로젝트 완료", blocked: true };
   }
   if (lifecycleStatus === "stopped") {
-    return { label: "프로젝트 중단", blockedReason: "중단된 프로젝트에는 지원할 수 없습니다." };
+    return { label: "프로젝트 중단", blocked: true };
   }
   if (!recruitmentEndAt) return { label: "상시 모집" };
 
@@ -27,7 +27,7 @@ function getRecruitment({ lifecycleStatus, recruitmentEndAt }) {
   const daysLeft = (Date.parse(recruitmentEndAt) - Date.parse(today)) / 86_400_000;
 
   if (daysLeft < 0) {
-    return { label: "모집 마감", blockedReason: "모집이 마감된 프로젝트입니다." };
+    return { label: "모집 마감", blocked: true };
   }
   return { label: daysLeft === 0 ? "모집 중 · 오늘 마감" : `모집 중 · D-${daysLeft}` };
 }
@@ -39,109 +39,86 @@ export default async function Page({ params }) {
   const project = await getPublicProject(id);
   if (!project) notFound();
 
-  const { owner, projectStartAt, projectEndAt, recruitmentEndAt } = project;
+  const { owner, projectStartAt, projectEndAt, recruitmentEndAt, techStacks } = project;
   const recruitment = getRecruitment(project);
+  const likeCount = project.likeCount.toLocaleString("ko-KR");
 
   return (
     <main className={styles.layout}>
       <article className={styles.project} aria-labelledby="project-title">
         <header className={styles.overview}>
-          <h1 className={styles.title} id="project-title">{project.title}</h1>
-          {project.detailDescription && <p className={styles.summary}>{project.description}</p>}
-          <div className={styles.badges}>
-            <span className={styles.recruitmentBadge}>{recruitment.label}</span>
-            {project.techStacks.map(({ techStackId, name }) => (
-              <span className={styles.stackBadge} key={techStackId}>{name}</span>
-            ))}
+          <div className={styles.overviewInfo}>
+            <h1 className={styles.title} id="project-title">{project.title}</h1>
+            <div className={styles.badges}>
+              <span
+                className={styles.recruitmentBadge}
+                title={recruitmentEndAt ? `모집 마감일 ${recruitmentEndAt}` : "모집 마감일 없음"}
+              >
+                {recruitment.label}
+              </span>
+            </div>
+            <dl className={styles.projectPeriod}>
+              <dt>
+                <Image src="/ic-calendar.svg" width={24} height={24} alt="" unoptimized />
+                프로젝트 기간
+              </dt>
+              <dd>
+                {!projectStartAt && !projectEndAt && "등록된 프로젝트 기간이 없습니다"}
+                {projectStartAt && (
+                  <>
+                    {!projectEndAt && "시작일 "}
+                    <time dateTime={projectStartAt}>{projectStartAt}</time>
+                  </>
+                )}
+                {projectEndAt && (
+                  <>
+                    {projectStartAt ? " ~ " : "종료일 "}
+                    <time dateTime={projectEndAt}>{projectEndAt}</time>
+                  </>
+                )}
+              </dd>
+            </dl>
           </div>
-          <dl className={styles.projectFormat}>
-            <dt>
-              <Image src="/ic-calendar.svg" width={24} height={24} alt="" unoptimized />
-              프로젝트 방식
-            </dt>
-            <dd>
-              진행 방식 정보 없음
-              {projectStartAt && projectEndAt && (
-                <>
-                  {" · 기간 "}<time dateTime={projectStartAt}>{projectStartAt}</time>
-                  {" ~ "}<time dateTime={projectEndAt}>{projectEndAt}</time>
-                </>
-              )}
-              {projectStartAt && !projectEndAt && (
-                <>{" · 시작일 "}<time dateTime={projectStartAt}>{projectStartAt}</time></>
-              )}
-              {!projectStartAt && projectEndAt && (
-                <>{" · 종료일 "}<time dateTime={projectEndAt}>{projectEndAt}</time></>
-              )}
-            </dd>
-            {recruitmentEndAt && (
-              <>
-                <dt className={styles.deadlineLabel}>모집 마감일</dt>
-                <dd><time dateTime={recruitmentEndAt}>{recruitmentEndAt}</time></dd>
-              </>
-            )}
-          </dl>
+
+          <div className={styles.reactions}>
+            <button className={styles.reactionButton} type="button" aria-label={`좋아요 ${likeCount}개`} disabled>
+              <Image src="/ic-heart-outline.svg" width={24} height={24} alt="" unoptimized />
+              {likeCount}
+            </button>
+            <button className={styles.reactionButton} type="button" aria-label="북마크" disabled>
+              <Image src="/ic-bookmark-outline.svg" width={24} height={24} alt="" unoptimized />
+            </button>
+          </div>
         </header>
 
-        <section className={styles.introduction} aria-labelledby="project-introduction">
-          <h2 id="project-introduction">{project.detailTitle || "프로젝트 소개"}</h2>
-          <p>{project.detailDescription || project.description}</p>
+        <section className={styles.projectSection} aria-labelledby="project-introduction">
+          <h2 id="project-introduction">프로젝트 소개</h2>
+          <p>{project.description}</p>
+        </section>
+
+        <section className={styles.projectSection} aria-labelledby="project-tech-stacks">
+          <h2 id="project-tech-stacks">기술 스택</h2>
+          {techStacks.length > 0 ? (
+            <ul className={styles.badges}>
+              {techStacks.map(({ techStackId, name }) => (
+                <li className={styles.stackBadge} key={techStackId}>{name}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>등록된 기술 스택이 없습니다</p>
+          )}
         </section>
       </article>
 
       <aside className={styles.ownerPanel} aria-label="프로젝트 모집자와 지원">
-        <div className={styles.ownerInfo}>
-          <p className={styles.ownerLabel} lang="en">PROJECT OWNER</p>
-          <OwnerProfile key={owner?.userId} owner={owner} />
-        </div>
-
-        {owner?.bio && (
-          <div className={styles.ownerIntro}>
-            <p className={styles.ownerLabel}>소개</p>
-            <p>{owner.bio}</p>
-          </div>
-        )}
-
-        {owner?.githubUrl && (
-          <a className={styles.profileLink} href={owner.githubUrl} target="_blank" rel="noreferrer">
-            GitHub 프로필 열기 <span aria-hidden="true">↗</span>
-          </a>
-        )}
-
-        {owner?.featuredRepositories?.length > 0 && (
-          <section className={styles.ownerIntro} aria-label="대표 프로젝트">
-            <p className={styles.ownerLabel}>대표 프로젝트</p>
-            <ul>
-              {owner.featuredRepositories.map((repository) => (
-                <li key={repository.url}>
-                  <a className={styles.profileLink} href={repository.url} target="_blank" rel="noreferrer">
-                    {repository.name}
-                  </a>
-                  {repository.description && <p>{repository.description}</p>}
-                  {repository.language && <small>{repository.language}</small>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <div className={styles.reactions}>
-          <button className={styles.reactionButton} type="button" disabled>
-            <Image src="/ic-heart-outline.svg" width={24} height={24} alt="" unoptimized />
-            좋아요 · {project.likeCount.toLocaleString("ko-KR")}
-          </button>
-          <button className={styles.reactionButton} type="button" disabled>
-            <Image src="/ic-bookmark-outline.svg" width={24} height={24} alt="" unoptimized />
-            북마크
-          </button>
-        </div>
+        <OwnerProfile owner={owner} />
 
         <ApplyDialog
           key={project.id}
           projectId={project.id}
           projectTitle={project.title}
           ownerId={owner?.userId}
-          recruitmentBlockedReason={recruitment.blockedReason}
+          recruitmentBlocked={recruitment.blocked}
         />
       </aside>
     </main>
