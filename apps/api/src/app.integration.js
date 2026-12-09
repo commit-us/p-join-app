@@ -499,22 +499,32 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   }
   assert.deepEqual(project.body.data.collaborationLinks, []);
   const links = [
-    { name: "  팀 문서  ", url: "https://docs.example.test/team" },
-    { name: "스프린트 보드", url: "https://board.example.test/sprints" },
+    { title: "  팀 문서  ", url: "https://docs.example.test/team" },
+    { title: "스프린트 보드", url: "https://board.example.test/sprints" },
+    { title: "일정", url: "https://example.test/calendar" },
+    { title: "회의록", url: "https://example.test/notes" },
   ];
   for (const invalid of [
-    null, { name: "링크", url: "https://example.test" },
-    [{ name: " ", url: "https://example.test" }],
-    [{ name: "링크", url: "javascript:alert(1)" }],
-    [{ name: "링크", url: "https://user:secret@example.test" }],
-    [{ name: "링크", url: "https://example.test", extra: "unexpected" }],
+    [...links, links[0]],
+    null, { title: "링크", url: "https://example.test" },
+    [{ title: " ", url: "https://example.test" }],
+    [{ title: "링크", url: "javascript:alert(1)" }],
+    [{ title: "링크", url: "https://user:secret@example.test" }],
+    [{ title: "링크", url: "https://example.test", extra: "unexpected" }],
   ]) {
     assert.equal((await updateProjectFields({ collaborationLinks: invalid })).body.error.code, "INVALID_PROJECT_INPUT");
   }
   assert.equal((await request(app).patch(projectPath).set("Origin", ORIGIN).send({ collaborationLinks: links })).status, 401);
+  const tooManyOnCreate = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: "협업 링크 제한 검증", description: "링크 최대 개수를 생성에서도 확인합니다.", collaborationLinks: [...links, links[0]] });
+  assert.equal(tooManyOnCreate.status, 400);
+  assert.equal(tooManyOnCreate.body.error.code, "INVALID_PROJECT_INPUT");
   const linkUpdate = await updateProjectFields({ collaborationLinks: links });
   assert.equal(linkUpdate.status, 200);
-  const savedLinks = [{ ...links[0], name: "팀 문서" }, links[1]];
+  const savedLinks = [{ ...links[0], title: "팀 문서" }, ...links.slice(1)];
   assert.deepEqual(linkUpdate.body.data.collaborationLinks, savedLinks);
   const ownedWithLinks = await request(app).get("/api/projects/me")
     .query({ projectId: project.body.data.id })
