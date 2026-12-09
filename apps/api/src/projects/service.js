@@ -33,6 +33,7 @@ const PROJECT_FIELDS = {
 const OWNED_PROJECT_FIELDS = {
   ...PROJECT_FIELDS,
   recruitmentTarget: true,
+  collaborationLinks: true,
 };
 
 const PUBLIC_PROJECT_FIELDS = {
@@ -345,6 +346,22 @@ function parseOptionalDetail(field, value) {
   return text;
 }
 
+function parseCollaborationLinks(value) {
+  const invalid = () => fail("INVALID_PROJECT_INPUT", "협업 링크의 이름과 HTTP(S) 주소를 확인해 주세요.");
+  if (!Array.isArray(value)) invalid();
+  return value.map((link) => {
+    if (!link || typeof link.name !== "string" || typeof link.url !== "string" ||
+        Object.keys(link).length !== 2) invalid();
+
+    const name = link.name.trim();
+    const address = link.url.trim();
+    const url = /^https?:\/\//i.test(address) && URL.parse(address);
+    if (!name || name.includes("\0") || address.includes("\0") || !url ||
+        !["https:", "http:"].includes(url.protocol) || url.username || url.password) invalid();
+    return { name, url: address };
+  });
+}
+
 function parseProjectChanges(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) || !Object.keys(input).length) {
     fail("INVALID_PROJECT_INPUT");
@@ -359,6 +376,8 @@ function parseProjectChanges(input) {
       }
       techStackIds = value.map((id) => id.toLowerCase());
       if (new Set(techStackIds).size !== techStackIds.length) fail("INVALID_TECH_STACK");
+    } else if (field === "collaborationLinks") {
+      data.collaborationLinks = parseCollaborationLinks(value);
     } else if (field === "recruitmentTarget") {
       if (value !== null && (!Number.isInteger(value) || value < 0 || value > 2_147_483_647)) {
         fail("INVALID_PROJECT_INPUT", "모집 예정 인원은 0 이상의 정수로 입력해 주세요.");
