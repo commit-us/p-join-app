@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" viewBox="0 0 50 50">
+  <title>Unreal Engine catalog badge</title>
+  <rect x="4" y="4" width="42" height="42" rx="11" fill="#344054"/>
+  <text x="25" y="32" fill="#fff" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700">UE</text>
+</svg>
