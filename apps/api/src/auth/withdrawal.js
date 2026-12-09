@@ -40,18 +40,32 @@ export async function purgeWithdrawnAccounts(prisma, storage, now = new Date()) 
   const failures = [];
   for (const user of users) {
     try {
-      if (user.profileImageKey) await storage.delete(user.profileImageKey);
-      await prisma.$transaction([
-        prisma.userExternalAccount.deleteMany({ where: { userId: user.id } }),
-        prisma.user.update({
-          where: { id: user.id },
+      await prisma.$transaction(async (tx) => {
+        const result = await tx.user.updateMany({
+          where: { id: user.id, personalDataPurgedAt: null },
           data: {
             nickname: null, loginId: null, email: null, passwordHash: null,
             bio: null, portfolioUrl: null, profileImageKey: null, techStackIds: [],
-            personalDataPurgedAt: now,
+            personalDataPurgedAt: now, pendingAvatarDeletionKey: user.profileImageKey,
           },
-        }),
-      ]);
+        });
+        if (result.count) await tx.userExternalAccount.deleteMany({ where: { userId: user.id } });
+      });
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  const pending = await prisma.user.findMany({
+    where: { pendingAvatarDeletionKey: { not: null } },
+    select: { id: true, pendingAvatarDeletionKey: true },
+  });
+  for (const { id, pendingAvatarDeletionKey } of pending) {
+    try {
+      await storage.delete(pendingAvatarDeletionKey);
+      await prisma.user.updateMany({
+        where: { id, pendingAvatarDeletionKey },
+        data: { pendingAvatarDeletionKey: null },
+      });
     } catch (error) {
       failures.push(error);
     }

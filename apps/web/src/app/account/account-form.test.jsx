@@ -130,6 +130,24 @@ describe("AccountForm", () => {
     expect(screen.queryByDisplayValue("민지")).toBeNull();
   });
 
+  test("checks withdrawal eligibility again inside the dialog after a failed request", async () => {
+    const user = userEvent.setup();
+    mocks.getWithdrawalStatus
+      .mockRejectedValueOnce(new Error("탈퇴 조건을 확인할 수 없습니다."))
+      .mockResolvedValueOnce({ data: { blockers: [] } });
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "회원 탈퇴" });
+    const retry = await within(dialog).findByRole("button", { name: "다시 확인" });
+    expect(confirm.disabled).toBe(true);
+    await user.click(retry);
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(mocks.withdrawAccount).not.toHaveBeenCalled();
+  });
+
   test("opens and closes the withdrawal UI without changing account state", async () => {
     const user = userEvent.setup();
     mocks.getWithdrawalStatus.mockResolvedValue({ data: {

@@ -27,7 +27,7 @@ function projectRoute(prisma, operation, status = 200) {
 
 export function createProjectsRouter(prisma, requireCsrf, context, storage) {
   const router = Router();
-  for (const path of ["/me", "/", "/:projectId", "/:projectId/status", "/:projectId/membership"]) router.options(path, context);
+  for (const path of ["/me", "/", "/:projectId", "/:projectId/status", "/:projectId/membership", "/:projectId/members/me", "/:projectId/owner"]) router.options(path, context);
   const [publicContext] = context;
   router.get("/", context, (_request, response, next) => {
     response.set("Cache-Control", "private, no-store");
@@ -60,13 +60,22 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
     204,
   ));
 
-  router.get("/:projectId/membership", context, requireAuthentication, projectRoute(prisma,
+  router.get("/:projectId/membership", context, requireAuthentication, (_request, response, next) => {
+    response.set("Cache-Control", "private, no-store");
+    next();
+  }, projectRoute(prisma,
     (db, actorId, request) => membershipSettings(db, actorId, request.params.projectId),
   ));
 
-  router.post("/:projectId/membership", context, requireAuthentication, requireCsrf, json(), projectRoute(prisma,
-    (db, actorId, request) => changeMembership(db, actorId, request.params.projectId, request.body ?? {}),
+  router.delete("/:projectId/members/me", context, requireAuthentication, requireCsrf, projectRoute(prisma,
+    (db, actorId, request) => changeMembership(db, actorId, request.params.projectId, { action: "leave" }),
     204,
+  ));
+
+  router.put("/:projectId/owner", context, requireAuthentication, requireCsrf, json(), projectRoute(prisma,
+    (db, actorId, request) => changeMembership(db, actorId, request.params.projectId, {
+      action: "transfer", newOwnerId: request.body?.newOwnerId,
+    }),
   ));
 
   router.use((error, _request, response, next) => {

@@ -74,18 +74,22 @@ export function changePassword(currentPassword, newPassword) {
   );
 }
 
-export function getWithdrawalStatus() {
-  return apiRequest("/api/auth/withdrawal", { cache: "no-store" });
+export function getWithdrawalStatus({ signal } = {}) {
+  return apiRequest("/api/auth/withdrawal", { cache: "no-store", signal });
 }
 
 export function withdrawAccount() {
   return authenticatedMutation("/api/auth/withdrawal");
 }
 
-export function getMembershipSettings(projectId) {
-  return apiRequest(`/api/projects/${encodeURIComponent(projectId)}/membership`, { cache: "no-store" });
+export function getMembershipSettings(projectId, { signal } = {}) {
+  return apiRequest(`/api/projects/${encodeURIComponent(projectId)}/membership`, { cache: "no-store", signal });
 }
 
 export function updateMembership(projectId, action, targetId) {
-  return authenticatedMutation(`/api/projects/${encodeURIComponent(projectId)}/membership`, { action, targetId });
+  const projectPath = `/api/projects/${encodeURIComponent(projectId)}`;
+  if (action === "leave") {
+    return authenticatedMutation(`${projectPath}/members/me`, undefined, { method: "DELETE" });
+  }
+  return authenticatedMutation(`${projectPath}/owner`, { newOwnerId: targetId }, { method: "PUT" });
 }

@@ -11,7 +11,7 @@ const DATE_FIELDS = {
   projectStartAt: "projectStartDate",
   projectEndAt: "projectEndDate",
 };
-const PROJECT_FIELDS = {
+export const PROJECT_FIELDS = {
   id: true,
   title: true,
   description: true,
@@ -48,7 +48,7 @@ function fail(code, message) {
   throw ApiError.fromCode(code, message);
 }
 
-function isUuid(value) {
+export function isUuid(value) {
   return typeof value === "string" && UUID.test(value);
 }
 
@@ -57,7 +57,7 @@ function requireActor(actorId) {
   return actorId.toLowerCase();
 }
 
-function projectResult({
+export function projectResult({
   recruitmentEndDate, projectStartDate, projectEndDate, projectTechStacks, ...project
 }) {
   return {

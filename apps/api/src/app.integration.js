@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -667,8 +667,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
 test("withdrawal blocks active members and releases identifiers only after cleanup", {
   skip: !process.env.PJOIN_TEST_DATABASE_URL && "Set PJOIN_TEST_DATABASE_URL to a migrated test database",
 }, async (context) => {
-  const { withdraw, purgeWithdrawnAccounts } = await import("./auth/withdrawal.js");
-  const { changeMembership } = await import("./projects/membership.js");
+  const { purgeWithdrawnAccounts } = await import("./auth/withdrawal.js");
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.PJOIN_TEST_DATABASE_URL }),
   });
@@ -699,20 +698,59 @@ test("withdrawal blocks active members and releases identifiers only after clean
     try {
       await cleanup.project.delete({ where: { id: project.id } });
       await cleanup.userExternalAccount.deleteMany({ where: { userId: { in: userIds } } });
+      await cleanup.session.deleteMany({ where: { userId: { in: userIds } } });
       await cleanup.user.deleteMany({ where: { id: { in: userIds } } });
     } finally {
       await cleanup.$disconnect();
     }
   });
-  assert.equal((await withdraw(prisma, owner.id))[0].action, "transfer");
-  await changeMembership(prisma, owner.id, project.id, { action: "transfer", targetId: member.id });
-  assert.equal((await withdraw(prisma, owner.id))[0].action, "leave");
-  await changeMembership(prisma, owner.id, project.id, { action: "leave" });
+  await prisma.like.create({ data: { userId: owner.id, projectId: project.id } });
 
   const { createSession } = await import("./auth/session.js");
-  await createSession(prisma, owner);
-  await createSession(prisma, owner);
-  assert.deepEqual(await withdraw(prisma, owner.id), []);
+  const firstSession = await createSession(prisma, owner);
+  const secondSession = await createSession(prisma, owner);
+  const memberSession = await createSession(prisma, member);
+  const storage = new MemoryObjectStorage();
+  const app = createApp({ prisma, storage });
+  async function authenticatedRequest(session) {
+    const sessionPair = `pjoin_session=${session.id}`;
+    const csrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionPair);
+    return {
+      get(path) {
+        return request(app).get(path).set("Cookie", sessionPair);
+      },
+      mutate(method, path) {
+        return request(app)[method](path).set("Origin", ORIGIN)
+          .set("Cookie", `${sessionPair}; ${cookiePair(csrf.headers["set-cookie"], "pjoin_csrf")}`)
+          .set("X-CSRF-Token", csrf.body.data.csrfToken);
+      },
+    };
+  }
+
+  const ownerClient = await authenticatedRequest(firstSession);
+  const memberClient = await authenticatedRequest(memberSession);
+  const membershipPath = `/api/projects/${project.id}/membership`;
+  const ownerPath = `/api/projects/${project.id}/owner`;
+  const leavePath = `/api/projects/${project.id}/members/me`;
+  const settings = await ownerClient.get(membershipPath).expect(200);
+  assert.equal(settings.headers["cache-control"], "private, no-store");
+  await memberClient.mutate("put", ownerPath).send({ newOwnerId: owner.id })
+    .expect(403).expect(({ body }) => assert.equal(body.error.code, "FORBIDDEN"));
+
+  const blockers = await ownerClient.get("/api/auth/withdrawal").expect(200);
+  assert.equal(blockers.body.data.blockers[0].action, "transfer");
+  await ownerClient.mutate("post", "/api/auth/withdrawal").expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, "WITHDRAWAL_BLOCKED"));
+  await ownerClient.mutate("delete", leavePath).expect(409);
+  await ownerClient.mutate("put", ownerPath).send({ newOwnerId: randomUUID() }).expect(404);
+  const transfer = await ownerClient.mutate("put", ownerPath).send({ newOwnerId: member.id }).expect(200);
+  assert.equal(transfer.body.data.id, project.id);
+  assert.equal(transfer.body.data.ownerId, member.id);
+  await ownerClient.mutate("post", "/api/auth/withdrawal").expect(409)
+    .expect(({ body }) => assert.equal(body.data.blockers[0].action, "leave"));
+  await ownerClient.mutate("delete", leavePath).expect(204);
+  await ownerClient.mutate("post", "/api/auth/withdrawal").expect(204);
+  await request(app).get("/api/auth/me").set("Cookie", `pjoin_session=${secondSession.id}`).expect(401);
   assert.equal(await prisma.session.count({ where: { userId: owner.id } }), 0);
 
   const { login, googleLogin } = await import("./auth/service.js");
@@ -721,16 +759,30 @@ test("withdrawal blocks active members and releases identifiers only after clean
 
   const withdrawn = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
   const cutoff = withdrawn.withdrawnAt.getTime() + 30 * 24 * 60 * 60 * 1000;
-  const storage = new MemoryObjectStorage();
+  const avatarKey = `users/${owner.id}/avatars/${owner.id}.webp`;
+  await prisma.user.update({ where: { id: owner.id }, data: { profileImageKey: avatarKey } });
+  await storage.put(avatarKey, Buffer.from("avatar"));
   await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff - 1));
   await assert.rejects(prisma.user.create({ data: identity }), { code: "P2002" });
-  await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff));
-  await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff + 1));
+  const unavailableStorage = { async delete() { throw new Error("Storage unavailable"); } };
+  await assert.rejects(purgeWithdrawnAccounts(prisma, unavailableStorage, new Date(cutoff)), AggregateError);
+  const purged = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
+  assert.equal(purged.profileImageKey, null);
+  assert.equal(purged.pendingAvatarDeletionKey, avatarKey);
+  assert.equal(storage.objects.has(avatarKey), true);
   const replacement = await prisma.user.create({ data: identity });
   userIds.push(replacement.id);
   assert.notEqual(replacement.id, owner.id);
   const googleReplacement = (await googleLogin(prisma, google)).user;
   userIds.push(googleReplacement.id);
   assert.notEqual(googleReplacement.id, owner.id);
-  assert.equal(await prisma.projectMember.count({ where: { userId: replacement.id } }), 0);
+  assert.deepEqual(
+    await prisma.like.findMany({ where: { projectId: project.id }, select: { userId: true } }),
+    [{ userId: owner.id }],
+  );
+  await purgeWithdrawnAccounts(prisma, storage, new Date(cutoff + 1));
+  assert.equal(storage.objects.has(avatarKey), false);
+  const retried = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
+  assert.equal(retried.pendingAvatarDeletionKey, null);
+  assert.equal(retried.personalDataPurgedAt.getTime(), cutoff);
 });
