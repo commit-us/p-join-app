@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { ApiPageErrorState } from "../../components/page-error-state";
-import ProjectLayout, { CollaborationSpace } from "./ProjectLayout";
+import CollaborationSpace from "./CollaborationSpace";
+import ProjectLayout from "./ProjectLayout";
 import ProjectMembersDialog from "./ProjectMembersDialog";
 import {
   applicantsPath, getOwnedProject, getOwnedProjects, myProjectPath, MY_PROJECTS_PATH, NEW_PROJECT_PATH, projectSettingsPath,
@@ -85,7 +86,7 @@ function Overview({ project }) {
           </div>
         </section>
       </div>
-      <CollaborationSpace />
+      <CollaborationSpace links={project.collaborationLinks} />
       <ProjectMembersDialog projectId={project.id} open={membersOpen} onOpenChange={setMembersOpen} />
     </div>
   );

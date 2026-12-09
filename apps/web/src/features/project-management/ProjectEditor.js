@@ -8,7 +8,8 @@ import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
 import { ApiPageErrorState } from "../../components/page-error-state";
 import { useToast } from "../../components/toast/ToastProvider";
-import ProjectLayout, { CollaborationSpace, ProjectIcon } from "./ProjectLayout";
+import CollaborationSpace, { validCollaborationUrl } from "./CollaborationSpace";
+import ProjectLayout, { ProjectIcon } from "./ProjectLayout";
 import TechStackPicker from "./TechStackPicker";
 import { applicantsPath, myProjectPath, saveProject } from "./project-api";
 import styles from "./project-management.module.css";
@@ -20,6 +21,7 @@ function editorValues(project) {
     title: project?.title ?? "",
     description: project?.detailDescription ?? project?.description ?? "",
     coverImageUrl: project?.coverImageUrl ?? "",
+    collaborationLinks: project?.collaborationLinks ?? [],
     recruitmentTarget: project?.recruitmentTarget?.toString() ?? "",
     recruitmentEndAt: project?.recruitmentEndAt ?? "",
     projectStartAt: project?.projectStartAt ?? "",
@@ -80,6 +82,10 @@ function inputErrors(values, baseline) {
   const target = values.recruitmentTarget.trim();
   if (target && (!/^\d+$/.test(target) || Number(target) > 2_147_483_647)) {
     errors.recruitmentTarget = "모집 예정 인원은 0 이상의 정수로 입력해 주세요.";
+  }
+  if (values.collaborationLinks.some(({ name, url }) =>
+    !name.trim() || name.includes("\0") || !validCollaborationUrl(url.trim()))) {
+    errors.collaborationLinks = "모든 협업 링크의 이름과 주소를 입력해 주세요.";
   }
   if (values.projectStartAt && values.projectEndAt && values.projectStartAt > values.projectEndAt) {
     errors.projectEndAt = "프로젝트 마감일은 시작일보다 빠를 수 없습니다.";
@@ -302,6 +308,12 @@ export default function ProjectEditor({ project }) {
       recruitmentTarget: values.recruitmentTarget.trim() ? Number(values.recruitmentTarget) : null,
     };
     if (project) {
+      if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline.collaborationLinks)) {
+        payload.collaborationLinks = values.collaborationLinks.map(({ name, url }) => ({
+          name: name.trim(),
+          url: url.trim(),
+        }));
+      }
       for (const field of PROJECT_DATE_FIELDS) {
         if (values[field] !== baseline[field]) payload[field] = values[field] || null;
       }
@@ -462,7 +474,11 @@ export default function ProjectEditor({ project }) {
                 pending={pending}
                 update={update}
               />
-              <CollaborationSpace editing />
+              <CollaborationSpace
+                links={values.collaborationLinks}
+                onChange={(links) => update("collaborationLinks", links)}
+                disabled={pending}
+              />
             </aside>
           ) : (
             <section className={`${styles.panel} ${styles.creationFields}`}>

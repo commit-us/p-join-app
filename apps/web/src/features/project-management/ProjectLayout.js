@@ -20,20 +20,3 @@ export function ProjectLoading() {
 export function ProjectIcon({ name, size }) {
   return <Image src={`/project-management/${name}.svg`} width={size} height={size} alt="" />;
 }
-
-export function CollaborationSpace({ editing = false }) {
-  return (
-    <section className={`${styles.panel} ${styles.collaboration} ${editing ? styles.collaborationSettings : ""}`}>
-      <h2>협업 공간</h2>
-      <p className={styles.muted}>프로젝트 진행 상황과 작업을 확인하세요.</p>
-      <dl className={styles.links}>
-        {["Discord", "오픈카톡", "Notion"].map((service) => (
-          <div key={service}>
-            <dt>{service}</dt>
-            <dd>연결 정보 없음</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
