@@ -58,7 +58,7 @@ function requiredConfiguration(env = process.env) {
 }
 
 export function requestOrigin(request) {
-  return `${request.protocol}://${request.get("host")}`;
+  return `${request.protocol}://${request.host}`;
 }
 
 export function safeFrontendOrigin(origin, env = process.env) {

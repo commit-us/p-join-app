@@ -63,11 +63,15 @@ test("Google routes isolate tabs, handle cancellation, and issue an authenticate
   };
   const app = createApp({ prisma, storage: new MemoryObjectStorage() });
 
-  const first = await request(app).get("/api/auth/google?returnTo=%2Fproject%2F123").set("Host", "localhost:3000");
+  const first = await request(app).get("/api/auth/google?returnTo=%2Fproject%2F123")
+    .set("Host", "localhost:4000")
+    .set("X-Forwarded-Host", "localhost:3000")
+    .set("X-Forwarded-Proto", "http");
   const second = await request(app).get("/api/auth/google?returnTo=%2Fdashboard").set("Host", "localhost:3000");
   assert.equal(first.status, 302);
   assert.equal(second.status, 302);
   const firstAuthorization = new URL(first.headers.location);
+  assert.equal(firstAuthorization.searchParams.get("redirect_uri"), REDIRECT_URI);
   const secondAuthorization = new URL(second.headers.location);
   const firstState = firstAuthorization.searchParams.get("state");
   const secondState = secondAuthorization.searchParams.get("state");

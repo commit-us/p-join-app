@@ -71,13 +71,21 @@ test("Google login creates a user and external account atomically", async () => 
     user: { findUnique: async () => null },
     $transaction: async (callback) => callback({
       user: { create: async ({ data }) => { createData = data; return created; } },
+      session: { create: async ({ data }) => data },
     }),
-    session: { create: async ({ data }) => data },
   };
   const result = await googleLogin(prisma, {
     providerUserId: "google-2", email: "new@example.com", name: "새 사용자",
   });
   assert.equal(result.user, created);
+  assert.equal(result.session.userId, created.id);
+  prisma.$transaction = async (callback) => callback({
+    user: { create: async () => created },
+    session: { create: async () => { throw new Error("storage unavailable"); } },
+  });
+  await assert.rejects(() => googleLogin(prisma, {
+    providerUserId: "google-2", email: "new@example.com",
+  }), { code: "SERVICE_UNAVAILABLE" });
   assert.equal(createData.email, "new@example.com");
   assert.match(createData.nickname, /^새 사용자_[0-9a-f]{12}$/);
   assert.deepEqual(createData.externalAccounts.create, { provider: "GOOGLE", providerUserId: "google-2" });
@@ -94,6 +102,19 @@ test("Google login never auto-links an existing email and blocks withdrawn links
   await assert.rejects(() => googleLogin({
     userExternalAccount: { findUnique: async () => ({ status: "CONNECTED", user: { status: "WITHDRAWN" } }) },
   }, identity), { code: "GOOGLE_ACCOUNT_WITHDRAWN" });
+});
+
+test("Google login reuses the account created by a concurrent first login", async () => {
+  const user = { id: "user", status: "ACTIVE", authVersion: 0 };
+  let reads = 0;
+  const result = await googleLogin({
+    userExternalAccount: {
+      findUnique: async () => ++reads === 1 ? null : { status: "CONNECTED", user },
+    },
+    user: { findUnique: async () => user },
+    session: { create: async ({ data }) => data },
+  }, { providerUserId: "google-race", email: "user@example.com" });
+  assert.equal(result.session.userId, user.id);
 });
 
 test("Google login rejects a non-connected external account", async () => {
@@ -120,8 +141,8 @@ test("Google signup retries a generated nickname collision with another bounded 
           return created;
         },
       },
+      session: { create: async ({ data }) => data },
     }),
-    session: { create: async ({ data }) => data },
   };
   await googleLogin(prisma, {
     providerUserId: "google-5",

@@ -15,16 +15,20 @@ export function createSessionData(user, now = new Date()) {
   };
 }
 
+export async function storeSession(db, user, now, previousSessionId) {
+  if (previousSessionId) {
+    const previous = await db.session.deleteMany({ where: { id: previousSessionId } });
+    if (previous.count !== 1) throw ApiError.fromCode("UNAUTHENTICATED");
+  }
+  return db.session.create({ data: createSessionData(user, now) });
+}
+
 export async function createSession(prisma, user, now = new Date(), previousSessionId) {
   try {
     if (previousSessionId) {
-      return await prisma.$transaction(async (transaction) => {
-        const previous = await transaction.session.deleteMany({ where: { id: previousSessionId } });
-        if (previous.count !== 1) throw ApiError.fromCode("UNAUTHENTICATED");
-        return transaction.session.create({ data: createSessionData(user, now) });
-      });
+      return await prisma.$transaction((transaction) => storeSession(transaction, user, now, previousSessionId));
     }
-    return await prisma.session.create({ data: createSessionData(user, now) });
+    return await storeSession(prisma, user, now);
   } catch (error) {
     if (error instanceof ApiError) throw error;
     throw ApiError.fromCode("SERVICE_UNAVAILABLE", "세션을 저장할 수 없습니다.", { cause: error });

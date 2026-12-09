@@ -24,6 +24,7 @@ export function createApp({ prisma, storage, publicUploads }) {
   app.disable("x-powered-by");
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
+  else if (process.env.NODE_ENV !== "production") app.set("trust proxy", "loopback");
   if (publicUploads) app.use(publicUploads);
   const readSession = sessionMiddleware(prisma);
   const context = [corsAndOrigin, readSession];

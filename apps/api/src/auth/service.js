@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ApiError } from "../errors.js";
 import { hashPassword, passwordNeedsRehash, verifyPassword } from "./password.js";
-import { createSession, destroySession } from "./session.js";
+import { createSession, destroySession, storeSession } from "./session.js";
 import { parseCredentials } from "./validation.js";
 
 const DUMMY_PASSWORD_HASH = hashPassword("not-a-real-user-password");
@@ -110,45 +110,52 @@ async function findGoogleAccount(prisma, providerUserId) {
 }
 
 export async function googleLogin(prisma, identity, previousSessionId) {
-  let account = await findGoogleAccount(prisma, identity.providerUserId);
-  if (account) {
+  async function signIn(account) {
     if (account.status !== "CONNECTED") throw ApiError.fromCode("GOOGLE_ACCOUNT_UNAVAILABLE");
     if (account.user.status !== "ACTIVE") throw ApiError.fromCode("GOOGLE_ACCOUNT_WITHDRAWN");
     return { user: account.user, session: await createSession(prisma, account.user, new Date(), previousSessionId) };
   }
 
-  const emailOwner = await prisma.user.findUnique({ where: { email: identity.email } });
-  if (emailOwner) throw ApiError.fromCode("GOOGLE_ACCOUNT_CONFLICT");
+  const account = await findGoogleAccount(prisma, identity.providerUserId);
+  if (account) return signIn(account);
+  if (await prisma.user.findUnique({ where: { email: identity.email } })) {
+    const linked = await findGoogleAccount(prisma, identity.providerUserId);
+    if (linked) return signIn(linked);
+    throw ApiError.fromCode("GOOGLE_ACCOUNT_CONFLICT");
+  }
 
-  let user;
-  for (let attempt = 0; attempt < 5 && !user; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const nicknameSeed = attempt === 0 ? identity.providerUserId : `${identity.providerUserId}:${attempt}`;
     try {
-      user = await prisma.$transaction(async (transaction) => transaction.user.create({
-        data: {
-          email: identity.email,
-          nickname: googleNickname(identity.name, nicknameSeed),
-          externalAccounts: {
-            create: { provider: "GOOGLE", providerUserId: identity.providerUserId },
+      return await prisma.$transaction(async (transaction) => {
+        const user = await transaction.user.create({
+          data: {
+            email: identity.email,
+            nickname: googleNickname(identity.name, nicknameSeed),
+            externalAccounts: {
+              create: { provider: "GOOGLE", providerUserId: identity.providerUserId },
+            },
           },
-        },
-      }));
+        });
+        try {
+          const session = await storeSession(transaction, user, new Date(), previousSessionId);
+          return { user, session };
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          throw ApiError.fromCode("SERVICE_UNAVAILABLE", "세션을 저장할 수 없습니다.", { cause: error });
+        }
+      });
     } catch (error) {
       if (!isUniqueConflict(error)) throw error;
-      account = await findGoogleAccount(prisma, identity.providerUserId);
-      if (account) {
-        if (account.status !== "CONNECTED") throw ApiError.fromCode("GOOGLE_ACCOUNT_UNAVAILABLE");
-        if (account.user.status !== "ACTIVE") throw ApiError.fromCode("GOOGLE_ACCOUNT_WITHDRAWN");
-        user = account.user;
-        break;
-      }
-      if (await prisma.user.findUnique({ where: { email: identity.email } })) {
+      const emailOwner = await prisma.user.findUnique({ where: { email: identity.email } });
+      const linked = await findGoogleAccount(prisma, identity.providerUserId);
+      if (linked) return signIn(linked);
+      if (emailOwner) {
         throw ApiError.fromCode("GOOGLE_ACCOUNT_CONFLICT");
       }
     }
   }
-  if (!user) throw ApiError.fromCode("DUPLICATE_NICKNAME");
-  return { user, session: await createSession(prisma, user, new Date(), previousSessionId) };
+  throw ApiError.fromCode("DUPLICATE_NICKNAME");
 }
 
 export function authenticationResult(user) {
