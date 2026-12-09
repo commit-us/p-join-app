@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { ApiClientError, apiRequest } from "../../lib/api/client";
 import DashboardListError from "./DashboardListError";
+import DashboardListSkeleton from "./DashboardListSkeleton";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
 import styles from "./UserDashboard.module.css";
 
@@ -103,7 +104,7 @@ export default function BookmarkPanel({ children }) {
   }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError]);
 
   if (query.isPending) {
-    return <p className={styles.listFeedback} role="status">북마크를 불러오는 중입니다.</p>;
+    return <DashboardListSkeleton loadingMessage="북마크를 불러오는 중입니다." />;
   }
 
   if (query.isError && !query.data) {
@@ -122,10 +123,10 @@ export default function BookmarkPanel({ children }) {
       )) : children}
       {query.hasNextPage && (
         <>
-          <div ref={listEndRef} className={styles.listEnd} aria-hidden="true" />
           {query.isFetchingNextPage && (
-            <p className={styles.listFeedback} role="status">다음 북마크를 불러오는 중입니다.</p>
+            <DashboardListSkeleton loadingMessage="다음 북마크를 불러오는 중입니다." />
           )}
+          <div ref={listEndRef} className={styles.listEnd} aria-hidden="true" />
           {query.isFetchNextPageError && (
             <div className={styles.listFeedback}>
               <p role="alert">다음 북마크 목록을 불러오지 못했습니다.</p>

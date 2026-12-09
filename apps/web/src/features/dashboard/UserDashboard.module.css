@@ -116,8 +116,64 @@
   transition: all 0.3s ease-in-out;
 }
 
-.card:hover {
+.card:not(.skeletonCard):hover {
   box-shadow: 0 5px 5px rgba(0, 0, 0, 0.1);
+}
+
+.skeletonAnnouncement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skeletonBar {
+  display: flex;
+  align-items: center;
+  height: 1.5em;
+}
+
+.skeletonBar::before {
+  display: block;
+  width: 100%;
+  height: 0.7em;
+  border-radius: 999px;
+  background: var(--color-subtle-background);
+  content: "";
+}
+
+.skeletonTitle {
+  width: 56%;
+  height: 1.4em;
+  font-size: var(--font-size-card-title);
+}
+
+.skeletonDescription {
+  width: 82%;
+}
+
+.skeletonStatus {
+  width: 72px;
+}
+
+.skeletonAction {
+  width: 92px;
+  height: 40px;
+  border-radius: var(--radius-default);
+  background: var(--color-subtle-background);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeletonBar::before,
+  .skeletonAction {
+    animation: skeletonPulse 1.5s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes skeletonPulse {
+  to { opacity: 0.5; }
 }
 
 .cardContent h2 {
