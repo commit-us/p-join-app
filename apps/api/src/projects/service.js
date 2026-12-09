@@ -1,6 +1,10 @@
+import { Prisma } from "@prisma/client";
 import { ApiError } from "../errors.js";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const LATEST_SORT = "createdAt_desc";
+const LIKES_SORT = "likeCount_desc";
+const KOREA_DATE = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" });
 const STATUSES = new Set(["active", "completed", "stopped"]);
 const DATE_FIELDS = {
   recruitmentEndAt: "recruitmentEndDate",
@@ -81,27 +85,93 @@ function invalidQuery() {
   throw new ApiError(400, "INVALID_QUERY", "프로젝트 검색 조건을 확인해 주세요.");
 }
 
-function parsePublicCursor(cursor) {
+function parsePublicCursor(cursor, sort) {
   if (cursor === undefined) return undefined;
-  if (typeof cursor !== "string" || cursor.length > 160 || !/^[\w-]+$/.test(cursor)) {
+  if (typeof cursor !== "string" || cursor.length > 240 || !/^[\w-]+$/.test(cursor)) {
     fail("INVALID_CURSOR", "유효하지 않은 커서입니다.");
   }
   try {
     const bytes = Buffer.from(cursor, "base64url");
-    const { projectId, createdAt } = JSON.parse(bytes.toString("utf8"));
+    const { projectId, createdAt, sort: cursorSort, likeCount } = JSON.parse(bytes.toString("utf8"));
     const date = new Date(createdAt);
-    if (bytes.toString("base64url") === cursor && isUuid(projectId) && date.toISOString() === createdAt) {
-      return {
-        OR: [
-          { createdAt: { lt: date } },
-          { createdAt: date, id: { lt: projectId } },
-        ],
-      };
+    const matchesSort = sort === LIKES_SORT
+      ? cursorSort === LIKES_SORT && Number.isSafeInteger(likeCount) && likeCount >= 0
+      : cursorSort === undefined && likeCount === undefined;
+    if (matchesSort && bytes.toString("base64url") === cursor && isUuid(projectId) &&
+        date.toISOString() === createdAt) {
+      return { projectId, createdAt: date, likeCount };
     }
   } catch {
     // Malformed payloads use the same public error as invalid cursor fields.
   }
   fail("INVALID_CURSOR", "유효하지 않은 커서입니다.");
+}
+
+function recruitmentFilter(status, today) {
+  if (status === "open") {
+    return {
+      lifecycleStatus: "active",
+      OR: [{ recruitmentEndDate: null }, { recruitmentEndDate: { gte: today } }],
+    };
+  }
+  if (status === "closed") {
+    return {
+      OR: [
+        { lifecycleStatus: { in: ["completed", "stopped"] } },
+        { lifecycleStatus: "active", recruitmentEndDate: { lt: today } },
+      ],
+    };
+  }
+  return {};
+}
+
+async function findProjectsByLikes(prisma, { keyword, selectedIds, status, today, after, take, select }) {
+  const filters = [];
+  if (keyword) filters.push(Prisma.sql`p.title ILIKE ${`%${keyword}%`}`);
+  if (selectedIds.length) {
+    filters.push(Prisma.sql`(
+      SELECT COUNT(*) FROM project_tech_stacks pts
+      WHERE pts.project_id = p.id
+        AND pts.tech_stack_id IN (${Prisma.join(selectedIds.map((id) => Prisma.sql`${id}::uuid`))})
+    ) = ${selectedIds.length}`);
+  }
+  const date = today.toISOString().slice(0, 10);
+  if (status === "open") {
+    filters.push(Prisma.sql`p.lifecycle_status = 'active'
+      AND (p.recruitment_end_date IS NULL OR p.recruitment_end_date >= ${date}::date)`);
+  }
+  if (status === "closed") {
+    filters.push(Prisma.sql`(p.lifecycle_status IN ('completed', 'stopped')
+      OR (p.lifecycle_status = 'active' AND p.recruitment_end_date < ${date}::date))`);
+  }
+  const where = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, " AND ")}` : Prisma.empty;
+  const seek = after ? Prisma.sql`
+    WHERE (like_count, created_at, id) <
+          (${after.likeCount}::bigint, ${after.createdAt.toISOString()}::timestamp, ${after.projectId}::uuid)
+  ` : Prisma.empty;
+
+  // Rank and hydrate within one snapshot so the returned counts match the cursor.
+  return prisma.$transaction(async (tx) => {
+    const ranked = await tx.$queryRaw`
+      SELECT id FROM (
+        SELECT p.id, p.created_at,
+          (SELECT COUNT(*) FROM likes WHERE project_id = p.id) AS like_count
+        FROM projects p
+        ${where}
+      ) ranked
+      ${seek}
+      ORDER BY like_count DESC, created_at DESC, id DESC
+      LIMIT ${take}
+    `;
+    if (!ranked.length) return [];
+
+    const projects = await tx.project.findMany({
+      where: { id: { in: ranked.map(({ id }) => id) } },
+      select,
+    });
+    const projectsById = new Map(projects.map((project) => [project.id, project]));
+    return ranked.map(({ id }) => projectsById.get(id));
+  }, { isolationLevel: "RepeatableRead" });
 }
 
 function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, storage) {
@@ -113,16 +183,20 @@ function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, s
       nickname: withdrawn ? "탈퇴한 사용자" : owner.nickname,
       avatarUrl: !withdrawn && owner.profileImageKey ? storage.publicUrl(owner.profileImageKey) : null,
       ...(Object.hasOwn(owner, "bio") && { bio: withdrawn ? null : owner.bio }),
+      ...(Object.hasOwn(owner, "portfolioUrl") && {
+        websiteUrl: withdrawn ? null : owner.portfolioUrl,
+      }),
     } : null,
     likeCount: _count.likes,
   };
 }
 
 export async function listPublicProjects(prisma, query, storage, actorId) {
-  const { q, techStackIds, sort = "createdAt_desc", limit = "20", cursor, recruitmentStatus } = query;
+  const { q, techStackIds, sort = LATEST_SORT, limit = "20", cursor, recruitmentStatus } = query;
   if (q !== undefined && typeof q !== "string") invalidQuery();
   const search = q?.trim() ?? "";
-  if (search.includes("\0") || [...search].length > 100 || sort !== "createdAt_desc" || recruitmentStatus !== undefined ||
+  if (search.includes("\0") || [...search].length > 100 || (sort !== LATEST_SORT && sort !== LIKES_SORT) ||
+      (recruitmentStatus !== undefined && recruitmentStatus !== "open" && recruitmentStatus !== "closed") ||
       typeof limit !== "string" || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
     invalidQuery();
   }
@@ -132,25 +206,40 @@ export async function listPublicProjects(prisma, query, storage, actorId) {
   if (selectedIds.length > 10 || !selectedIds.every(isUuid)) invalidQuery();
 
   const keyword = search.replace(/[\\%_]/g, "\\$&");
-  const cursorFilter = parsePublicCursor(cursor);
+  const after = parsePublicCursor(cursor, sort);
+  const today = new Date(KOREA_DATE.format(new Date()));
   const pageSize = Number(limit);
-  const projects = await prisma.project.findMany({
-    where: {
-      ...cursorFilter,
-      title: keyword ? { contains: keyword, mode: "insensitive" } : undefined,
-      AND: selectedIds.map((techStackId) => ({ projectTechStacks: { some: { techStackId } } })),
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: pageSize + 1,
-    select: {
-      ...PUBLIC_PROJECT_FIELDS,
-      detailDescription: false,
-      ...(actorId && {
-        likes: { where: { userId: actorId }, select: { userId: true }, take: 1 },
-        bookmarks: { where: { userId: actorId }, select: { userId: true }, take: 1 },
-      }),
-    },
-  });
+  const take = pageSize + 1;
+  const select = {
+    ...PUBLIC_PROJECT_FIELDS,
+    detailDescription: false,
+    ...(actorId && {
+      likes: { where: { userId: actorId }, select: { userId: true }, take: 1 },
+      bookmarks: { where: { userId: actorId }, select: { userId: true }, take: 1 },
+    }),
+  };
+  const projects = sort === LIKES_SORT
+    ? await findProjectsByLikes(prisma, {
+      keyword, selectedIds, status: recruitmentStatus, today, after, take, select,
+    })
+    : await prisma.project.findMany({
+      where: {
+        title: keyword ? { contains: keyword, mode: "insensitive" } : undefined,
+        ...recruitmentFilter(recruitmentStatus, today),
+        AND: [
+          ...selectedIds.map((techStackId) => ({ projectTechStacks: { some: { techStackId } } })),
+          ...(after ? [{
+            OR: [
+              { createdAt: { lt: after.createdAt } },
+              { createdAt: after.createdAt, id: { lt: after.projectId } },
+            ],
+          }] : []),
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take,
+      select,
+    });
   const hasMore = projects.length > pageSize;
   const items = projects.slice(0, pageSize);
   const last = items.at(-1);
@@ -166,7 +255,11 @@ export async function listPublicProjects(prisma, query, storage, actorId) {
       isBookmarked: Boolean(bookmarks?.length),
     })),
     nextCursor: hasMore
-      ? Buffer.from(JSON.stringify({ projectId: last.id, createdAt: last.createdAt })).toString("base64url")
+      ? Buffer.from(JSON.stringify({
+        projectId: last.id,
+        createdAt: last.createdAt,
+        ...(sort === LIKES_SORT && { sort, likeCount: last._count.likes }),
+      })).toString("base64url")
       : null,
   };
 }
@@ -180,7 +273,7 @@ export async function getPublicProject(prisma, projectId, storage) {
   if (!project) fail("PROJECT_NOT_FOUND");
   const owner = await prisma.user.findUnique({
     where: { id: project.ownerId },
-    select: { ...PUBLIC_OWNER_FIELDS, bio: true },
+    select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true },
   });
   return publicProjectResult(project, owner, storage);
 }
