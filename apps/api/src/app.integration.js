@@ -351,8 +351,11 @@ test("protected mutations distinguish expired sessions, CSRF rejection, and sess
   assert.equal(unavailable.headers["set-cookie"], undefined);
 });
 
-test("production boot requires secure cookie configuration and a deployment-specific secret", async (context) => {
-  for (const name of ["NODE_ENV", "COOKIE_SECURE", "CSRF_SECRET"]) {
+test("production boot requires secure cookies and CSRF but isolates Google configuration failures", async (context) => {
+  for (const name of [
+    "NODE_ENV", "COOKIE_SECURE", "CSRF_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_REDIRECT_URIS", "FRONTEND_ORIGINS", "TRUST_PROXY",
+  ]) {
     const previous = process.env[name];
     context.after(() => {
       if (previous === undefined) delete process.env[name];
@@ -360,6 +363,11 @@ test("production boot requires secure cookie configuration and a deployment-spec
     });
   }
   process.env.NODE_ENV = "production";
+  process.env.FRONTEND_ORIGINS = "https://app.example.com";
+  process.env.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com";
+  delete process.env.GOOGLE_CLIENT_SECRET;
+  process.env.GOOGLE_REDIRECT_URIS = "https://app.example.com/api/auth/google/callback";
+  process.env.TRUST_PROXY = "1";
   const create = () => createApp({ prisma: {}, storage: new MemoryObjectStorage() });
 
   process.env.COOKIE_SECURE = "false";
@@ -369,9 +377,36 @@ test("production boot requires secure cookie configuration and a deployment-spec
   assert.throws(create, /CSRF_SECRET/);
   process.env.CSRF_SECRET = randomBytes(32).toString("base64");
 
-  const response = await request(create()).get("/api/auth/csrf-token");
+  const api = request(create());
+  assert.equal((await api.get("/health")).status, 200);
+  const response = await api.get("/api/auth/csrf-token");
   assert.equal(response.status, 200);
   assert.match(cookie(response.headers["set-cookie"], "pjoin_csrf"), /; Secure(?:;|$)/i);
+
+  context.mock.method(console, "error", () => {});
+  const startGoogle = (returnTo) => api.get("/api/auth/google")
+    .set("Host", "internal-api:4000")
+    .set("X-Forwarded-Host", "app.example.com")
+    .set("X-Forwarded-Proto", "https")
+    .query({ returnTo });
+
+  const destination = "/project/123?tab=issues#open";
+  const unavailable = await startGoogle(destination);
+  assert.equal(unavailable.status, 302);
+  const loginUrl = new URL(unavailable.headers.location);
+  assert.equal(loginUrl.origin + loginUrl.pathname, "https://app.example.com/login");
+  assert.equal(loginUrl.searchParams.get("reason"), "google-unavailable");
+  assert.equal(loginUrl.searchParams.get("returnTo"), destination);
+
+  const unsafe = await startGoogle("//external.example");
+  assert.equal(new URL(unsafe.headers.location).searchParams.get("returnTo"), "/dashboard");
+
+  process.env.GOOGLE_CLIENT_SECRET = "client-secret";
+  const available = await startGoogle(destination);
+  assert.equal(available.status, 302);
+  const authorization = new URL(available.headers.location);
+  assert.equal(authorization.origin, "https://accounts.google.com");
+  assert.equal(authorization.searchParams.get("redirect_uri"), process.env.GOOGLE_REDIRECT_URIS);
 });
 
 test("PostgreSQL supports field-level signup errors, mixed-case login, and concurrent avatar swaps", {
