@@ -250,7 +250,7 @@ test("local avatar uploads persist as WebP and replacement removes the old file"
     },
     $transaction: (operation) => operation(prisma),
   };
-  const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage) });
+  const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage, prisma) });
   const sessionPair = `pjoin_session=${SESSION_ID}`;
   const csrf = await request(app).get("/api/auth/csrf-token").set("Cookie", sessionPair);
   const csrfPair = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
@@ -296,13 +296,20 @@ test("local avatar uploads persist as WebP and replacement removes the old file"
   const restartedApp = createApp({
     prisma,
     storage: restartedStorage,
-    publicUploads: createAvatarFilesRouter(restartedStorage),
+    publicUploads: createAvatarFilesRouter(restartedStorage, prisma),
   });
   const returnedUrl = new URL(atLimit.body.data.avatarUrl);
   const afterRestart = await request(restartedApp).get(returnedUrl.pathname);
   assert.equal(afterRestart.status, 200);
   assert.match(afterRestart.headers["content-type"], /^image\/webp/);
   assert.deepEqual(afterRestart.body, await readFile(join(directory, account.profileImageKey)));
+  assert.equal(afterRestart.headers["cache-control"], "no-store");
+
+  account.status = "WITHDRAWN";
+  await request(restartedApp).get(returnedUrl.pathname)
+    .set("If-None-Match", afterRestart.headers.etag).expect(404);
+  await request(restartedApp).head(returnedUrl.pathname).expect(404);
+  assert.deepEqual(await readFile(join(directory, account.profileImageKey)), afterRestart.body);
 });
 
 test("protected mutations distinguish expired sessions, CSRF rejection, and session outages", async () => {

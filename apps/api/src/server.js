@@ -8,7 +8,7 @@ import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage }
 const port = Number(process.env.API_PORT ?? 4000);
 const apiDirectory = fileURLToPath(new URL("../", import.meta.url));
 const storage = new LocalAvatarStorage(localAvatarConfiguration(process.env, apiDirectory, port));
-const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage) });
+const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage, prisma) });
 
 app.listen(port, () => {
   console.log(`P Join API listening on http://localhost:${port}`);
