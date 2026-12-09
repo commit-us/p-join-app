@@ -6,6 +6,19 @@ const ACTIVE_USER_COUNT = 6;
 const withdrawnUserNumber = ACTIVE_USER_COUNT + 1;
 const usersCreatedAt = new Date("2026-10-01T00:00:00Z");
 const reactionCreatedAt = new Date("2026-12-01T00:00:00Z");
+const koreanToday = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+function projectDate(daysFromToday) {
+  const date = new Date(koreanToday);
+  date.setUTCDate(date.getUTCDate() + daysFromToday);
+  return date;
+}
+
+const guideParagraphs = [
+  "이번 프로젝트에서는 동네 산책길을 직접 걸어 보고 처음 방문한 사람도 쉽게 따라갈 수 있는 지도를 만듭니다. 갈림길과 계단, 쉬어 갈 수 있는 장소를 사진과 함께 기록합니다.",
+  "팀원들은 각자 맡은 구간의 기록을 공유하고, 매주 모여 설명이 빠진 곳과 사진을 다시 찍어야 할 곳을 확인합니다. 한 번도 걸어 보지 않은 사람이 읽고 길을 찾을 수 있는지 함께 점검합니다.",
+].join("\n\n");
+const longDescription = (guideParagraphs + "\n\n").repeat(50).slice(0, 4999) + ".";
 
 function userId(number) {
   return `0f5c5b12-e7b2-44ed-91bf-${String(number).padStart(12, "0")}`;
@@ -21,18 +34,35 @@ const projectDetails = [
   {
     title: "스터디 회고 노트",
     description: "매주 배운 내용과 다음 주 목표를 팀원들과 정리합니다.",
-    recruitmentEndDate: new Date("2026-12-03"),
-    projectStartDate: new Date("2026-12-05"),
-    projectEndDate: new Date("2026-12-31"),
+    recruitmentEndDate: projectDate(-1),
+    projectStartDate: projectDate(0),
+    projectEndDate: projectDate(14),
   },
-  { title: "동네 모임 지도", description: "가까운 지역에서 진행하는 모임과 장소를 지도에서 찾습니다." },
-  { title: "독서 기록 관리", description: "읽은 책과 감상을 기록하고 읽을 책을 목록에 추가합니다." },
+  {
+    title: "동네 주민이 직접 추천한 산책길과 작은 공원, 쉬어 가기 좋은 벤치와 계절마다 달라지는 풍경을 사진과 이야기로 기록해 처음 온 사람도 쉽게 따라 걸을 수 있도록 안내하는 지도 제작",
+    description: longDescription,
+    detailTitle: "산책길 조사와 지도 제작",
+    detailDescription: guideParagraphs,
+    recruitmentEndDate: projectDate(7),
+    projectStartDate: projectDate(8),
+    projectEndDate: projectDate(28),
+  },
+  {
+    title: "독서기록과추천도서목록".repeat(10).slice(0, 100),
+    description: "읽은 책과 감상을 기록하고 읽을 책을 목록에 추가합니다.",
+    recruitmentEndDate: projectDate(0),
+  },
   { title: "과제 알림 도구", description: "제출 일정과 남은 과제를 모아 마감일 순서대로 살펴봅니다." },
   { title: "점심 메뉴 투표", description: "함께 먹을 점심 메뉴 후보를 모으고 팀원들의 투표를 받습니다." },
   { title: "여행 일정 공유", description: "여행 날짜별 일정과 방문할 장소를 일행과 공유합니다." },
   { title: "습관 기록 도구", description: "반복할 습관을 정하고 날짜마다 실천 결과를 기록합니다." },
-  { title: "지출 기록 가계부", description: "일별 지출을 정리하고 항목별 월간 합계를 확인합니다." },
-  { title: "운동 기록 달력", description: "운동 종류와 시간을 기록하고 주간 운동량을 확인합니다." },
+  { title: "일정", description: "일정을 같이 기록해" },
+  {
+    title: "하루 운동 기록",
+    description: "하루 동안 운동 종류와 시간을 기록하고 결과를 공유합니다.",
+    projectStartDate: projectDate(3),
+    projectEndDate: projectDate(3),
+  },
   { title: "반려동물 돌봄 기록", description: "가족이 산책과 식사 시간을 함께 기록하고 확인합니다." },
   { title: "캠퍼스 분실물 지도", description: "캠퍼스에서 발견한 물건의 위치와 보관 장소를 공유합니다." },
   { title: "오픈소스 이슈 모음", description: "관심 있는 저장소와 처음 기여하기 좋은 이슈를 모읍니다." },
@@ -43,9 +73,9 @@ const projectDetails = [
     title: "사진 정리 도구",
     description: "행사 사진을 날짜와 주제별로 묶어 찾아보기 쉽게 정리합니다.",
     lifecycleStatus: "completed",
-    recruitmentEndDate: new Date("2026-11-18"),
-    projectStartDate: new Date("2026-11-21"),
-    projectEndDate: new Date("2026-11-30"),
+    recruitmentEndDate: projectDate(-28),
+    projectStartDate: projectDate(-21),
+    projectEndDate: projectDate(-7),
   },
   { title: "포트폴리오 체크리스트", description: "포트폴리오 준비에 필요한 항목을 정리하고 완료 여부를 표시합니다.", lifecycleStatus: "completed" },
   { title: "레시피 검색 도구", description: "집에 있는 재료로 만들 수 있는 요리를 빠르게 찾아봅니다.", lifecycleStatus: "stopped" },
