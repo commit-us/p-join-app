@@ -44,7 +44,11 @@ npm install
 cp .env.example .env
 docker compose up -d postgres
 npm run db:generate
+npm run db:migrate
+npm run seed:tech-stacks --workspace=@pjoin/api
 ```
+
+시드는 초기 카탈로그 54개를 등록합니다. 한글 검색은 `리액트`, `파이썬`, `자바스크립트`, `타입스크립트`, `포스트그레스`, `쿠버네티스` 별칭을 제공합니다. 그 외 기술은 대표 이름으로 검색할 수 있습니다. 로고는 사용 조건을 확인한 항목부터 등록합니다. [로고 출처와 사용 조건](apps/web/public/tech-stacks/ATTRIBUTION.md)
 
 웹과 API는 각각 별도 터미널에서 실행합니다.
 

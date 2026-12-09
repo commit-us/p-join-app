@@ -12,31 +12,44 @@ const names = [
 ];
 
 const aliases = new Map([
+  ["React", ["리액트"]],
+  ["Python", ["파이썬"]],
   ["JavaScript", ["JS", "자바스크립트"]],
   ["TypeScript", ["TS", "타입스크립트"]],
   ["PostgreSQL", ["Postgres", "포스트그레스"]],
   ["Kubernetes", ["K8s", "쿠버네티스"]],
 ]);
 
+const logos = new Map([
+  ["React", "/tech-stacks/react.svg"],
+  ["Python", "/tech-stacks/python.svg"],
+]);
+
 async function seedTechStacks(tx) {
   const { count: added } = await tx.techStack.createMany({
-    data: names.map((name) => ({ name, searchKeywords: aliases.get(name)?.join(" ") })),
+    data: names.map((name) => ({
+      name, searchKeywords: aliases.get(name)?.join(" "), logoUrl: logos.get(name),
+    })),
     skipDuplicates: true,
   });
 
   const entries = await tx.techStack.findMany({
-    where: { name: { in: [...aliases.keys()] } },
-    select: { id: true, name: true, searchKeywords: true },
+    where: { name: { in: [...new Set([...aliases.keys(), ...logos.keys()])] } },
+    select: { id: true, name: true, searchKeywords: true, logoUrl: true },
   });
   let updated = 0;
-  for (const { id, name, searchKeywords } of entries) {
+  for (const { id, name, searchKeywords, logoUrl } of entries) {
     const existing = new Set(searchKeywords?.toLowerCase().split(/\s+/u));
-    const missing = aliases.get(name).filter((alias) => !existing.has(alias.toLowerCase()));
-    if (!missing.length) continue;
+    const missing = (aliases.get(name) ?? []).filter((alias) => !existing.has(alias.toLowerCase()));
+    const logo = logoUrl?.trim() ? undefined : logos.get(name);
+    if (!missing.length && !logo) continue;
 
     await tx.techStack.update({
       where: { id },
-      data: { searchKeywords: [searchKeywords?.trimEnd(), ...missing].filter(Boolean).join(" ") },
+      data: {
+        searchKeywords: missing.length ? [searchKeywords?.trimEnd(), ...missing].filter(Boolean).join(" ") : undefined,
+        logoUrl: logo,
+      },
     });
     updated += 1;
   }
@@ -55,7 +68,7 @@ async function seedWithRetry() {
 
 try {
   const { added, updated } = await seedWithRetry();
-  console.log(`기술 스택 신규 ${added}건, 검색 별칭 갱신 ${updated}건`);
+  console.log(`기술 스택 신규 ${added}건, 검색 별칭·로고 갱신 ${updated}건`);
 } finally {
   await prisma.$disconnect();
 }
