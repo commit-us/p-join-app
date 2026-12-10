@@ -62,6 +62,7 @@
 }
 
 .stackBadge {
+  gap: 4px;
   background: var(--color-subtle-background);
 }
 

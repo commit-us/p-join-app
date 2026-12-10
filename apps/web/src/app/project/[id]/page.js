@@ -107,8 +107,11 @@ export default async function Page({ params }) {
           <h2 id="project-tech-stacks">기술 스택</h2>
           {techStacks.length > 0 ? (
             <ul className={styles.badges}>
-              {techStacks.map(({ techStackId, name }) => (
-                <li className={styles.stackBadge} key={techStackId}>{name}</li>
+              {techStacks.map(({ techStackId, name, officialLogoUrl }) => (
+                <li className={styles.stackBadge} key={techStackId}>
+                  {officialLogoUrl && <Image src={officialLogoUrl} width={18} height={18} alt="" unoptimized />}
+                  {name}
+                </li>
               ))}
             </ul>
           ) : (
