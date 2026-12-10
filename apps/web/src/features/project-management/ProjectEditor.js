@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";

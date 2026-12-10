@@ -33,12 +33,18 @@ function summary(account, now = Date.now()) {
 export const featuredProfileSelect = {
   where: { provider: "GITHUB", status: "CONNECTED" },
   select: {
+    providerLogin: true,
     githubRepositories: {
       orderBy: SORT_SELECTION,
       select: { name: true, url: true, description: true, language: true, lastVerifiedAt: true, unavailableAt: true },
     },
   },
 };
+
+export function featuredProfileGitHubUrl(user) {
+  const login = user.externalAccounts?.[0]?.providerLogin;
+  return login ? `https://github.com/${encodeURIComponent(login)}` : null;
+}
 
 export function featuredProfileCards(user, now = Date.now()) {
   return (user.externalAccounts?.[0]?.githubRepositories ?? [])
@@ -126,14 +132,24 @@ export async function syncFeaturedRepositories(prisma, github, { now = Date.now,
       continue;
     }
     const checkedAt = new Date(now());
-    await prisma.gitHubRepository.updateMany({
-      where: { id: current.id, nextCheckAt: retryAt },
-      data: repo ? {
-        ...repo, lastVerifiedAt: checkedAt, nextCheckAt: new Date(checkedAt.getTime() + CHECK_INTERVAL),
-      } : {
-        unavailableAt: checkedAt,
-      },
-    });
+    const where = { id: current.id, nextCheckAt: retryAt };
+    if (repo) {
+      await prisma.gitHubRepository.updateMany({
+        where,
+        data: { ...repo, lastVerifiedAt: checkedAt, nextCheckAt: new Date(checkedAt.getTime() + CHECK_INTERVAL) },
+      });
+    } else {
+      await prisma.$transaction(async (tx) => {
+        // Lock the account before changing its selection, in the same order as a save.
+        const account = await tx.userExternalAccount.updateMany({
+          where: { id: current.accountId, status: "CONNECTED" },
+          data: { selectionVersion: { increment: 1 } },
+        });
+        if (account.count) {
+          await tx.gitHubRepository.updateMany({ where, data: { unavailableAt: checkedAt } });
+        }
+      });
+    }
   }
 }
 

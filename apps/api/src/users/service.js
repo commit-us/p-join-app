@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "../errors.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { parsePasswordChange } from "../auth/validation.js";
-import { featuredProfileCards, featuredProfileSelect } from "../github/repositories.js";
+import { featuredProfileCards, featuredProfileGitHubUrl, featuredProfileSelect } from "../github/repositories.js";
 import { processImage } from "../images/process.js";
 
 const PROFILE_SELECT = {
@@ -32,6 +32,7 @@ export function profileResult(user, storage) {
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
     websiteUrl: user.portfolioUrl,
+    githubUrl: featuredProfileGitHubUrl(user),
     featuredRepositories: featuredProfileCards(user),
   };
 }
@@ -68,6 +69,7 @@ export function publicProfileResult(user, storage) {
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
     websiteUrl: user.portfolioUrl,
+    githubUrl: featuredProfileGitHubUrl(user),
     featuredRepositories: featuredProfileCards(user),
   };
 }

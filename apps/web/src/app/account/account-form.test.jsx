@@ -71,6 +71,10 @@ function renderAccount() {
 }
 
 beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value() { this.open = true; } },
+    close: { configurable: true, value() { this.open = false; } },
+  });
   window.sessionStorage.clear();
   mocks.authUser = { id: profile.id };
   mocks.getCurrentUser.mockResolvedValue({ data: { id: profile.id } });
@@ -87,6 +91,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });

@@ -65,6 +65,7 @@ test("public profile queries active users and returns only whitelisted fields", 
     bio: "소개",
     avatarUrl: "https://storage.test/users/user/avatar.webp",
     websiteUrl: "https://example.com",
+    githubUrl: null,
     featuredRepositories: [],
   });
 });

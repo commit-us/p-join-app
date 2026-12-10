@@ -26,6 +26,11 @@ function ProfileCard({ profile }) {
           포트폴리오 열기 <span aria-hidden="true">↗</span>
         </a>
       )}
+      {profile.githubUrl && (
+        <a className={styles.profileLink} href={profile.githubUrl} target="_blank" rel="noreferrer">
+          GitHub 프로필 열기 <span aria-hidden="true">↗</span>
+        </a>
+      )}
       {profile.featuredRepositories?.length > 0 && (
         <section aria-label="대표 프로젝트">
           <h4>대표 프로젝트</h4>

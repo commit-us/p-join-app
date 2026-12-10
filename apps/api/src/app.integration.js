@@ -544,7 +544,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(publicDetail.status, 200);
   assert.deepEqual(publicDetail.body.data.owner, {
     userId: signup.body.data.id, nickname: original.nickname, avatarUrl: null, bio: "공개 소개글",
-    websiteUrl: "https://example.test/portfolio", featuredRepositories: [],
+    websiteUrl: "https://example.test/portfolio", githubUrl: null, featuredRepositories: [],
   });
   assert.equal(publicDetail.body.data.likeCount, 0);
   assert.equal(publicDetail.body.data.techStacks[0].techStackId, techStack.id);
@@ -672,7 +672,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   await prisma.project.update({ where: { id: secondProject.id }, data: { ownerId: withdrawn.id } });
   const withdrawnDetail = await request(app).get(`/api/projects/${secondProject.id}`);
   assert.deepEqual(withdrawnDetail.body.data.owner, {
-    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null, websiteUrl: null, featuredRepositories: [],
+    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null, websiteUrl: null, githubUrl: null, featuredRepositories: [],
   });
   assert.equal(Object.hasOwn(withdrawnDetail.body.data, "isLiked"), false);
   const withdrawnList = await request(app).get("/api/projects").query({ techStackIds: anotherTechStack.id });
@@ -868,6 +868,24 @@ test("GitHub OAuth, selection, public visibility, and disconnect share one lifec
 
   const now = Date.now();
   const accountWhere = { account: { userId: user.id } };
+  assert.equal((await request(app).get(`/api/users/${user.id}`)).body.data.githubUrl, "https://github.com/test");
+  await prisma.gitHubRepository.updateMany({
+    where: { ...accountWhere, repositoryId: "2" }, data: { nextCheckAt: new Date(now - 1000) },
+  });
+  const pendingVerification = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+  slowRepository = pendingVerification;
+  const reorder = user.mutate("put", savePath, { repositoryIds: ["2", "1"] }).then((response) => response);
+  await pendingVerification.started.promise;
+  try {
+    await syncFeaturedRepositories(prisma, { ...github, getRepository: async () => null });
+  } finally {
+    pendingVerification.release.resolve();
+    slowRepository = null;
+  }
+  assert.equal((await reorder).status, 409);
+  assert.deepEqual((await cards()).map(({ name }) => name), [one.name]);
+  assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2", "1"] })).status, 200);
+
   githubUnavailable = true;
   await prisma.gitHubRepository.updateMany({
     where: accountWhere, data: { nextCheckAt: new Date(now - 1000) },

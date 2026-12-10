@@ -3,6 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+const DISCARD_REQUEST = "pjoin:discard-navigation";
+
+export function requestDiscardNavigation(action) {
+  const event = new CustomEvent(DISCARD_REQUEST, { cancelable: true, detail: action });
+  if (window.dispatchEvent(event)) void action();
+}
+
 export function useDiscardNavigation(dirty, guardKey) {
   const router = useRouter();
   const [destination, setDestination] = useState(null);
@@ -44,10 +51,18 @@ export function useDiscardNavigation(dirty, guardKey) {
       setDestination({ href: `${link.pathname}${link.search}${link.hash}` });
     }
 
+    function interceptAction(event) {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      setDestination({ action: event.detail });
+    }
+
+    window.addEventListener(DISCARD_REQUEST, interceptAction);
     window.addEventListener("popstate", onBack, true);
     window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", interceptLink, true);
     return () => {
+      window.removeEventListener(DISCARD_REQUEST, interceptAction);
       window.removeEventListener("popstate", onBack, true);
       window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", interceptLink, true);
@@ -63,6 +78,11 @@ export function useDiscardNavigation(dirty, guardKey) {
     destination,
     dismiss: () => setDestination(null),
     leave: () => {
+      if (destination.action) {
+        setDestination(null);
+        void destination.action();
+        return;
+      }
       leaving.current = true;
       if (destination.back) window.history.go(-2);
       else router.replace(destination.href);

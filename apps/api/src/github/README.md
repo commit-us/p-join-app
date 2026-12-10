@@ -21,7 +21,7 @@
 
 콜백 결과는 `connected`(연결), `cancelled`(승인 취소), `conflict`(계정 연결 충돌), `failed`(기타 실패)다. 실패 로그는 처리 단계와 허용된 GitHub 오류 코드만 포함한다. 선택 저장 중 더 최신 변경이 반영되면 409 `GITHUB_SELECTION_CONFLICT`를 반환한다. 재로그인 후에는 해당 사용자와 현재 GitHub 연결에 해당하는 초안을 복원하고 사용자가 직접 다시 저장한다.
 
-본인 및 공개 프로필 응답의 `featuredRepositories`와 프로젝트 상세의 `owner.featuredRepositories`는 순서대로 `{ name, url, description, language }`를 제공한다. 공개 응답에는 OAuth 계정 상태와 저장소 ID가 포함되지 않는다.
+본인 및 공개 프로필 응답의 `featuredRepositories`와 프로젝트 상세의 `owner.featuredRepositories`는 순서대로 `{ name, url, description, language }`를 제공한다. `githubUrl`은 연결된 계정의 공개 GitHub 프로필 주소이며 미연결 시 `null`이다. 공개 응답에는 OAuth 계정 상태와 저장소 ID가 포함되지 않는다.
 
 ## 데이터와 동기화
 

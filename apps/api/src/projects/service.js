@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../errors.js";
-import { featuredProfileCards, featuredProfileSelect } from "../github/repositories.js";
+import { featuredProfileCards, featuredProfileGitHubUrl, featuredProfileSelect } from "../github/repositories.js";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const LATEST_SORT = "createdAt_desc";
@@ -194,6 +194,7 @@ function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, s
       avatarUrl: !withdrawn && owner.profileImageKey ? storage.publicUrl(owner.profileImageKey) : null,
       ...(Object.hasOwn(owner, "bio") && { bio: withdrawn ? null : owner.bio }),
       ...(Object.hasOwn(owner, "externalAccounts") && {
+        githubUrl: withdrawn ? null : featuredProfileGitHubUrl(owner),
         featuredRepositories: withdrawn ? [] : featuredProfileCards(owner),
       }),
       ...(Object.hasOwn(owner, "portfolioUrl") && {
