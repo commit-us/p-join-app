@@ -57,16 +57,19 @@ export function ProjectListFilters({
           </div>
         )}
         <div className={styles.technologyOptions}>
-          {options.map(name => (
-            <TechnologyOption
-              key={name}
-              checked={selected.includes(name)}
-              disabled={!availableTechnologies.has(name) && !selected.includes(name)}
-              onChange={() => onToggle(name)}
-            >
-              {name}
-            </TechnologyOption>
-          ))}
+          {options.map(name => {
+            const checked = selected.includes(name);
+            return (
+              <TechnologyOption
+                key={name}
+                checked={checked}
+                disabled={!checked && !availableTechnologies.has(name)}
+                onChange={() => onToggle(name)}
+              >
+                {name}
+              </TechnologyOption>
+            );
+          })}
         </div>
       </fieldset>
     </aside>

@@ -22,15 +22,18 @@ import { updateProjectReactionCache } from "./project-list-cache";
 const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
 const BOOKMARK_INTENT_TTL_MS = 15 * 60_000;
+const MAX_SELECTED_TECHNOLOGIES = 10;
 
 const technologyNames = [
   "React", "TypeScript", "JavaScript", "Next.js", "Node.js",
   "Python", "Java", "Spring Boot", "PostgreSQL", "Docker",
+  "Vue.js", "Express", "FastAPI", "MySQL", "AWS", "React Native",
 ];
 
 function readConditions(params) {
   const q = [...(params.get("q") ?? "").trim()].slice(0, 100).join("");
-  const selected = technologyNames.filter(name => params.getAll("tech").includes(name));
+  const requestedTechnologies = new Set(params.getAll("tech"));
+  const selected = technologyNames.filter(name => requestedTechnologies.has(name)).slice(0, MAX_SELECTED_TECHNOLOGIES);
   const sort = params.get("sort") === "likeCount_desc" ? "likeCount_desc" : "createdAt_desc";
   const status = params.get("recruitmentStatus");
   const recruitmentStatus = status === "open" || status === "closed" ? status : "all";
@@ -203,6 +206,18 @@ export default function ProjectList() {
     updateConditions(q, [], { recruitmentStatus: "all" });
   }
 
+  function toggleTechnology(name) {
+    if (selected.includes(name)) {
+      updateConditions(q, selected.filter(item => item !== name));
+      return;
+    }
+    if (selected.length >= MAX_SELECTED_TECHNOLOGIES) {
+      showToast(`기술 스택은 최대 ${MAX_SELECTED_TECHNOLOGIES}개까지 선택할 수 있습니다.`, { tone: "error" });
+      return;
+    }
+    updateConditions(q, [...selected, name]);
+  }
+
   function resetConditions() {
     setSearchPending(false);
     resetSearch();
@@ -352,9 +367,7 @@ export default function ProjectList() {
           onRetryTechnologies={() => void technologies.refetch()}
           recruitmentStatus={recruitmentStatus}
           onRecruitmentChange={value => updateConditions(q, selected, { recruitmentStatus: value })}
-          onToggle={name => updateConditions(q, selected.includes(name)
-            ? selected.filter(item => item !== name)
-            : [...selected, name])}
+          onToggle={toggleTechnology}
           onReset={resetFilters}
         />
         <div>
