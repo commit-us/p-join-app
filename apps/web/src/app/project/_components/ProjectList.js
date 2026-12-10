@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
 import { projectListQueryKey } from "../../../lib/api/project-list-query-keys";
-import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
+import { getProjectTechnologies, updateProjectReaction } from "../../../lib/api/projects";
 import { buildLoginHref } from "../../../lib/auth/navigation";
 import { AUTH_SESSION_QUERY_KEY } from "../../../lib/auth/queries";
 import styles from "../ProjectList.module.css";
@@ -17,7 +17,7 @@ import ProjectCardSkeleton from "./ProjectCardSkeleton";
 import skeletonStyles from "./ProjectCardSkeleton.module.css";
 import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
-import { updateProjectReactionCache } from "./project-list-cache";
+import { fetchProjectListPage, prepareProjectListFirstPage, PROJECT_LIST_STALE_TIME_MS, updateProjectReactionCache } from "./project-list-cache";
 
 const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
@@ -89,14 +89,14 @@ export default function ProjectList() {
   const projects = useInfiniteQuery({
     queryKey,
     initialPageParam: null,
-    queryFn: ({ pageParam, signal }) => getProjects({
+    queryFn: ({ pageParam, signal }) => fetchProjectListPage({
       q, technologyIds, sort, recruitmentStatus, cursor: pageParam, signal,
     }),
     getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) =>
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
     retry: false,
-    staleTime: 30_000,
+    staleTime: PROJECT_LIST_STALE_TIME_MS,
     gcTime: 3 * 60_000,
   });
 
@@ -193,7 +193,7 @@ export default function ProjectList() {
         previousConditions.selected.join() !== nextConditions.selected.join()) {
       const nextTechnologyIds = nextConditions.selected.map(name => technologyIdsByName.get(name) ?? null);
       const nextQueryKey = projectListQueryKey(scope, nextConditions, nextTechnologyIds);
-      void queryClient.resetQueries({ queryKey: nextQueryKey, exact: true });
+      prepareProjectListFirstPage(queryClient, nextQueryKey);
       window.scrollTo({ top: 0, behavior: "instant" });
     }
     const search = next.toString();
