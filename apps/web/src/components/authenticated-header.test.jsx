@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -18,8 +18,16 @@ vi.mock("next/image", () => ({
   },
 }));
 vi.mock("next/link", () => ({
-  default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
+  default: ({ children, href, onNavigate, ...props }) => {
+    function handleClick(event) {
+      event.preventDefault();
+      onNavigate?.();
+    }
+
+    return React.createElement("a", { href, ...props, onClick: handleClick }, children);
+  },
 }));
+import { ProjectListToolbar } from "../app/project/_components/ProjectListToolbar";
 import AuthenticatedHeader from "./authenticated-header";
 
 beforeEach(() => {
@@ -55,5 +63,41 @@ describe("AuthenticatedHeader", () => {
 
     expect(screen.getByRole("link", { name: "프로젝트 탐색" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "내 프로필" }).textContent).toBe("P");
+  });
+
+  test("cancels pending search when the project link points to the current URL", () => {
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, "", "/project");
+    mocks.pathname = "/project";
+    vi.useFakeTimers();
+    const onSearch = vi.fn();
+    const onSearchPendingChange = vi.fn();
+
+    try {
+      render(
+        <>
+          <AuthenticatedHeader />
+          <ProjectListToolbar
+            query=""
+            resetVersion={0}
+            onSearch={onSearch}
+            onSearchPendingChange={onSearchPendingChange}
+            sort="createdAt_desc"
+          />
+        </>,
+      );
+      const input = screen.getByRole("searchbox", { name: "프로젝트명 검색" });
+      fireEvent.input(input, { target: { value: "스터디" } });
+      expect(onSearchPendingChange).toHaveBeenLastCalledWith(true);
+
+      fireEvent.click(screen.getByRole("link", { name: "프로젝트 탐색" }));
+      expect(input.value).toBe("");
+      expect(onSearchPendingChange).toHaveBeenLastCalledWith(false);
+      act(() => vi.advanceTimersByTime(500));
+      expect(onSearch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      window.history.replaceState(null, "", previousUrl);
+    }
   });
 });

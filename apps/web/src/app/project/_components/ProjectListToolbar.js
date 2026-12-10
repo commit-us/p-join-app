@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { PROJECT_LIST_REENTRY_EVENT } from "../../../lib/navigation/project-list-navigation";
 import ProjectSortDropdown from "./ProjectSortDropdown";
 import styles from "../ProjectList.module.css";
 
@@ -19,19 +20,30 @@ export function ProjectListToolbar({ query, resetVersion, onSearchPendingChange,
   }, [onSearch]);
 
   useEffect(() => {
-    function restoreSearch() {
+    function setSearchInput(value) {
       clearTimeout(timeout.current);
       composing.current = false;
+      if (searchInput.current) searchInput.current.value = value;
+      onSearchPendingChange(false);
+    }
+
+    function restoreSearch() {
       const params = new URLSearchParams(window.location.search);
-      if (searchInput.current) searchInput.current.value = params.get("q") ?? "";
+      setSearchInput(params.get("q") ?? "");
+    }
+
+    function clearSearch() {
+      setSearchInput("");
     }
 
     window.addEventListener("popstate", restoreSearch);
+    window.addEventListener(PROJECT_LIST_REENTRY_EVENT, clearSearch);
     return () => {
       window.removeEventListener("popstate", restoreSearch);
+      window.removeEventListener(PROJECT_LIST_REENTRY_EVENT, clearSearch);
       clearTimeout(timeout.current);
     };
-  }, []);
+  }, [onSearchPendingChange]);
 
   useEffect(() => {
     if (!resetVersion) return;

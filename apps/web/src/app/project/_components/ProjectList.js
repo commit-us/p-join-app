@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
@@ -69,17 +69,8 @@ export default function ProjectList() {
   }, [reactionMotion]);
   const [loginPrompt, setLoginPrompt] = useState(null);
   const reactionTrigger = useRef(null);
-  const [conditions, setConditions] = useState(() => readConditions(params));
+  const conditions = readConditions(params);
   const { q, selected, sort, recruitmentStatus } = conditions;
-
-  useEffect(() => {
-    function restoreConditions() {
-      setSearchPending(false);
-      setConditions(readConditions(new URLSearchParams(window.location.search)));
-    }
-    window.addEventListener("popstate", restoreConditions);
-    return () => window.removeEventListener("popstate", restoreConditions);
-  }, []);
 
   const userId = user?.userId ?? user?.id ?? null;
   const scope = ["projects", status, userId];
@@ -203,7 +194,6 @@ export default function ProjectList() {
       const nextTechnologyIds = nextConditions.selected.map(name => technologyIdsByName.get(name) ?? null);
       const nextQueryKey = projectListQueryKey(scope, nextConditions, nextTechnologyIds);
       void queryClient.resetQueries({ queryKey: nextQueryKey, exact: true });
-      setConditions(nextConditions);
       window.scrollTo({ top: 0, behavior: "instant" });
     }
     const search = next.toString();
@@ -340,11 +330,11 @@ export default function ProjectList() {
         query={q}
         resetVersion={resetVersion}
         onSearchPendingChange={setSearchPending}
-        onSearch={value => {
-          setSearchPending(false);
+        onSearch={value => startTransition(() => {
           const current = new URLSearchParams(window.location.search);
           updateConditions(value, current.getAll("tech"));
-        }}
+          setSearchPending(false);
+        })}
         onRegister={registerProject}
       />
       {status === "unavailable" && (
