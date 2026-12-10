@@ -13,7 +13,7 @@ function isPathActive(pathname, prefix) {
   return pathname === prefix || Boolean(pathname?.startsWith(`${prefix}/`));
 }
 
-export default function AuthenticatedHeader({ avatarUrl = null, nickname = "" }) {
+export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", loggingOut, onLogout }) {
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
   const myProjectsActive = isPathActive(pathname, "/admin/project");
@@ -53,6 +53,19 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "" })
               ? <Image src={avatarUrl} width={40} height={40} unoptimized alt="" />
               : profileInitial(nickname)}
           </Link>
+          <button
+            className={styles.logout}
+            type="button"
+            aria-label="로그아웃"
+            disabled={loggingOut}
+            onClick={onLogout}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 17v3H4V4h6v3m5 1 4 4-4 4m4-4H8" />
+            </svg>
+            <span className={styles.logoutTooltip} aria-hidden="true">로그아웃</span>
+          </button>
         </nav>
       </div>
     </header>

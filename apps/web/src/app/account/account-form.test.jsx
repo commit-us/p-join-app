@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   clearAuthenticated: vi.fn(),
   authUser: { id: "user-1" },
   getCurrentUser: vi.fn(),
+  getWithdrawalStatus: vi.fn(),
+  withdrawAccount: vi.fn(),
   getProfile: vi.fn(),
   markAuthenticated: vi.fn(),
   refresh: vi.fn(),
@@ -38,6 +40,8 @@ vi.mock("next/link", () => ({
 vi.mock("../../lib/auth/client", () => ({
   changePassword: mocks.changePassword,
   getCurrentUser: mocks.getCurrentUser,
+  getWithdrawalStatus: mocks.getWithdrawalStatus,
+  withdrawAccount: mocks.withdrawAccount,
   getProfile: mocks.getProfile,
   updateProfile: mocks.updateProfile,
   uploadProfileAvatar: mocks.uploadProfileAvatar,
@@ -71,6 +75,10 @@ function renderAccount() {
 }
 
 beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value() { this.open = true; } },
+    close: { configurable: true, value() { this.open = false; } },
+  });
   window.sessionStorage.clear();
   mocks.authUser = { id: profile.id };
   mocks.getCurrentUser.mockResolvedValue({ data: { id: profile.id } });
@@ -87,6 +95,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -126,20 +137,79 @@ describe("AccountForm", () => {
     expect(screen.queryByDisplayValue("민지")).toBeNull();
   });
 
-  test("opens and closes the withdrawal UI without changing account state", async () => {
+  test("shows the eligibility loading message only after 500 ms", async () => {
+    let resolveStatus;
+    mocks.getWithdrawalStatus.mockReturnValue(new Promise((resolve) => { resolveStatus = resolve; }));
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "회원 탈퇴" });
+    expect(confirm.disabled).toBe(true);
+    act(() => vi.advanceTimersByTime(499));
+    expect(within(dialog).queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(within(dialog).getByText("탈퇴 조건을 확인하는 중…")).toBeTruthy();
+    await act(async () => resolveStatus({ data: { blockers: [] } }));
+    expect(within(dialog).queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    expect(confirm.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  test("does not show a loading message after a fast eligibility response", async () => {
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: { blockers: [] } });
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  test("checks withdrawal eligibility again inside the dialog after a failed request", async () => {
     const user = userEvent.setup();
+    mocks.getWithdrawalStatus
+      .mockRejectedValueOnce(new Error("탈퇴 조건을 확인할 수 없습니다."))
+      .mockResolvedValueOnce({ data: { blockers: [] } });
     renderAccount();
     await screen.findByLabelText("닉네임");
 
     await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
-    expect(screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "취소" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "회원 탈퇴" });
+    const retry = await within(dialog).findByRole("button", { name: "다시 확인" });
+    expect(confirm.disabled).toBe(true);
+    await user.click(retry);
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(mocks.withdrawAccount).not.toHaveBeenCalled();
+  });
+
+  test("opens and closes the withdrawal UI without changing account state", async () => {
+    const user = userEvent.setup();
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: {
+      blockers: [{ id: "project-1", title: "진행 중인 팀", action: "transfer" }],
+    } });
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    const entry = screen.getByRole("button", { name: "회원 탈퇴" });
+    await user.click(entry);
+    const dialog = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "취소" }));
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(entry);
 
     await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
     const modal = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
     await user.click(within(modal).getByRole("button", { name: "회원 탈퇴" }));
-    expect(screen.getByText("회원 탈퇴 기능은 아직 준비 중입니다.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "진행 중인 팀 · 소유권 이전" })).toBeTruthy();
+    expect(mocks.withdrawAccount).not.toHaveBeenCalled();
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
