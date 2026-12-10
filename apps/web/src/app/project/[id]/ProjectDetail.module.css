@@ -56,6 +56,11 @@
   font-weight: var(--font-weight-bold);
 }
 
+.recruitmentBadgeMuted {
+  background: var(--color-subtle-background);
+  color: var(--color-text-secondary);
+}
+
 .stackBadge {
   background: var(--color-subtle-background);
 }
@@ -209,7 +214,6 @@
 .reactions {
   display: flex;
   flex: 0 0 auto;
-  gap: 10px;
   margin-inline-start: auto;
 }
 
@@ -224,9 +228,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-    min-height: 40px;
-  border: 1px solid var(--color-border);
-    border-radius: 8px;
+  min-height: 40px;
+  border: none;
   background: var(--color-background);
   color: var(--color-text);
   font: inherit;

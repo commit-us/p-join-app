@@ -52,7 +52,7 @@ export default async function Page({ params }) {
             <h1 className={styles.title} id="project-title">{project.title}</h1>
             <div className={styles.badges}>
               <span
-                className={styles.recruitmentBadge}
+                className={recruitment.blocked ? `${styles.recruitmentBadge} ${styles.recruitmentBadgeMuted}` : styles.recruitmentBadge}
                 title={recruitmentEndAt ? `모집 마감일 ${recruitmentEndAt}` : "모집 마감일 없음"}
               >
                 {recruitment.label}
