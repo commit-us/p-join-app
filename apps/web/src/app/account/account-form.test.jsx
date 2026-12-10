@@ -505,11 +505,24 @@ describe("AccountForm", () => {
     await screen.findByLabelText("현재 비밀번호");
     await user.type(screen.getByLabelText("현재 비밀번호"), "wrong-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "변경" }));
 
     expect(await screen.findByText("현재 비밀번호가 올바르지 않습니다.")).toBeTruthy();
     expect(screen.getByLabelText("현재 비밀번호").getAttribute("aria-describedby"))
       .toBe("current-password-error");
+  });
+
+  test("does not submit mismatched new passwords", async () => {
+    const user = userEvent.setup();
+    renderAccount();
+    await user.type(await screen.findByLabelText("현재 비밀번호"), "old-password");
+    await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "different-password");
+    await user.click(screen.getByRole("button", { name: "변경" }));
+
+    expect(await screen.findByText("새 비밀번호가 일치하지 않습니다.")).toBeTruthy();
+    expect(mocks.changePassword).not.toHaveBeenCalled();
   });
 
   test("toggles both password fields with accessible controls", async () => {
@@ -532,6 +545,7 @@ describe("AccountForm", () => {
     await screen.findByLabelText("현재 비밀번호");
     await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "변경" }));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(
@@ -549,6 +563,7 @@ describe("AccountForm", () => {
     await screen.findByLabelText("닉네임");
     await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
 
     const passwordButton = screen.getByRole("button", { name: "변경" });

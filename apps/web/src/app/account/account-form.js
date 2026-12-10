@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api/client";
@@ -12,6 +13,8 @@ import {
 import { authSessionQueryOptions } from "../../lib/auth/queries";
 import { currentProfileQueryKey, currentProfileQueryOptions } from "../../lib/profile/queries";
 import { useAuthSession } from "../../components/auth-session";
+import ConfirmDialog from "../../components/overlay/ConfirmDialog";
+import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { ApiPageErrorState } from "../../components/page-error-state";
 import AccountSecurityCard from "./account-security-card";
 import AccountWithdrawalPlaceholder from "./account-withdrawal-placeholder";
@@ -23,6 +26,7 @@ import {
   validatePasswords,
   validateProfile,
 } from "./account-validation";
+import GitHubSettings from "./github-settings";
 import ProfileDetailsForm from "./profile-details-form";
 import TechnologyStackPlaceholder from "./technology-stack-placeholder";
 import styles from "./account.module.css";
@@ -83,7 +87,7 @@ function clearProfileDraft() {
   }
 }
 
-export default function AccountForm() {
+export default function AccountForm({ githubResult }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { setUnauthenticated, updateAuthenticatedUser, user: authenticatedUser } = useAuthSession();
@@ -93,6 +97,7 @@ export default function AccountForm() {
   const profileLoadVersion = useRef(0);
   const [userId, setUserId] = useState("");
   const [values, setValues] = useState({ nickname: "", bio: "", websiteUrl: "" });
+  const [savedValues, setSavedValues] = useState(values);
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
@@ -101,8 +106,8 @@ export default function AccountForm() {
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
-  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "" });
-  const [passwordVisible, setPasswordVisible] = useState({ currentPassword: false, newPassword: false });
+  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [passwordVisible, setPasswordVisible] = useState({ currentPassword: false, newPassword: false, confirmPassword: false });
   const [passwordErrors, setPasswordErrors] = useState({});
   const [changingPassword, setChangingPassword] = useState(false);
 
@@ -122,6 +127,7 @@ export default function AccountForm() {
       const draft = readProfileDraft(profile.id);
       setUserId(profile.id);
       setValues(draft ?? serverValues);
+      setSavedValues(serverValues);
       if (draft) setSaveMessage("저장되지 않은 입력을 복원했습니다. 확인 후 다시 저장해 주세요.");
       setAvatarUrl(profile?.avatarUrl ?? null);
       updateAuthenticatedUser({ avatarUrl: profile?.avatarUrl ?? null, nickname: profile?.nickname ?? "" });
@@ -235,11 +241,15 @@ export default function AccountForm() {
       return;
     }
     try {
-      const payload = await updateProfile({
+      const submittedValues = {
         nickname: values.nickname.trim(),
         bio: values.bio.trim() || null,
         websiteUrl: values.websiteUrl.trim() || null,
-      });
+      };
+      const payload = await updateProfile(submittedValues);
+      const saved = { ...submittedValues, bio: submittedValues.bio ?? "", websiteUrl: submittedValues.websiteUrl ?? "" };
+      setValues(saved);
+      setSavedValues(saved);
       queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), payload?.data ?? null);
       profileSaved = true;
       clearProfileDraft();
@@ -279,7 +289,9 @@ export default function AccountForm() {
         });
         const profile = profileFromPayload({ data });
         if (profileSaved) {
-          setValues({ nickname: profile.nickname, bio: profile.bio ?? "", websiteUrl: profile.websiteUrl ?? "" });
+          const saved = { nickname: profile.nickname, bio: profile.bio ?? "", websiteUrl: profile.websiteUrl ?? "" };
+          setValues(saved);
+          setSavedValues(saved);
         }
         setAvatarUrl(profile.avatarUrl ?? null);
         updateAuthenticatedUser({ avatarUrl: profile.avatarUrl ?? null, nickname: profile.nickname });
@@ -296,7 +308,12 @@ export default function AccountForm() {
 
   function updatePassword(field, value) {
     setPasswords((current) => ({ ...current, [field]: value }));
-    setPasswordErrors((current) => ({ ...current, [field]: "", form: "" }));
+    setPasswordErrors((current) => ({
+      ...current,
+      [field]: "",
+      confirmPassword: field === "currentPassword" ? current.confirmPassword : "",
+      form: "",
+    }));
   }
 
   async function handlePasswordChange(event) {
@@ -317,7 +334,7 @@ export default function AccountForm() {
         return;
       }
       await changePassword(passwords.currentPassword, passwords.newPassword);
-      setPasswords({ currentPassword: "", newPassword: "" });
+      setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
       await setUnauthenticated();
       router.replace("/login?returnTo=%2Faccount&reason=password-changed");
       router.refresh();
@@ -336,6 +353,9 @@ export default function AccountForm() {
 
   const displayedAvatar = avatarPreview || avatarUrl;
   const mutationPending = saving || changingPassword;
+  const dirty = Boolean(avatarFile) || Object.keys(values).some((field) => values[field] !== savedValues[field]);
+  const navigation = useDiscardNavigation(!loading && !loadError && dirty, "pjoinProfileEdit");
+
   return (
     <div className={styles.shell}>
       {loading ? (
@@ -358,34 +378,58 @@ export default function AccountForm() {
           {saveMessage && <p className={styles.success} role="status">{saveMessage}</p>}
 
           <div className={styles.grid}>
-            <ProfileDetailsForm
-              displayedAvatar={displayedAvatar}
-              disabled={mutationPending}
-              errors={errors}
-              fileInput={fileInput}
-              onAvatarClick={() => fileInput.current?.click()}
-              onAvatarSelect={selectAvatar}
-              onFieldChange={updateField}
-              onSubmit={handleProfileSave}
-              values={values}
-            />
-            <AccountSecurityCard
-              changingPassword={changingPassword}
-              mutationPending={mutationPending}
-              errors={{ ...passwordErrors, websiteUrl: errors.websiteUrl }}
-              onPasswordChange={updatePassword}
-              onPasswordSubmit={handlePasswordChange}
-              onTogglePassword={(field) => setPasswordVisible((current) => ({ ...current, [field]: !current[field] }))}
-              onWebsiteChange={(value) => updateField("websiteUrl", value)}
-              passwords={passwords}
-              passwordVisible={passwordVisible}
-              websiteUrl={values.websiteUrl}
-            />
-            <TechnologyStackPlaceholder />
+            <div className={styles.settingsColumn}>
+              <ProfileDetailsForm
+                displayedAvatar={displayedAvatar}
+                disabled={mutationPending}
+                errors={errors}
+                fileInput={fileInput}
+                onAvatarClick={() => fileInput.current?.click()}
+                onAvatarSelect={selectAvatar}
+                onFieldChange={updateField}
+                onSubmit={handleProfileSave}
+                values={values}
+              />
+              <div className={`${styles.card} ${styles.portfolioCard}`}>
+                <label htmlFor="websiteUrl">외부 포트폴리오 URL</label>
+                <div className={styles.urlField}>
+                  <Image src="/portfolio-link.svg" width={16} height={16} alt="" />
+                  <input id="websiteUrl" name="websiteUrl" form="profile-form" type="url" placeholder="https://" value={values.websiteUrl} disabled={mutationPending} aria-invalid={Boolean(errors.websiteUrl)} aria-describedby={errors.websiteUrl ? "url-error" : undefined} onChange={(event) => updateField("websiteUrl", event.target.value)} />
+                </div>
+                {errors.websiteUrl && <p id="url-error" className={styles.error} role="alert">{errors.websiteUrl}</p>}
+              </div>
+              <TechnologyStackPlaceholder />
+            </div>
+            <div className={`${styles.settingsColumn} ${styles.securityColumn}`}>
+              <AccountSecurityCard
+                changingPassword={changingPassword}
+                mutationPending={mutationPending}
+                errors={passwordErrors}
+                onPasswordChange={updatePassword}
+                onPasswordSubmit={handlePasswordChange}
+                onTogglePassword={(field) => setPasswordVisible((current) => ({ ...current, [field]: !current[field] }))}
+                passwords={passwords}
+                passwordVisible={passwordVisible}
+              />
+              {userId && <GitHubSettings key={userId} userId={userId} callbackResult={githubResult} />}
+            </div>
             <AccountWithdrawalPlaceholder />
           </div>
         </div>
       </main>}
+      <ConfirmDialog
+        open={Boolean(navigation.destination) && dirty}
+        onOpenChange={navigation.dismiss}
+        title="저장하지 않고 이동할까요?"
+        description="저장하지 않은 프로필 변경사항은 사라집니다."
+        cancelLabel="계속 편집"
+        confirmLabel="저장하지 않고 이동"
+        destructive
+        onConfirm={() => {
+          clearProfileDraft();
+          navigation.leave();
+        }}
+      />
     </div>
   );
 }

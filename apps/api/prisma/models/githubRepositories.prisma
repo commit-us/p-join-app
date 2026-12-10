@@ -1,0 +1,20 @@
+model GitHubRepository {
+  id              String    @id @default(uuid()) @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  repositoryId    String    @map("repository_id")
+  position        Int
+  name            String
+  url             String
+  description     String?
+  language        String?
+  lastVerifiedAt  DateTime  @map("last_verified_at")
+  nextCheckAt     DateTime  @map("next_check_at")
+  unavailableAt   DateTime? @map("unavailable_at")
+
+  account UserExternalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, repositoryId])
+  @@unique([accountId, position])
+  @@index([unavailableAt, nextCheckAt, id])
+  @@map("github_repositories")
+}
