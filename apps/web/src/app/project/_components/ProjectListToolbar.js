@@ -4,7 +4,11 @@ import styles from "../ProjectList.module.css";
 
 const SEARCH_DELAY_MS = 500;
 
-export function ProjectListToolbar({ query, resetVersion, onSearchStart, onSearch, onRegister, sort, onSortChange }) {
+function normalizeKeyword(value) {
+  return [...value.trim()].slice(0, 100).join("");
+}
+
+export function ProjectListToolbar({ query, resetVersion, onSearchPendingChange, onSearch, onRegister, sort, onSortChange }) {
   const timeout = useRef(null);
   const composing = useRef(false);
   const searchInput = useRef(null);
@@ -36,14 +40,14 @@ export function ProjectListToolbar({ query, resetVersion, onSearchStart, onSearc
     if (searchInput.current) searchInput.current.value = "";
   }, [resetVersion]);
 
-  function submit(value, options) {
-    const keyword = [...value.trim()].slice(0, 100).join("");
-    search.current(keyword, options);
-  }
-
   function schedule(value) {
     clearTimeout(timeout.current);
-    timeout.current = setTimeout(() => submit(value, { replace: true }), SEARCH_DELAY_MS);
+    const keyword = normalizeKeyword(value);
+    const changed = keyword !== query;
+    onSearchPendingChange(changed);
+    if (changed) {
+      timeout.current = setTimeout(() => search.current(keyword), SEARCH_DELAY_MS);
+    }
   }
 
   return (
@@ -51,7 +55,7 @@ export function ProjectListToolbar({ query, resetVersion, onSearchStart, onSearc
       event.preventDefault();
       if (composing.current) return;
       clearTimeout(timeout.current);
-      submit(event.currentTarget.elements.q.value);
+      search.current(normalizeKeyword(event.currentTarget.elements.q.value));
     }}>
       <input
         className={styles.search}
@@ -61,17 +65,13 @@ export function ProjectListToolbar({ query, resetVersion, onSearchStart, onSearc
         name="q"
         ref={searchInput}
         defaultValue={query}
-        onInput={event => {
-          onSearchStart();
-          schedule(event.currentTarget.value);
-        }}
+        onInput={event => schedule(event.currentTarget.value)}
         onCompositionStart={() => {
           composing.current = true;
           clearTimeout(timeout.current);
         }}
         onCompositionEnd={event => {
           composing.current = false;
-          onSearchStart();
           schedule(event.currentTarget.value);
         }}
       />

@@ -180,7 +180,7 @@ export default function ProjectList() {
   });
 
   function updateConditions(query, technologies, {
-    replace = false, sort: nextSort, recruitmentStatus: nextRecruitmentStatus,
+    sort: nextSort, recruitmentStatus: nextRecruitmentStatus,
   } = {}) {
     const current = new URLSearchParams(window.location.search);
     const next = new URLSearchParams(current);
@@ -206,8 +206,7 @@ export default function ProjectList() {
     const search = next.toString();
     if (search === current.toString()) return;
     const href = search ? `/project?${search}` : "/project";
-    if (replace) window.history.replaceState(null, "", href);
-    else window.history.pushState(null, "", href);
+    window.history.replaceState(null, "", href);
   }
 
   function resetFilters() {
@@ -337,11 +336,11 @@ export default function ProjectList() {
         onSortChange={value => updateConditions(q, selected, { sort: value })}
         query={q}
         resetVersion={resetVersion}
-        onSearchStart={() => setSearchPending(true)}
-        onSearch={(value, options) => {
+        onSearchPendingChange={setSearchPending}
+        onSearch={value => {
           setSearchPending(false);
           const current = new URLSearchParams(window.location.search);
-          updateConditions(value, current.getAll("tech"), options);
+          updateConditions(value, current.getAll("tech"));
         }}
         onRegister={registerProject}
       />
