@@ -8,6 +8,7 @@ import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
 import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
 import { buildLoginHref } from "../../../lib/auth/navigation";
+import { AUTH_SESSION_QUERY_KEY } from "../../../lib/auth/queries";
 import styles from "../ProjectList.module.css";
 import LoginPromptDialog from "./LoginPromptDialog";
 import ProjectCard from "./ProjectCard";
@@ -15,6 +16,7 @@ import ProjectCardSkeleton from "./ProjectCardSkeleton";
 import skeletonStyles from "./ProjectCardSkeleton.module.css";
 import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
+import { updateProjectReactionCache } from "./project-list-cache";
 
 const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
@@ -84,7 +86,8 @@ export default function ProjectList() {
   const technologies = useQuery({
     queryKey: ["project-tech-stacks", ""],
     queryFn: ({ signal }) => getProjectTechnologies(signal),
-    staleTime: 5 * 60_000,
+    staleTime: Infinity,
+    gcTime: Infinity,
   });
   const technologyIdsByName = new Map(technologies.data?.map(({ name, techStackId }) => [name, techStackId]));
   const technologyIds = selected.map(name => technologyIdsByName.get(name) ?? null);
@@ -102,7 +105,8 @@ export default function ProjectList() {
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
     retry: false,
-    staleTime: status === "authenticated" ? 0 : 30_000,
+    staleTime: status === "authenticated" && sort === "likeCount_desc" ? 0 : 30_000,
+    gcTime: 3 * 60_000,
   });
 
   const tail = useRef(null);
@@ -155,6 +159,7 @@ export default function ProjectList() {
 
   const reaction = useMutation({
     mutationFn: updateProjectReaction,
+    scope: { id: `project-list-reactions:${userId}` },
     onMutate: ({ id, reaction, active }) => {
       setReactionMotion(previous => ({
         id,
@@ -162,30 +167,19 @@ export default function ProjectList() {
         name: active ? reaction + "-add" : "remove",
         sequence: (previous?.sequence ?? 0) + 1,
       }));
+      return queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user;
     },
     onError: (_error, { id, reaction }) => {
       setReactionMotion(previous => previous?.id === id && previous.reaction === reaction ? null : previous);
       const label = reaction === "like" ? "좋아요" : "북마크";
       showToast(`${label} 변경에 실패했습니다`, { tone: "error" });
     },
-    onSuccess: async (data, { id, reaction, scope: mutationScope }) => {
-      const changes = reaction === "like"
-        ? { isLiked: data.isLiked, likeCount: data.likeCount }
-        : { isBookmarked: data.isBookmarked };
-      await queryClient.cancelQueries({ queryKey: mutationScope });
-      queryClient.setQueriesData({ queryKey: mutationScope }, data => data && ({
-        ...data,
-        pages: data.pages.map(page => ({
-          ...page,
-          items: page.items.map(item => item.id === id ? { ...item, ...changes } : item),
-        })),
-      }));
-      await queryClient.invalidateQueries({ queryKey: mutationScope });
-    },
+    onSuccess: (data, variables, sessionUser) =>
+      updateProjectReactionCache(queryClient, variables, data, sessionUser),
   });
 
   function updateConditions(query, technologies, {
-    replace = false, sort: nextSort, recruitmentStatus: nextRecruitmentStatus, resetResults = false,
+    replace = false, sort: nextSort, recruitmentStatus: nextRecruitmentStatus,
   } = {}) {
     const current = new URLSearchParams(window.location.search);
     const next = new URLSearchParams(current);
@@ -201,13 +195,13 @@ export default function ProjectList() {
     if (keyword) next.set("q", keyword);
     technologies.forEach(name => next.append("tech", name));
     const nextConditions = readConditions(next);
-    if (resetResults || nextConditions.sort !== sort || nextConditions.recruitmentStatus !== recruitmentStatus) {
-      const nextIds = nextConditions.selected.map(name => technologyIdsByName.get(name) ?? null);
-      void queryClient.resetQueries({ queryKey: projectListQueryKey(scope, nextConditions, nextIds), exact: true });
+    const previousConditions = readConditions(current);
+    if (previousConditions.q !== nextConditions.q || previousConditions.sort !== nextConditions.sort ||
+        previousConditions.recruitmentStatus !== nextConditions.recruitmentStatus ||
+        previousConditions.selected.join() !== nextConditions.selected.join()) {
+      setConditions(nextConditions);
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
-    setConditions(previous => previous.q === nextConditions.q && previous.sort === nextConditions.sort &&
-      previous.recruitmentStatus === nextConditions.recruitmentStatus &&
-      previous.selected.join() === nextConditions.selected.join() ? previous : nextConditions);
     const search = next.toString();
     if (search === current.toString()) return;
     const href = search ? `/project?${search}` : "/project";
@@ -342,7 +336,7 @@ export default function ProjectList() {
         onSearch={(value, options) => {
           setSearchPending(false);
           const current = new URLSearchParams(window.location.search);
-          updateConditions(value, current.getAll("tech"), { ...options, resetResults: true });
+          updateConditions(value, current.getAll("tech"), options);
         }}
         onRegister={registerProject}
       />
