@@ -12,7 +12,7 @@ const DATE_FIELDS = {
   projectStartAt: "projectStartDate",
   projectEndAt: "projectEndDate",
 };
-const PROJECT_FIELDS = {
+export const PROJECT_FIELDS = {
   id: true,
   title: true,
   description: true,
@@ -55,7 +55,7 @@ function fail(code, message) {
   throw ApiError.fromCode(code, message);
 }
 
-function isUuid(value) {
+export function isUuid(value) {
   return typeof value === "string" && UUID.test(value);
 }
 
@@ -64,7 +64,7 @@ function requireActor(actorId) {
   return actorId.toLowerCase();
 }
 
-function projectResult({
+export function projectResult({
   recruitmentEndDate, projectStartDate, projectEndDate, projectTechStacks, ...project
 }) {
   return {
@@ -429,6 +429,8 @@ export async function createOwnedProject(prisma, actorId, input) {
 
   return prisma.$transaction(async (tx) => {
     if (!tx.projectMember) throw new Error("The shared ProjectMember model is required");
+    const actor = await tx.user.findUnique({ where: { id: ownerId }, select: { status: true } });
+    if (actor?.status !== "ACTIVE") fail("UNAUTHENTICATED");
     const selections = await techStackRows(tx, techStackIds);
     const project = await tx.project.create({
       data: {
@@ -444,7 +446,7 @@ export async function createOwnedProject(prisma, actorId, input) {
       data: { projectId: project.id, userId: ownerId, joinedAt: project.createdAt },
     });
     return projectResult(project);
-  });
+  }, { isolationLevel: "Serializable" });
 }
 
 export async function updateOwnedProject(prisma, actorId, projectId, input) {

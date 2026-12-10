@@ -10,10 +10,12 @@ import {
 } from "./Google.js";
 import { authenticationResult, googleLogin, login, logout, signup } from "./service.js";
 
+import { withdrawalBlockers, withdraw } from "./withdrawal.js";
+
 export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, requireCsrf }, context) {
   const router = Router();
 
-  for (const path of ["/csrf-token", "/signup", "/login", "/logout", "/me", "/google", "/google/callback"]) {
+  for (const path of ["/csrf-token", "/signup", "/login", "/logout", "/withdrawal", "/me", "/google", "/google/callback"]) {
     router.options(path, context);
   }
 
@@ -102,6 +104,24 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
 
   router.post("/logout", context, requireAuthentication, requireCsrf, async (request, response) => {
     await logout(prisma, request.auth.sessionId);
+    clearSessionCookie(request, response);
+    clearCsrfCookie(request, response);
+    response.status(204).end();
+  });
+
+  router.get("/withdrawal", context, requireAuthentication, async (request, response) => {
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { blockers: await withdrawalBlockers(prisma, request.auth.userId) } });
+  });
+
+  router.post("/withdrawal", context, requireAuthentication, requireCsrf, json({ limit: "16kb" }), async (request, response) => {
+    const blockers = await withdraw(prisma, request.auth.userId, request.body?.deleteProjectIds);
+    if (blockers.length) {
+      return response.status(409).json({
+        error: { code: "WITHDRAWAL_BLOCKED", message: "프로젝트 관계를 먼저 정리해 주세요." },
+        data: { blockers },
+      });
+    }
     clearSessionCookie(request, response);
     clearCsrfCookie(request, response);
     response.status(204).end();

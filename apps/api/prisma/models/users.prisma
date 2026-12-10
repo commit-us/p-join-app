@@ -11,7 +11,7 @@ model User {
   /// The initial migration must enable PostgreSQL's citext extension.
   email           String?    @unique @db.Citext
   passwordHash    String?    @map("password_hash")
-  nickname        String     @unique @db.Citext
+  nickname        String?    @unique @db.Citext
   bio             String?    @db.Text
   portfolioUrl    String?    @map("portfolio_url")
   profileImageKey String?    @map("profile_image_key")
@@ -22,6 +22,9 @@ model User {
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
   withdrawnAt     DateTime?  @map("withdrawn_at")
+
+  personalDataPurgedAt    DateTime? @map("personal_data_purged_at")
+  pendingAvatarDeletionKey String? @map("pending_avatar_deletion_key")
 
   sessions           Session[]
   externalAccounts   UserExternalAccount[]

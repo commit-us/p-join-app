@@ -59,12 +59,21 @@ export class LocalAvatarStorage {
   }
 }
 
-export function createAvatarFilesRouter(storage) {
+export function createAvatarFilesRouter(storage, prisma) {
   const router = Router();
-  router.get(`${AVATAR_FILES_PATH}/users/:userId/avatars/:filename`, (request, response, next) => {
+  router.get(`${AVATAR_FILES_PATH}/users/:userId/avatars/:filename`, async (request, response, next) => {
     const { userId, filename } = request.params;
     const key = `users/${userId}/avatars/${filename}`;
     if (!AVATAR_KEY.test(key)) return response.sendStatus(404);
+
+    response.set("Cache-Control", "no-store");
+    const owner = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true, profileImageKey: true },
+    });
+    if (owner?.status !== "ACTIVE" || owner.profileImageKey !== key) {
+      return response.sendStatus(404);
+    }
 
     response.sendFile(key, {
       root: storage.directory,
