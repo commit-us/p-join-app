@@ -200,6 +200,9 @@ export default function ProjectList() {
     if (previousConditions.q !== nextConditions.q || previousConditions.sort !== nextConditions.sort ||
         previousConditions.recruitmentStatus !== nextConditions.recruitmentStatus ||
         previousConditions.selected.join() !== nextConditions.selected.join()) {
+      const nextTechnologyIds = nextConditions.selected.map(name => technologyIdsByName.get(name) ?? null);
+      const nextQueryKey = projectListQueryKey(scope, nextConditions, nextTechnologyIds);
+      void queryClient.resetQueries({ queryKey: nextQueryKey, exact: true });
       setConditions(nextConditions);
       window.scrollTo({ top: 0, behavior: "instant" });
     }
