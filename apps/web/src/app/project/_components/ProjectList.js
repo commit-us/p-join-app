@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
-import { getProjects, updateProjectReaction } from "../../../lib/api/projects";
+import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
 import { buildLoginHref } from "../../../lib/auth/navigation";
 import styles from "../ProjectList.module.css";
 import LoginPromptDialog from "./LoginPromptDialog";
@@ -21,8 +21,8 @@ const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
 const BOOKMARK_INTENT_TTL_MS = 15 * 60_000;
 
 const technologyNames = [
-  "Python", "FastAPI", "React", "TypeScript", "Next.js",
-  "GitHub", "Vue.js", "Node.js", "Supabase", "Figma",
+  "React", "TypeScript", "JavaScript", "Next.js", "Node.js",
+  "Python", "Java", "Spring Boot", "PostgreSQL", "Docker",
 ];
 
 function readConditions(params) {
@@ -34,8 +34,8 @@ function readConditions(params) {
   return { q, selected, sort, recruitmentStatus };
 }
 
-function projectListQueryKey(scope, { q, sort, recruitmentStatus }) {
-  return [...scope, q, sort, recruitmentStatus];
+function projectListQueryKey(scope, { q, sort, recruitmentStatus }, technologyIds) {
+  return [...scope, q, sort, recruitmentStatus, technologyIds];
 }
 
 function applyPendingReaction(project, pending) {
@@ -81,13 +81,22 @@ export default function ProjectList() {
 
   const userId = user?.userId ?? user?.id ?? null;
   const scope = ["projects", status, userId];
-  const queryEnabled = status !== "checking";
-  const queryKey = projectListQueryKey(scope, conditions);
+  const technologies = useQuery({
+    queryKey: ["project-tech-stacks", ""],
+    queryFn: ({ signal }) => getProjectTechnologies(signal),
+    staleTime: 5 * 60_000,
+  });
+  const technologyIdsByName = new Map(technologies.data?.map(({ name, techStackId }) => [name, techStackId]));
+  const technologyIds = selected.map(name => technologyIdsByName.get(name) ?? null);
+  const waitingForTechnologies = selected.length > 0 && technologies.isPending;
+  const unavailableSelection = !technologies.isPending && technologyIds.includes(null);
+  const queryEnabled = status !== "checking" && !waitingForTechnologies && !unavailableSelection;
+  const queryKey = projectListQueryKey(scope, conditions, technologyIds);
   const projects = useInfiniteQuery({
     queryKey,
     initialPageParam: null,
     queryFn: ({ pageParam, signal }) => getProjects({
-      q, technologyIds: [], sort, recruitmentStatus, cursor: pageParam, signal,
+      q, technologyIds, sort, recruitmentStatus, cursor: pageParam, signal,
     }),
     getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) =>
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
@@ -193,7 +202,8 @@ export default function ProjectList() {
     technologies.forEach(name => next.append("tech", name));
     const nextConditions = readConditions(next);
     if (resetResults || nextConditions.sort !== sort || nextConditions.recruitmentStatus !== recruitmentStatus) {
-      void queryClient.resetQueries({ queryKey: projectListQueryKey(scope, nextConditions), exact: true });
+      const nextIds = nextConditions.selected.map(name => technologyIdsByName.get(name) ?? null);
+      void queryClient.resetQueries({ queryKey: projectListQueryKey(scope, nextConditions, nextIds), exact: true });
     }
     setConditions(previous => previous.q === nextConditions.q && previous.sort === nextConditions.sort &&
       previous.recruitmentStatus === nextConditions.recruitmentStatus &&
@@ -315,7 +325,7 @@ export default function ProjectList() {
   const items = !searchPending && projects.data && queryEnabled && !error
     ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
     : undefined;
-  const isLoading = !error && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
+  const isLoading = !error && !unavailableSelection && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
   const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
   const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
@@ -348,6 +358,10 @@ export default function ProjectList() {
         <ProjectListFilters
           options={technologyNames}
           selected={selected}
+          availableTechnologies={technologyIdsByName}
+          technologiesPending={technologies.isPending}
+          technologiesFailed={technologies.isError && !technologies.data}
+          onRetryTechnologies={() => void technologies.refetch()}
           recruitmentStatus={recruitmentStatus}
           onRecruitmentChange={value => updateConditions(q, selected, { recruitmentStatus: value })}
           onToggle={name => updateConditions(q, selected.includes(name)
@@ -356,6 +370,12 @@ export default function ProjectList() {
           onReset={resetFilters}
         />
         <div>
+          {unavailableSelection && (
+            <div className={styles.feedback} role="alert">
+              <p>선택한 기술 스택을 확인하지 못했습니다.</p>
+              <button type="button" onClick={() => updateConditions(q, [])}>기술 스택 선택 해제</button>
+            </div>
+          )}
           {error && (
             <div className={styles.resultsPanel}>
               <span className={styles.resultsPanelIcon} aria-hidden="true">

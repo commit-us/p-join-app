@@ -62,24 +62,34 @@
 .technologies {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 12px;
   margin-top: auto;
   padding-top: 26px;
 }
 
-.technology {
-  display: flex;
+.technology,
+.extraTechnologies {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 118px;
+  min-height: 24px;
+  padding: 2px 0;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 20px;
 }
 
+.technology {
+  gap: 4px;
+}
+
 .technology img {
   display: block;
   flex: none;
+}
+
+.extraTechnologies {
+  color: var(--color-text-muted);
 }
 
 .footer {

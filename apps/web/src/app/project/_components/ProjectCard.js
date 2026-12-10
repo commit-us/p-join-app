@@ -3,6 +3,7 @@ import Link from "next/link";
 import { formatUpdatedAgo } from "../../../lib/format-updated-ago";
 import styles from "./ProjectCard.module.css";
 
+const VISIBLE_TECH_STACK_LIMIT = 2;
 const likeCountFormat = new Intl.NumberFormat("ko-KR");
 
 function ProjectTechnology({ officialLogoUrl, name }) {
@@ -19,6 +20,7 @@ const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 export default function ProjectCard({ project, onReaction, pending, motion }) {
   const { id, title, description, lifecycleStatus, recruitmentEndAt, owner, updatedAt,
     likeCount, isLiked: liked, isBookmarked: bookmarked, techStacks } = project;
+  const hiddenTechStackCount = techStacks.length - VISIBLE_TECH_STACK_LIMIT;
   const now = new Date();
   const today = dateFormat.format(now);
   const remaining = recruitmentEndAt
@@ -42,7 +44,14 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
       <p className={styles.description}>{description}</p>
 
       <ul className={styles.technologies} aria-label="기술 스택">
-        {techStacks.map(technology => <ProjectTechnology key={technology.techStackId} {...technology} />)}
+        {techStacks.slice(0, VISIBLE_TECH_STACK_LIMIT).map(technology => (
+          <ProjectTechnology key={technology.techStackId} {...technology} />
+        ))}
+        {hiddenTechStackCount > 0 && (
+          <li className={styles.extraTechnologies} aria-label={`추가 기술 스택 ${hiddenTechStackCount}개`}>
+            +{hiddenTechStackCount}
+          </li>
+        )}
       </ul>
 
       <div className={styles.footer}>

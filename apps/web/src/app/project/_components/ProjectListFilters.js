@@ -7,16 +7,19 @@ const recruitmentOptions = [
   { value: "closed", label: "마감" },
 ];
 
-function TechnologyOption({ children, checked, onChange }) {
+function TechnologyOption({ children, checked, disabled, onChange }) {
   return (
     <label className={styles.technologyOption}>
-      <input type="checkbox" checked={checked} onChange={onChange} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} />
       {children}
     </label>
   );
 }
 
-export function ProjectListFilters({ options, selected, recruitmentStatus, onRecruitmentChange, onToggle, onReset }) {
+export function ProjectListFilters({
+  options, selected, availableTechnologies, technologiesPending, technologiesFailed, onRetryTechnologies,
+  recruitmentStatus, onRecruitmentChange, onToggle, onReset,
+}) {
   const groupName = useId();
 
   return (
@@ -46,9 +49,21 @@ export function ProjectListFilters({ options, selected, recruitmentStatus, onRec
 
       <fieldset className={styles.filterGroup}>
         <legend>기술 스택</legend>
+        {technologiesPending && <p role="status">기술 스택을 불러오는 중입니다.</p>}
+        {technologiesFailed && (
+          <div>
+            <p role="alert">기술 스택을 불러오지 못했습니다.</p>
+            <button type="button" onClick={onRetryTechnologies}>다시 시도</button>
+          </div>
+        )}
         <div className={styles.technologyOptions}>
           {options.map(name => (
-            <TechnologyOption key={name} checked={selected.includes(name)} onChange={() => onToggle(name)}>
+            <TechnologyOption
+              key={name}
+              checked={selected.includes(name)}
+              disabled={!availableTechnologies.has(name) && !selected.includes(name)}
+              onChange={() => onToggle(name)}
+            >
               {name}
             </TechnologyOption>
           ))}
