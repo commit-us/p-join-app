@@ -1,0 +1,67 @@
+.status,
+.title,
+.description,
+.technology,
+.metadata,
+.reaction {
+  display: block;
+  border-radius: 6px;
+  background: var(--color-border);
+}
+
+.status {
+  width: 54px;
+  height: 12px;
+  margin-block: 4px;
+}
+
+.title {
+  width: 55%;
+  height: 18px;
+  margin-block: 10px 4px;
+}
+
+.description {
+  width: 85%;
+  height: 12px;
+  margin-block: 8px 4px;
+}
+
+.technology {
+  width: min(25%, 88px);
+  height: 16px;
+}
+
+.metadata {
+  width: min(45%, 128px);
+  height: 12px;
+}
+
+.reaction {
+  width: 16px;
+  height: 16px;
+}
+
+.loadingStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .status,
+  .title,
+  .description,
+  .technology,
+  .metadata,
+  .reaction {
+    animation: pulse 1.5s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes pulse {
+  to { opacity: 0.45; }
+}

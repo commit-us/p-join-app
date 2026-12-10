@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
 
 function profileInitial(nickname = "") {
@@ -29,6 +30,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
           <Link
             className={exploreActive ? styles.active : undefined}
             href="/project"
+            onNavigate={notifyProjectListReentry}
             aria-current={exploreActive ? "page" : undefined}
           >
             프로젝트 탐색

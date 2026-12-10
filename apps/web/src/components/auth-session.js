@@ -3,20 +3,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { AUTH_EXPIRED_EVENT } from "../lib/auth/navigation";
+import { clearPrivateQueries } from "../lib/auth/private-queries";
 import { AUTH_SESSION_QUERY_KEY, authSessionQueryOptions } from "../lib/auth/queries";
 import { clearAuthenticated, markAuthenticated } from "../lib/auth/session-state";
-import { CURRENT_PROFILE_QUERY_KEY, currentProfileQueryKey } from "../lib/profile/queries";
-
-async function clearPrivateQueries(queryClient) {
-  await queryClient.cancelQueries({ queryKey: CURRENT_PROFILE_QUERY_KEY });
-  queryClient.removeQueries({ queryKey: CURRENT_PROFILE_QUERY_KEY });
-}
-
-async function clearPrivateQueriesForUser(queryClient, userId) {
-  const queryKey = currentProfileQueryKey(userId);
-  await queryClient.cancelQueries({ queryKey, exact: true });
-  queryClient.removeQueries({ queryKey, exact: true });
-}
 
 async function commitUnauthenticated(queryClient, { expired = false } = {}) {
   await Promise.all([
@@ -66,17 +55,19 @@ export function useAuthSession() {
     [queryClient],
   );
 
+  const userId = query.data?.user?.userId ?? query.data?.user?.id ?? null;
+
   useEffect(() => {
     if (!query.isSuccess) return;
-    const nextUserId = query.data?.user?.id ?? null;
     const priorUserId = previousUserId.current;
-    previousUserId.current = nextUserId;
+    previousUserId.current = userId;
 
-    if (priorUserId && priorUserId !== nextUserId) {
-      void clearPrivateQueriesForUser(queryClient, priorUserId);
+    if (!userId) {
+      void clearPrivateQueries(queryClient);
+    } else if (priorUserId && priorUserId !== userId) {
+      void clearPrivateQueries(queryClient, priorUserId);
     }
-    if (!nextUserId) void clearPrivateQueries(queryClient);
-  }, [query.data?.user?.id, query.isSuccess, queryClient]);
+  }, [userId, query.isSuccess, queryClient]);
 
   const status = query.isPending
     ? "checking"
