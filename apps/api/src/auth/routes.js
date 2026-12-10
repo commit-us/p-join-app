@@ -114,8 +114,8 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
     response.json({ data: { blockers: await withdrawalBlockers(prisma, request.auth.userId) } });
   });
 
-  router.post("/withdrawal", context, requireAuthentication, requireCsrf, async (request, response) => {
-    const blockers = await withdraw(prisma, request.auth.userId);
+  router.post("/withdrawal", context, requireAuthentication, requireCsrf, json({ limit: "16kb" }), async (request, response) => {
+    const blockers = await withdraw(prisma, request.auth.userId, request.body?.deleteProjectIds);
     if (blockers.length) {
       return response.status(409).json({
         error: { code: "WITHDRAWAL_BLOCKED", message: "프로젝트 관계를 먼저 정리해 주세요." },

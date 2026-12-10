@@ -7,21 +7,35 @@ export async function withdrawalBlockers(prisma, userId) {
       lifecycleStatus: "active",
       OR: [{ ownerId: userId }, { projectMembers: { some: { userId } } }],
     },
-    select: { id: true, title: true, ownerId: true },
+    select: {
+      id: true, title: true, ownerId: true,
+      projectMembers: { where: { userId: { not: userId }, user: { status: "ACTIVE" } }, select: { userId: true } },
+    },
     orderBy: { id: "asc" },
   });
-  return projects.map(({ id, title, ownerId }) => ({
-    id, title, action: ownerId === userId ? "transfer" : "leave",
+  return projects.map(({ id, title, ownerId, projectMembers }) => ({
+    id, title, action: ownerId !== userId ? "leave" : projectMembers.length ? "transfer" : "delete",
   }));
 }
 
-export async function withdraw(prisma, userId) {
+export async function withdraw(prisma, userId, confirmedProjectIds = []) {
   return runSerializable(prisma, async (tx) => {
     const account = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
     if (account?.status !== "ACTIVE") throw ApiError.fromCode("UNAUTHENTICATED");
 
     const blockers = await withdrawalBlockers(tx, userId);
-    if (blockers.length) return blockers;
+    const required = blockers.filter(({ action }) => action !== "delete");
+    const deletions = blockers.filter(({ action }) => action === "delete");
+    const confirmed = Array.isArray(confirmedProjectIds) ? confirmedProjectIds : [];
+    if (required.length) return blockers;
+    if (confirmed.length !== deletions.length ||
+        deletions.some(({ id }) => !confirmed.includes(id))) {
+      throw new ApiError(409, "WITHDRAWAL_CHANGED", "삭제 대상이 변경되었습니다. 탈퇴 조건을 다시 확인해 주세요.");
+    }
+
+    if (deletions.length) {
+      await tx.project.deleteMany({ where: { id: { in: deletions.map(({ id }) => id) }, ownerId: userId } });
+    }
 
     const result = await tx.user.updateMany({
       where: { id: userId, status: "ACTIVE" },

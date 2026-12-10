@@ -78,8 +78,8 @@ export function getWithdrawalStatus({ signal } = {}) {
   return apiRequest("/api/auth/withdrawal", { cache: "no-store", signal });
 }
 
-export function withdrawAccount() {
-  return authenticatedMutation("/api/auth/withdrawal");
+export function withdrawAccount(deleteProjectIds = []) {
+  return authenticatedMutation("/api/auth/withdrawal", { deleteProjectIds });
 }
 
 export function getMembershipSettings(projectId, { signal } = {}) {

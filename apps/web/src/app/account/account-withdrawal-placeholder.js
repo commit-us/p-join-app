@@ -62,12 +62,12 @@ export default function AccountWithdrawalPlaceholder() {
     setPending(true);
     setNotice("");
     try {
-      await withdrawAccount();
+      await withdrawAccount(blockers.filter(({ action }) => action === "delete").map(({ id }) => id));
       clearAuthenticated();
       window.location.replace("/login");
     } catch (error) {
       setNotice(error.message);
-      if (error.code === "WITHDRAWAL_BLOCKED") {
+      if (["WITHDRAWAL_BLOCKED", "WITHDRAWAL_CHANGED"].includes(error.code)) {
         await checkEligibility();
       }
       setPending(false);
@@ -100,12 +100,20 @@ export default function AccountWithdrawalPlaceholder() {
             {!checking && !pending && blockers === null && notice && (
               <button type="button" onClick={checkEligibility}>다시 확인</button>
             )}
-            <button className={styles.withdrawalConfirmButton} type="button" disabled={pending || blockers?.length !== 0} onClick={confirmWithdrawal}>회원 탈퇴</button>
+            <button className={styles.withdrawalConfirmButton} type="button" disabled={pending || blockers === null || blockers.some(({ action }) => action !== "delete")} onClick={confirmWithdrawal}>회원 탈퇴</button>
           </div>
         }
       >
-        {blockers?.length > 0 && <ul>
-          {blockers.map(({ id, title, action }) => (
+        {blockers?.some(({ action }) => action === "delete") && (
+          <div>
+            <p>탈퇴하면 아래 프로젝트와 관련 데이터가 삭제됩니다.</p>
+            <ul>{blockers.filter(({ action }) => action === "delete").map(({ id, title }) => (
+              <li key={id}>{title}</li>
+            ))}</ul>
+          </div>
+        )}
+        {blockers?.some(({ action }) => action !== "delete") && <ul>
+          {blockers.filter(({ action }) => action !== "delete").map(({ id, title, action }) => (
             <li key={id}><a href={`/project/${id}/settings`}>{title} · {action === "transfer" ? "소유권 이전" : "프로젝트 나가기"}</a></li>
           ))}
         </ul>}
