@@ -6,6 +6,7 @@ import { startTransition, useEffect, useMemo, useReducer, useRef, useState } fro
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
+import { projectListQueryKey } from "../../../lib/api/project-list-query-keys";
 import { getProjectTechnologies, getProjects, updateProjectReaction } from "../../../lib/api/projects";
 import { buildLoginHref } from "../../../lib/auth/navigation";
 import { AUTH_SESSION_QUERY_KEY } from "../../../lib/auth/queries";
@@ -34,10 +35,6 @@ function readConditions(params) {
   const status = params.get("recruitmentStatus");
   const recruitmentStatus = status === "open" || status === "closed" ? status : "all";
   return { q, selected, sort, recruitmentStatus };
-}
-
-function projectListQueryKey(scope, { q, sort, recruitmentStatus }, technologyIds) {
-  return [...scope, q, sort, recruitmentStatus, technologyIds];
 }
 
 function applyPendingReaction(project, pending) {
@@ -73,7 +70,7 @@ export default function ProjectList() {
   const { q, selected, sort, recruitmentStatus } = conditions;
 
   const userId = user?.userId ?? user?.id ?? null;
-  const scope = ["projects", status, userId];
+  const scope = { status, userId };
   const technologies = useQuery({
     queryKey: ["project-tech-stacks", ""],
     queryFn: ({ signal }) => getProjectTechnologies(signal),
@@ -240,7 +237,7 @@ export default function ProjectList() {
       id: saved.projectId,
       reaction: "bookmark",
       active: true,
-      scope: ["projects", status, userId],
+      scope: { status, userId },
     });
   }, [bookmarkIntent, reactionPending, status, submitReaction, userId]);
 
@@ -310,7 +307,7 @@ export default function ProjectList() {
     return [...itemsById.values()];
   }, [pages]);
   const pendingReaction = reaction.isPending && status === "authenticated" &&
-    reaction.variables.scope[2] === userId ? reaction.variables : null;
+    reaction.variables.scope.userId === userId ? reaction.variables : null;
   const showItems = !searchPending && projects.data && queryEnabled && !error;
   const items = showItems ? projectItems : undefined;
   const visibleItems = items && pendingReaction

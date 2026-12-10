@@ -1,11 +1,12 @@
+import { projectListLikesKey, projectListScopeKey } from "../../../lib/api/project-list-query-keys.js";
 import { AUTH_SESSION_QUERY_KEY } from "../../../lib/auth/queries.js";
 
 export async function updateProjectReactionCache(queryClient, { id, reaction, scope }, result, sessionUser) {
   const currentUser = () => queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user;
-  if (!sessionUser || sessionUser !== currentUser() || (sessionUser.userId ?? sessionUser.id) !== scope[2]) return;
+  if (!sessionUser || sessionUser !== currentUser() || (sessionUser.userId ?? sessionUser.id) !== scope.userId) return;
 
   const cache = queryClient.getQueryCache();
-  const matchingQueries = { queryKey: scope };
+  const matchingQueries = { queryKey: projectListScopeKey(scope) };
   const inFlight = cache.findAll({ ...matchingQueries, fetchStatus: "fetching" })
     .map(query => query.promise);
   if (inFlight.length) {
@@ -39,9 +40,6 @@ export async function updateProjectReactionCache(queryClient, { id, reaction, sc
   }
 
   if (reaction === "like") {
-    await queryClient.invalidateQueries({
-      ...matchingQueries,
-      predicate: query => query.queryKey[4] === "likeCount_desc",
-    });
+    await queryClient.invalidateQueries({ queryKey: projectListLikesKey(scope) });
   }
 }
