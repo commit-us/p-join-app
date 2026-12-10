@@ -16,6 +16,7 @@ export default function ProfileDetailsForm({
 }) {
   return (
     <form id="profile-form" className={styles.profileDetailsForm} onSubmit={onSubmit} aria-busy={disabled} noValidate>
+      <button type="submit" hidden disabled={disabled}>프로필 저장</button>
       <section className={`${styles.card} ${styles.profileCard}`} aria-labelledby="profile-info-title">
         <h2 id="profile-info-title" className={styles.srOnly}>프로필 정보</h2>
         <div className={styles.avatarColumn}>

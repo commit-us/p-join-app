@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
 import { ApiPageErrorState } from "../../components/page-error-state";
@@ -247,73 +248,6 @@ function ProjectPeriods({ projectId, values, baseline, error, pending, update })
   );
 }
 
-function useDiscardNavigation(dirty) {
-  const router = useRouter();
-  const [destination, setDestination] = useState(null);
-  const leaving = useRef(false);
-  const cleanupTimer = useRef(null);
-
-  useEffect(() => {
-    if (!dirty) return;
-    window.clearTimeout(cleanupTimer.current);
-
-    const currentUrl = window.location.href;
-    const guardKey = "pjoinProjectEdit";
-    function pushGuard() {
-      window.history.pushState({ ...window.history.state, [guardKey]: true }, "", currentUrl);
-    }
-    if (!window.history.state?.[guardKey]) pushGuard();
-
-    function onBack(event) {
-      if (leaving.current || window.location.href !== currentUrl || event.state?.[guardKey]) return;
-      event.stopImmediatePropagation();
-      pushGuard();
-      setDestination({ back: true });
-    }
-
-    function warnOnUnload(event) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-
-    function interceptLink(event) {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
-          event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
-      const link = event.target.closest("a[href]");
-      if (!link || link.origin !== location.origin || link.hasAttribute("download") ||
-          (link.target && link.target !== "_self") ||
-          (link.pathname === location.pathname && link.search === location.search)) return;
-
-      event.preventDefault();
-      setDestination({ href: `${link.pathname}${link.search}${link.hash}` });
-    }
-
-    window.addEventListener("popstate", onBack, true);
-    window.addEventListener("beforeunload", warnOnUnload);
-    document.addEventListener("click", interceptLink, true);
-    return () => {
-      window.removeEventListener("popstate", onBack, true);
-      window.removeEventListener("beforeunload", warnOnUnload);
-      document.removeEventListener("click", interceptLink, true);
-      cleanupTimer.current = window.setTimeout(() => {
-        if (!leaving.current && window.location.href === currentUrl && window.history.state?.[guardKey]) {
-          window.history.back();
-        }
-      }, 0);
-    };
-  }, [dirty]);
-
-  return {
-    destination,
-    dismiss: () => setDestination(null),
-    leave: () => {
-      leaving.current = true;
-      if (destination.back) window.history.go(-2);
-      else router.replace(destination.href);
-    },
-  };
-}
-
 export default function ProjectEditor({ project }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -327,7 +261,7 @@ export default function ProjectEditor({ project }) {
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const dirty = JSON.stringify(values) !== JSON.stringify(baseline);
-  const navigation = useDiscardNavigation(Boolean(project) && dirty);
+  const navigation = useDiscardNavigation(Boolean(project) && dirty, "pjoinProjectEdit");
   const errors = inputErrors(values, project ? baseline : undefined);
 
   function update(field, value) {
