@@ -215,11 +215,42 @@ async function seed() {
     withdrawnAt: seedNow,
   });
 
+  const techStackSelections = [
+    ["React"],
+    ["React", "TypeScript", "Vite"],
+    ["Next.js", "TypeScript", "PostgreSQL"],
+    ["Node.js", "Express", "PostgreSQL", "Docker"],
+    ["Python", "FastAPI"],
+  ];
+  const memberships = projects.map(({ id, ownerId, createdAt }) => ({
+    projectId: id,
+    userId: ownerId,
+    joinedAt: createdAt,
+  }));
+
   const { tableCount, inserted } = await prisma.$transaction(async (tx) => {
+    const requiredNames = [...new Set(techStackSelections.flat())];
+    const techStacks = await tx.techStack.findMany({
+      where: { name: { in: requiredNames } },
+      select: { id: true, name: true },
+    });
+    const idsByName = new Map(techStacks.map(({ id, name }) => [name, id]));
+    const missingNames = requiredNames.filter((name) => !idsByName.has(name));
+    if (missingNames.length > 0) {
+      throw new Error(`기술 스택 시드를 먼저 실행해 주세요. 누락된 기술 스택: ${missingNames.join(", ")}`);
+    }
+    const projectTechStacks = projects.flatMap(({ id }, index) =>
+      techStackSelections[index % techStackSelections.length].map((name, displayOrder) => ({
+        projectId: id,
+        techStackId: idsByName.get(name),
+        displayOrder,
+      })),
+    );
+
     const tables = await tx.$queryRaw`
       SELECT format('%I.%I', schemaname, tablename) AS identifier
       FROM pg_catalog.pg_tables
-      WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
+      WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', 'tech_stacks')
       ORDER BY tablename
     `;
     if (tables.length === 0) {
@@ -231,6 +262,8 @@ async function seed() {
 
     const userRows = await tx.user.createMany({ data: users });
     const projectRows = await tx.project.createMany({ data: projects });
+    const projectTechStackRows = await tx.projectTechStack.createMany({ data: projectTechStacks });
+    const memberRows = await tx.projectMember.createMany({ data: memberships });
     const bookmarkRows = await tx.bookmark.createMany({ data: bookmarks });
     const likeRows = await tx.like.createMany({ data: likes });
 
@@ -239,6 +272,8 @@ async function seed() {
       inserted: {
         users: userRows.count,
         projects: projectRows.count,
+        projectTechStacks: projectTechStackRows.count,
+        projectMembers: memberRows.count,
         bookmarks: bookmarkRows.count,
         likes: likeRows.count,
       },
