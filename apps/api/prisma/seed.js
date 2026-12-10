@@ -217,10 +217,15 @@ async function seed() {
 
   const techStackSelections = [
     ["React"],
+    ["TypeScript"],
+    ["React", "TypeScript"],
+    [],
     ["React", "TypeScript", "Vite"],
     ["Next.js", "TypeScript", "PostgreSQL"],
     ["Node.js", "Express", "PostgreSQL", "Docker"],
     ["Python", "FastAPI"],
+    ["React", "TypeScript", "Node.js", "Express", "PostgreSQL"],
+    ["React", "TypeScript", "Next.js", "Tailwind CSS", "Node.js", "Express", "PostgreSQL", "Redis", "Docker", "GitHub Actions"],
   ];
   const memberships = projects.map(({ id, ownerId, createdAt }) => ({
     projectId: id,
