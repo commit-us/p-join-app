@@ -474,7 +474,66 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     where: { projectId_userId: { projectId: project.body.data.id, userId: signup.body.data.id } },
   });
   assert.ok(membership);
+  assert.equal(project.body.data.recruitmentTarget, null);
   const projectPath = `/api/projects/${project.body.data.id}`;
+  function updateProjectFields(fields) {
+    return request(app).patch(projectPath)
+      .set("Origin", ORIGIN)
+      .set("Cookie", `${nextSession}; ${nextCsrf}`)
+      .set("X-CSRF-Token", cookieValue(nextCsrf))
+      .send(fields);
+  }
+  for (const invalid of [-1, 1.5, "3", 2_147_483_648]) {
+    assert.equal((await updateProjectFields({ recruitmentTarget: invalid })).body.error.code, "INVALID_PROJECT_INPUT");
+  }
+  for (const target of [0, 3, null]) {
+    const update = await updateProjectFields({ recruitmentTarget: target });
+    assert.equal(update.status, 200);
+    assert.equal(update.body.data.recruitmentTarget, target);
+    const owned = await request(app).get("/api/projects/me")
+      .query({ projectId: project.body.data.id })
+      .set("Cookie", nextSession);
+    assert.equal(owned.status, 200);
+    assert.equal(owned.body.data.items[0].memberCount, 1);
+    assert.equal(owned.body.data.items[0].recruitmentTarget, target);
+  }
+  assert.deepEqual(project.body.data.collaborationLinks, []);
+  const links = [
+    { title: "  팀 문서  ", url: "https://docs.example.test/team" },
+    { title: "스프린트 보드", url: "https://board.example.test/sprints" },
+    { title: "일정", url: "https://example.test/calendar" },
+    { title: "회의록", url: "https://example.test/notes" },
+  ];
+  for (const invalid of [
+    [...links, links[0]],
+    null, { title: "링크", url: "https://example.test" },
+    [{ title: " ", url: "https://example.test" }],
+    [{ title: "링크", url: "javascript:alert(1)" }],
+    [{ title: "링크", url: "https://user:secret@example.test" }],
+    [{ title: "링크", url: "https://example.test", extra: "unexpected" }],
+  ]) {
+    assert.equal((await updateProjectFields({ collaborationLinks: invalid })).body.error.code, "INVALID_PROJECT_INPUT");
+  }
+  assert.equal((await request(app).patch(projectPath).set("Origin", ORIGIN).send({ collaborationLinks: links })).status, 401);
+  const tooManyOnCreate = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: "협업 링크 제한 검증", description: "링크 최대 개수를 생성에서도 확인합니다.", collaborationLinks: [...links, links[0]] });
+  assert.equal(tooManyOnCreate.status, 400);
+  assert.equal(tooManyOnCreate.body.error.code, "INVALID_PROJECT_INPUT");
+  const linkUpdate = await updateProjectFields({ collaborationLinks: links });
+  assert.equal(linkUpdate.status, 200);
+  const savedLinks = [{ ...links[0], title: "팀 문서" }, ...links.slice(1)];
+  assert.deepEqual(linkUpdate.body.data.collaborationLinks, savedLinks);
+  const ownedWithLinks = await request(app).get("/api/projects/me")
+    .query({ projectId: project.body.data.id })
+    .set("Cookie", nextSession);
+  assert.deepEqual(ownedWithLinks.body.data.items[0].collaborationLinks, savedLinks);
+  assert.equal((await request(app).get(projectPath)).body.data.collaborationLinks, undefined);
+  const removedLinks = await updateProjectFields({ collaborationLinks: [] });
+  assert.equal(removedLinks.status, 200);
+  assert.deepEqual(removedLinks.body.data.collaborationLinks, []);
   const logoUrl = "https://example.test/react.svg";
   const techStack = await prisma.techStack.create({ data: { name: `React ${tag}`, logoUrl } });
   createdTechStackIds.push(techStack.id);
