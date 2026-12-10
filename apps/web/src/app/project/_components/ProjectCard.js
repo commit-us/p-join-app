@@ -40,7 +40,7 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
         <span className={statusClass}>{status}</span>
         {deadline && <span>· {deadline}</span>}
       </div>
-      <h2><Link href={`/project/${id}`}>{title}</Link></h2>
+      <h2><Link href={`/project/${id}`} title={title}>{title}</Link></h2>
       <p className={styles.description}>{description}</p>
 
       <ul className={styles.technologies} aria-label="기술 스택">
