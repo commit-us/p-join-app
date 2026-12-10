@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
@@ -136,9 +136,10 @@ export default function ProjectList() {
     let nearEnd = false;
 
     function loadIfReady() {
+      if (!nearEnd) return;
+
       const root = document.scrollingElement ?? document.documentElement;
-      const canScroll = root.scrollHeight > root.clientHeight;
-      if (nearEnd && (scrollIntent.current.movedDown || !canScroll)) {
+      if (scrollIntent.current.movedDown || root.scrollHeight <= root.clientHeight) {
         void fetchNextPage({ cancelRefetch: false });
       }
     }
@@ -306,19 +307,23 @@ export default function ProjectList() {
   }
 
   const error = !searchPending && queryEnabled && projects.isError && !isFetchNextPageError;
-  const itemsById = new Map();
-  if (queryEnabled && !error && !projects.isPlaceholderData) {
-    for (const page of projects.data?.pages ?? []) {
+  const pages = projects.isPlaceholderData ? undefined : projects.data?.pages;
+  const projectItems = useMemo(() => {
+    const itemsById = new Map();
+    for (const page of pages ?? []) {
       for (const item of page.items) {
         if (!itemsById.has(item.id)) itemsById.set(item.id, item);
       }
     }
-  }
+    return [...itemsById.values()];
+  }, [pages]);
   const pendingReaction = reaction.isPending && status === "authenticated" &&
     reaction.variables.scope[2] === userId ? reaction.variables : null;
-  const items = !searchPending && projects.data && queryEnabled && !error
-    ? [...itemsById.values()].map(project => applyPendingReaction(project, pendingReaction))
-    : undefined;
+  const showItems = !searchPending && projects.data && queryEnabled && !error;
+  const items = showItems ? projectItems : undefined;
+  const visibleItems = items && pendingReaction
+    ? items.map(project => applyPendingReaction(project, pendingReaction))
+    : items;
   const isLoading = !error && !unavailableSelection && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
   const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
   const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
@@ -413,7 +418,7 @@ export default function ProjectList() {
           )}
           {(items?.length > 0 || skeletonCount > 0) && (
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
-              {items?.map(project => (
+              {visibleItems?.map(project => (
                 <li key={project.id}>
                   <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking" || status === "unavailable"} />
                 </li>
