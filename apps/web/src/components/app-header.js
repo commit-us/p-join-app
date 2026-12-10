@@ -14,5 +14,5 @@ export default function AppHeader() {
     return <AuthenticatedHeader avatarUrl={user?.avatarUrl ?? null} nickname={user?.nickname ?? ""} />;
   }
 
-  return <PublicHeader showLogin={status === "unauthenticated" && !isAuthEntryPath(pathname)} />;
+  return <PublicHeader showLogin={status !== "checking" && !isAuthEntryPath(pathname)} />;
 }
