@@ -105,7 +105,7 @@ export default function ProjectList() {
       lastPage.nextCursor && !pageParams.includes(lastPage.nextCursor) ? lastPage.nextCursor : undefined,
     enabled: queryEnabled,
     retry: false,
-    staleTime: status === "authenticated" && sort === "likeCount_desc" ? 0 : 30_000,
+    staleTime: 30_000,
     gcTime: 3 * 60_000,
   });
 
