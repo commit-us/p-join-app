@@ -119,6 +119,7 @@ export default function GitHubSettings({ userId, callbackResult }) {
     gcTime: 0,
   });
   const draftKey = `pjoin:github-featured-draft:${userId}`;
+  const [reselectedIds, setReselectedIds] = useState([]);
   const [savedDraft, setSavedDraft] = useState(() => readDraft(draftKey));
   const [draggedId, setDraggedId] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
@@ -129,13 +130,16 @@ export default function GitHubSettings({ userId, callbackResult }) {
     ? CALLBACK_MESSAGES[callbackResult] : "");
   const [error, setError] = useState("");
   const draft = settings.data?.connectionId === savedDraft?.connectionId ? savedDraft?.selections ?? null : null;
-  const unavailableSelections = settings.data?.selections.filter(({ unavailable }) => unavailable) ?? [];
-  const selections = draft ?? settings.data?.selections ?? [];
-  const selected = selections.filter(({ unavailable }) => !unavailable);
+  const serverSelections = settings.data?.selections ?? [];
+  const serverById = new Map(serverSelections.map((repo) => [repo.repositoryId, repo]));
+  const selected = (draft ?? serverSelections)
+    .map((repo) => reselectedIds.includes(repo.repositoryId) ? repo : serverById.get(repo.repositoryId) ?? repo)
+    .filter(({ unavailable }) => !unavailable);
 
   function setDraft(selections) {
     const connectionId = settings.data?.connectionId;
     const next = selections === null ? null : { connectionId, selections };
+    if (!next) setReselectedIds([]);
     setSavedDraft(next);
     try {
       if (next) window.sessionStorage.setItem(draftKey, JSON.stringify(next));
@@ -153,7 +157,10 @@ export default function GitHubSettings({ userId, callbackResult }) {
       await action();
     } catch (failure) {
       setError(failure.message || fallback);
-      if (failure.code === "GITHUB_SELECTION_CONFLICT") await settings.refetch();
+      if (failure.code === "GITHUB_SELECTION_CONFLICT" || failure.code === "INVALID_INPUT") {
+        setReselectedIds([]);
+        await settings.refetch();
+      }
     } finally {
       setPending(false);
     }
@@ -169,6 +176,8 @@ export default function GitHubSettings({ userId, callbackResult }) {
   function applySelection(selection) {
     if (selection.length !== selected.length ||
         selection.some((repo, index) => repo.repositoryId !== selected[index].repositoryId)) {
+      setReselectedIds(selection.filter((repo) => serverById.get(repo.repositoryId)?.unavailable)
+        .map((repo) => repo.repositoryId));
       setDraft(selection);
     }
     setPickerOpen(false);
@@ -188,7 +197,7 @@ export default function GitHubSettings({ userId, callbackResult }) {
   }
 
   const connected = settings.isSuccess && settings.data.connected;
-  const unavailable = unavailableSelections.filter((repo) =>
+  const unavailable = serverSelections.filter((repo) => repo.unavailable &&
     !selected.some((item) => item.repositoryId === repo.repositoryId));
 
   return (

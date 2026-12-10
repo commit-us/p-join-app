@@ -72,11 +72,18 @@ export async function saveFeaturedRepositories(prisma, github, auth, repositoryI
   }
   const account = await connectedAccount(prisma, auth.userId);
   if (!account) throw ApiError.fromCode("GITHUB_NOT_CONNECTED");
-  const repositories = await Promise.all(repositoryIds.map((id) => github.getRepository(id, account.providerUserId)));
+  const repositories = await Promise.all(repositoryIds.map(async (id) => {
+    const repository = await github.getRepository(id, account.providerUserId);
+    if (!repository) return null;
+    const { ownerLogin, ...metadata } = repository;
+    const lastVerifiedAt = new Date();
+    return { ownerLogin, metadata, lastVerifiedAt };
+  }));
   if (repositories.some((repo) => !repo)) {
     throw ApiError.fromCode("INVALID_INPUT", "선택한 저장소 중 사용할 수 없는 항목이 있습니다.", { field: "repositoryIds" });
   }
-  const verifiedAt = new Date();
+  const latestVerification = repositories.reduce((latest, repo) =>
+    !latest || repo.lastVerifiedAt >= latest.lastVerifiedAt ? repo : latest, null);
   return prisma.$transaction(async (tx) => {
     await lockGitHubSettings(tx, auth);
     const current = await tx.userExternalAccount.findUnique({
@@ -86,18 +93,18 @@ export async function saveFeaturedRepositories(prisma, github, auth, repositoryI
     if (!current) throw ApiError.fromCode("GITHUB_NOT_CONNECTED");
     const updated = await tx.userExternalAccount.updateMany({
       where: { id: account.id, selectionVersion: account.selectionVersion },
-      data: { selectionVersion: { increment: 1 } },
+      data: { selectionVersion: { increment: 1 }, providerLogin: latestVerification?.ownerLogin ?? account.providerLogin },
     });
     if (!updated.count) throw ApiError.fromCode("GITHUB_SELECTION_CONFLICT");
     await tx.gitHubRepository.deleteMany({ where: { accountId: account.id } });
     if (repositories.length) {
       await tx.gitHubRepository.createMany({
-        data: repositories.map((repo, position) => ({
-          ...repo,
+        data: repositories.map(({ metadata, lastVerifiedAt }, position) => ({
+          ...metadata,
           accountId: account.id,
           position,
-          lastVerifiedAt: verifiedAt,
-          nextCheckAt: new Date(verifiedAt.getTime() + CHECK_INTERVAL),
+          lastVerifiedAt,
+          nextCheckAt: new Date(lastVerifiedAt.getTime() + CHECK_INTERVAL),
         })),
       });
     }
@@ -131,25 +138,42 @@ export async function syncFeaturedRepositories(prisma, github, { now = Date.now,
       if (error?.code !== "SERVICE_UNAVAILABLE") throw error;
       continue;
     }
-    const checkedAt = new Date(now());
-    const where = { id: current.id, nextCheckAt: retryAt };
-    if (repo) {
-      await prisma.gitHubRepository.updateMany({
-        where,
-        data: { ...repo, lastVerifiedAt: checkedAt, nextCheckAt: new Date(checkedAt.getTime() + CHECK_INTERVAL) },
+    const verifiedAt = new Date(now());
+    await prisma.$transaction(async (tx) => {
+      // Serialize application with saves, which can replace the selection row.
+      const [account] = await tx.$queryRaw`
+        SELECT id FROM "user_external_accounts"
+        WHERE id = ${current.accountId}::uuid AND status = 'connected'
+        FOR UPDATE
+      `;
+      if (!account) return;
+      const { ownerLogin, ...metadata } = repo ?? {};
+      const applied = await tx.gitHubRepository.updateMany({
+        where: {
+          accountId: current.accountId,
+          repositoryId: current.repositoryId,
+          unavailableAt: null,
+          lastVerifiedAt: repo ? { lt: verifiedAt } : { lte: verifiedAt },
+        },
+        data: repo ? {
+          ...metadata,
+          lastVerifiedAt: verifiedAt,
+          nextCheckAt: new Date(now() + CHECK_INTERVAL),
+        } : { unavailableAt: verifiedAt },
       });
-    } else {
-      await prisma.$transaction(async (tx) => {
-        // Lock the account before changing its selection, in the same order as a save.
-        const account = await tx.userExternalAccount.updateMany({
-          where: { id: current.accountId, status: "CONNECTED" },
-          data: { selectionVersion: { increment: 1 } },
-        });
-        if (account.count) {
-          await tx.gitHubRepository.updateMany({ where, data: { unavailableAt: checkedAt } });
-        }
+      if (!applied.count) return;
+      const newerVerification = ownerLogin && await tx.gitHubRepository.findFirst({
+        where: { accountId: current.accountId, lastVerifiedAt: { gt: verifiedAt } },
+        select: { id: true },
       });
-    }
+      await tx.userExternalAccount.update({
+        where: { id: current.accountId },
+        data: {
+          selectionVersion: { increment: 1 },
+          ...(ownerLogin && !newerVerification && { providerLogin: ownerLogin }),
+        },
+      });
+    });
   }
 }
 

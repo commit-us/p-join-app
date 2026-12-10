@@ -134,3 +134,25 @@ test("drags a repository to a new position and saves that order", async () => {
   await user.click(screen.getByRole("button", { name: "대표 프로젝트 저장" }));
   expect(github.saveGitHubSelection).toHaveBeenCalledWith(["2", "1"]);
 });
+
+test("reconciles restored selections against the server before saving", async () => {
+  const user = userEvent.setup();
+  const alpha = { repositoryId: "1", name: "Alpha" };
+  const beta = { repositoryId: "2", name: "Beta" };
+  const settings = {
+    connected: true, connectionId: "connection-a", login: "octocat",
+    selections: [{ ...alpha, unavailable: true }, beta],
+  };
+  window.sessionStorage.setItem("pjoin:github-featured-draft:user-a", JSON.stringify({
+    connectionId: "connection-a", selections: [beta, alpha],
+  }));
+  github.getGitHubSettings.mockResolvedValue(settings);
+  github.saveGitHubSelection.mockResolvedValue({ ...settings, selections: [beta] });
+
+  render(<QueryProvider><GitHubSettings userId="user-a" /></QueryProvider>);
+  expect(await screen.findByText("Alpha · 사용할 수 없는 저장소")).toBeTruthy();
+  const selected = screen.getByRole("list", { name: "대표 프로젝트 표시 순서" });
+  expect(within(selected).getAllByRole("listitem")).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "대표 프로젝트 저장" }));
+  expect(github.saveGitHubSelection).toHaveBeenCalledWith(["2"]);
+});

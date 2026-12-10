@@ -121,9 +121,10 @@ export function createGitHubClient({ fetcher = fetch, token = process.env.GITHUB
     async getRepository(repositoryId, ownerId) {
       const response = await get(`/repositories/${repositoryId}`);
       if (response.status === 404 || response.status === 410 || response.status === 451) return null;
-      const repo = publicRepository(await payload(response), ownerId);
+      const data = await payload(response);
+      const repo = publicRepository(data, ownerId);
       if (repo && repo.repositoryId !== repositoryId) throw githubUnavailable();
-      return repo;
+      return repo && { ...repo, ownerLogin: identity(data.owner).login };
     },
   };
 }

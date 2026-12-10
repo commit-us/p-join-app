@@ -909,17 +909,40 @@ test("GitHub OAuth, selection, public visibility, and disconnect share one lifec
   assert.deepEqual(await cards(), []);
   githubUnavailable = false;
   repos.delete("2");
-  repos.set("1", { ...one, name: "first-repo-renamed", url: "https://github.com/new-owner-name/first-repo-renamed" });
+  repos.set("1", { ...one, name: "first-repo-renamed", url: "https://github.com/new-owner-name/first-repo-renamed", ownerLogin: "new-owner-name" });
   await syncFeaturedRepositories(prisma, github, { now: () => now + 61 * 60_000 });
   assert.deepEqual((await cards()).map(({ name }) => name), ["first-repo-renamed"]);
   const settings = await request(app).get(path).set("Cookie", user.session);
   assert.deepEqual(settings.body.data.selections.map(({ unavailable }) => unavailable), [true, false]);
+  assert.equal(settings.body.data.login, "new-owner-name");
+  assert.equal((await request(app).get(`/api/users/${user.id}`)).body.data.githubUrl, "https://github.com/new-owner-name");
 
   repos.set("2", two);
   await syncFeaturedRepositories(prisma, github);
   assert.equal((await cards()).length, 1);
   assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2"] })).status, 200);
   assert.deepEqual((await cards()).map(({ name }) => name), [two.name]);
+
+  await prisma.gitHubRepository.updateMany({
+    where: accountWhere, data: { nextCheckAt: new Date(Date.now() - 1000) },
+  });
+  const syncResponse = Promise.withResolvers();
+  const syncStarted = Promise.withResolvers();
+  const saveFirst = syncFeaturedRepositories(prisma, {
+    ...github,
+    async getRepository() {
+      syncStarted.resolve();
+      return syncResponse.promise;
+    },
+  });
+  await syncStarted.promise;
+  try {
+    assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2"] })).status, 200);
+  } finally {
+    syncResponse.resolve(null);
+  }
+  await saveFirst;
+  assert.deepEqual(await cards(), []);
 
   assert.equal((await user.mutate("delete", path)).status, 204);
   assert.deepEqual(await cards(), []);

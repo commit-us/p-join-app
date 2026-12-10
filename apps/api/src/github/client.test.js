@@ -4,7 +4,7 @@ import { createGitHubClient } from "./client.js";
 
 function repo(id, fields = {}) {
   return {
-    id, owner: { id: 1 }, name: `repo-${id}`, html_url: `https://github.com/octocat/repo-${id}`,
+    id, owner: { id: 1, login: "octocat" }, name: `repo-${id}`, html_url: `https://github.com/octocat/repo-${id}`,
     private: false, visibility: "public", ...fields,
   };
 }
@@ -43,7 +43,9 @@ test("revalidates public status and account ownership by immutable repository ID
       return data.has(id) ? Response.json(data.get(id)) : new Response(null, { status: 404 });
     },
   });
-  assert.equal((await github.getRepository("11", "1")).name, "renamed");
+  const repository = await github.getRepository("11", "1");
+  assert.equal(repository.name, "renamed");
+  assert.equal(repository.ownerLogin, "octocat");
   for (const id of ["12", "13", "14"]) assert.equal(await github.getRepository(id, "1"), null);
 });
 
