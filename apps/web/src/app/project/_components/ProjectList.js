@@ -80,6 +80,14 @@ export default function ProjectList() {
     staleTime: Infinity,
     gcTime: Infinity,
   });
+  const technologiesFailed = technologies.isError && !technologies.data;
+  const lastTechnologyErrorAt = useRef(null);
+  useEffect(() => {
+    if (!technologiesFailed || lastTechnologyErrorAt.current === technologies.errorUpdatedAt) return;
+    lastTechnologyErrorAt.current = technologies.errorUpdatedAt;
+    showToast("기술 스택을 불러오지 못했습니다.", { tone: "error" });
+  }, [showToast, technologies.errorUpdatedAt, technologiesFailed]);
+
   const technologyIdsByName = new Map(technologies.data?.map(({ name, techStackId }) => [name, techStackId]));
   const technologyIds = selected.map(name => technologyIdsByName.get(name) ?? null);
   const waitingForTechnologies = selected.length > 0 && technologies.isPending;
@@ -362,16 +370,13 @@ export default function ProjectList() {
           options={technologyNames}
           selected={selected}
           availableTechnologies={technologyIdsByName}
-          technologiesPending={technologies.isPending}
-          technologiesFailed={technologies.isError && !technologies.data}
-          onRetryTechnologies={() => void technologies.refetch()}
           recruitmentStatus={recruitmentStatus}
           onRecruitmentChange={value => updateConditions(q, selected, { recruitmentStatus: value })}
           onToggle={toggleTechnology}
           onReset={resetFilters}
         />
         <div>
-          {unavailableSelection && (
+          {unavailableSelection && !technologiesFailed && (
             <div className={styles.feedback} role="alert">
               <p>선택한 기술 스택을 확인하지 못했습니다.</p>
               <button type="button" onClick={() => updateConditions(q, [])}>기술 스택 선택 해제</button>
