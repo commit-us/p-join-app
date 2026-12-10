@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../errors.js";
+import { featuredProfileCards, featuredProfileSelect } from "../github/repositories.js";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const LATEST_SORT = "createdAt_desc";
@@ -192,6 +193,9 @@ function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, s
       nickname: withdrawn ? "탈퇴한 사용자" : owner.nickname,
       avatarUrl: !withdrawn && owner.profileImageKey ? storage.publicUrl(owner.profileImageKey) : null,
       ...(Object.hasOwn(owner, "bio") && { bio: withdrawn ? null : owner.bio }),
+      ...(Object.hasOwn(owner, "externalAccounts") && {
+        featuredRepositories: withdrawn ? [] : featuredProfileCards(owner),
+      }),
       ...(Object.hasOwn(owner, "portfolioUrl") && {
         websiteUrl: withdrawn ? null : owner.portfolioUrl,
       }),
@@ -282,7 +286,7 @@ export async function getPublicProject(prisma, projectId, storage) {
   if (!project) fail("PROJECT_NOT_FOUND");
   const owner = await prisma.user.findUnique({
     where: { id: project.ownerId },
-    select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true },
+    select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
   });
   return publicProjectResult(project, owner, storage);
 }

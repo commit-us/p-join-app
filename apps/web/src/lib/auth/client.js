@@ -10,7 +10,7 @@ async function csrfToken() {
   return token;
 }
 
-async function authenticatedMutation(path, body, { method = "POST" } = {}) {
+export async function authenticatedMutation(path, body, { method = "POST" } = {}) {
   const token = await csrfToken();
   const headers = { "X-CSRF-Token": token };
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;

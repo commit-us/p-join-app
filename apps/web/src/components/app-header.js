@@ -1,17 +1,45 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+import { logout } from "../lib/auth/client";
 import { isAuthEntryPath } from "../lib/auth/navigation";
 import AuthenticatedHeader from "./authenticated-header";
 import { useAuthSession } from "./auth-session";
 import PublicHeader from "./public-header";
+import { useToast } from "./toast/ToastProvider";
 
 export default function AppHeader() {
   const pathname = usePathname();
-  const { status, user } = useAuthSession();
+  const router = useRouter();
+  const showToast = useToast();
+  const { setUnauthenticated, status, user } = useAuthSession();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      await setUnauthenticated();
+      router.replace("/");
+      router.refresh();
+    } catch {
+      showToast("로그아웃하지 못했습니다. 다시 시도해 주세요.", { tone: "error" });
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   if (status === "authenticated") {
-    return <AuthenticatedHeader avatarUrl={user?.avatarUrl ?? null} nickname={user?.nickname ?? ""} />;
+    return (
+      <AuthenticatedHeader
+        avatarUrl={user?.avatarUrl ?? null}
+        nickname={user?.nickname ?? ""}
+        loggingOut={loggingOut}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   return <PublicHeader showLogin={status !== "checking" && !isAuthEntryPath(pathname)} />;

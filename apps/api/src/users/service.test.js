@@ -57,7 +57,7 @@ test("public profile queries active users and returns only whitelisted fields", 
   const result = publicProfileResult(user, new MemoryObjectStorage());
   assert.deepEqual(query.where, { id: userId, status: "ACTIVE" });
   assert.deepEqual(Object.keys(query.select), [
-    "id", "nickname", "bio", "portfolioUrl", "profileImageKey",
+    "id", "nickname", "bio", "portfolioUrl", "profileImageKey", "externalAccounts",
   ]);
   assert.deepEqual(result, {
     id: userId,
@@ -65,6 +65,7 @@ test("public profile queries active users and returns only whitelisted fields", 
     bio: "소개",
     avatarUrl: "https://storage.test/users/user/avatar.webp",
     websiteUrl: "https://example.com",
+    featuredRepositories: [],
   });
 });
 

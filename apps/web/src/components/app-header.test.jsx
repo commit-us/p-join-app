@@ -1,17 +1,23 @@
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../lib/api/client.js";
 
 const mocks = vi.hoisted(() => ({
   clearAuthenticated: vi.fn(),
   getCurrentUser: vi.fn(),
+  logout: vi.fn(),
   markAuthenticated: vi.fn(),
   pathname: "/",
+  router: { replace: vi.fn(), refresh: vi.fn() },
   wasAuthenticated: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => mocks.pathname,
+  useRouter: () => mocks.router,
+}));
 vi.mock("next/image", () => ({
   default: (props) => {
     const imageProps = { ...props };
@@ -23,7 +29,7 @@ vi.mock("next/image", () => ({
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children),
 }));
-vi.mock("../lib/auth/client", () => ({ getCurrentUser: mocks.getCurrentUser }));
+vi.mock("../lib/auth/client", () => ({ getCurrentUser: mocks.getCurrentUser, logout: mocks.logout }));
 vi.mock("../lib/auth/session-state", () => ({
   clearAuthenticated: mocks.clearAuthenticated,
   markAuthenticated: mocks.markAuthenticated,
@@ -31,10 +37,11 @@ vi.mock("../lib/auth/session-state", () => ({
 }));
 
 import AppHeader from "./app-header";
+import { ToastProvider } from "./toast/ToastProvider";
 import QueryProvider from "../providers/QueryProvider";
 
 function renderHeader() {
-  return render(<QueryProvider><AppHeader /></QueryProvider>);
+  return render(<QueryProvider><ToastProvider><AppHeader /></ToastProvider></QueryProvider>);
 }
 
 beforeEach(() => {
@@ -67,6 +74,43 @@ describe("AppHeader", () => {
 
     expect((await screen.findByRole("link", { name: "로그인" })).getAttribute("href")).toBe("/login");
     expect(screen.getAllByRole("banner")).toHaveLength(1);
+  });
+
+  test("signs out from the button next to the profile and returns home", async () => {
+    mocks.pathname = "/account";
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });
+    let finishLogout;
+    mocks.logout.mockReturnValue(new Promise((resolve) => { finishLogout = resolve; }));
+    const user = userEvent.setup();
+    renderHeader();
+
+    const button = await screen.findByRole("button", { name: "로그아웃" });
+    expect(button.previousElementSibling).toBe(screen.getByRole("link", { name: "내 프로필" }));
+    await user.click(button);
+    expect(button.disabled).toBe(true);
+    await user.click(button);
+    expect(mocks.logout).toHaveBeenCalledOnce();
+    finishLogout();
+
+    await screen.findByRole("link", { name: "로그인" });
+    expect(screen.queryByRole("button", { name: "로그아웃" })).toBeNull();
+    expect(mocks.clearAuthenticated).toHaveBeenCalledOnce();
+    expect(mocks.router.replace).toHaveBeenCalledWith("/");
+    expect(mocks.router.refresh).toHaveBeenCalledOnce();
+  });
+
+  test("keeps the profile and allows retry when logout fails", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });
+    mocks.logout.mockRejectedValue(new Error("Network error"));
+    renderHeader();
+
+    const button = await screen.findByRole("button", { name: "로그아웃" });
+    await userEvent.click(button);
+
+    await within(screen.getByRole("alert")).findByText("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+    expect(button.disabled).toBe(false);
+    expect(screen.getByRole("link", { name: "내 프로필" })).toBeTruthy();
+    expect(mocks.router.replace).not.toHaveBeenCalled();
   });
 
   test.each(["/login", "/signup"])("keeps the %s header free of a redundant login link", async (pathname) => {

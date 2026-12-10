@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "../errors.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { parsePasswordChange } from "../auth/validation.js";
+import { featuredProfileCards, featuredProfileSelect } from "../github/repositories.js";
 import { processImage } from "../images/process.js";
 
 const PROFILE_SELECT = {
@@ -12,6 +13,7 @@ const PROFILE_SELECT = {
   bio: true,
   portfolioUrl: true,
   profileImageKey: true,
+  externalAccounts: featuredProfileSelect,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -30,6 +32,7 @@ export function profileResult(user, storage) {
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
     websiteUrl: user.portfolioUrl,
+    featuredRepositories: featuredProfileCards(user),
   };
 }
 
@@ -51,6 +54,7 @@ export async function getPublicProfile(prisma, userId) {
       bio: true,
       portfolioUrl: true,
       profileImageKey: true,
+      externalAccounts: featuredProfileSelect,
     },
   });
   if (!user) throw ApiError.fromCode("USER_NOT_FOUND");
@@ -64,6 +68,7 @@ export function publicProfileResult(user, storage) {
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
     websiteUrl: user.portfolioUrl,
+    featuredRepositories: featuredProfileCards(user),
   };
 }
 

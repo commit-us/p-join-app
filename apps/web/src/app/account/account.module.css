@@ -74,9 +74,10 @@
   background: var(--color-background);
 }
 
-.techStackCard {
-  grid-column: 1;
-  min-height: 174px;
+.techStackCard,
+.githubCard {
+  min-height: 0;
+  padding: 16px;
 }
 
 .techStackHeading {
@@ -143,27 +144,24 @@
   opacity: 1;
 }
 
-.accountManagementCard {
-  grid-column: 2;
+.integrationGrid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 24px;
+}
+
+.withdrawalFooter {
+  grid-column: 1 / -1;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  min-height: 104px;
+  justify-content: flex-end;
 }
 
-.accountManagementCard h2 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--font-size-card-title);
-  font-weight: var(--font-weight-bold);
-  line-height: 22px;
-}
-
-.accountManagementCard p {
-  margin: 5px 0 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-body);
-  line-height: 18px;
+@media (max-width: 760px) {
+  .integrationGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .withdrawalEntryButton,
@@ -227,9 +225,9 @@
 }
 
 .modalActions .withdrawalConfirmButton {
-  border-color: var(--color-text);
+  border-color: #b91c1c;
   color: #ffffff;
-  background: var(--color-text);
+  background: #b91c1c;
 }
 
 .profileCard {
@@ -512,13 +510,6 @@
     min-height: auto;
   }
 
-  .techStackCard {
-    grid-column: auto;
-  }
-
-  .accountManagementCard {
-    grid-column: auto;
-  }
 }
 
 @media (max-width: 580px) {
@@ -567,5 +558,280 @@
 
   .secondaryButton {
     width: 100%;
+  }
+}
+
+.githubCard {
+  align-content: start;
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.githubHeader,
+.githubFooter,
+.githubDisconnect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.githubHeader h2,
+.githubHeader h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.githubHeader h2 {
+  font-size: var(--font-size-card-title);
+}
+
+.githubHeader h3 {
+  font-size: var(--font-size-body);
+}
+
+.githubHeader h3 span {
+  margin-inline-start: 8px;
+  font-weight: normal;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.githubHeader p {
+  margin: 4px 0 0;
+}
+
+.githubHeader p,
+.githubFeedback,
+.githubDisconnect p,
+.githubEmpty,
+.githubUnavailable,
+.githubRepoName small {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.githubDisconnect,
+.githubEmpty {
+  padding: 14px 16px;
+  border-radius: var(--radius-default);
+  background: var(--color-subtle-background);
+}
+
+.githubDisconnect p,
+.githubEmpty,
+.githubFeedback p {
+  margin: 0;
+}
+
+.githubProjects {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.githubFooter {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.githubFooter > .githubActions {
+  margin-inline-start: auto;
+}
+
+.githubPicker,
+.githubPickerState {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.githubOptions {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.githubOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.githubOption:hover,
+.githubOption:has(:checked) {
+  background: var(--color-subtle-background);
+}
+
+.githubOption:has(:disabled) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.githubOption input {
+  flex: none;
+  accent-color: var(--color-text);
+}
+
+.githubPickerFooter,
+.githubPickerButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.githubPickerFooter {
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.githubPickerButtons {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.githubOrder {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+}
+
+.githubOrder li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 44px;
+  padding: 4px 10px;
+}
+
+.githubOrder li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.githubRepoName {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--font-size-body);
+}
+
+.githubRepoName a {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.githubRepoName a:hover {
+  text-decoration: underline;
+}
+
+.githubUnavailable {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.githubOption small {
+  margin-inline-start: 8px;
+  color: var(--color-text-secondary);
+}
+
+.githubActions,
+.githubRowActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.githubRowActions,
+.githubArrowActions {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+.githubArrowActions {
+  display: flex;
+  align-items: center;
+  margin-inline-end: 6px;
+}
+
+.githubTextButton,
+.githubArrowActions > button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+
+.githubArrowActions > button {
+  min-width: 30px;
+  padding-inline: 4px;
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.githubTextButton:hover:not(:disabled),
+.githubArrowActions > button:hover:not(:disabled) {
+  background: var(--color-subtle-background);
+}
+
+.githubTextButton:disabled,
+.githubArrowActions > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.githubDragHandle {
+  color: var(--color-text-secondary);
+  padding: 4px;
+  cursor: grab;
+  user-select: none;
+}
+
+.githubOrder li[draggable="true"] {
+  cursor: grab;
+}
+
+.githubOrder li[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.githubOrder [data-drop-target="true"] {
+  background: var(--color-subtle-background);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .githubOrder li:not(:hover):not(:focus-within) .githubArrowActions > button {
+    opacity: 0;
   }
 }

@@ -23,6 +23,7 @@ import {
   validatePasswords,
   validateProfile,
 } from "./account-validation";
+import GitHubSettings from "./github-settings";
 import ProfileDetailsForm from "./profile-details-form";
 import TechnologyStackPlaceholder from "./technology-stack-placeholder";
 import styles from "./account.module.css";
@@ -83,7 +84,7 @@ function clearProfileDraft() {
   }
 }
 
-export default function AccountForm() {
+export default function AccountForm({ githubResult }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { setUnauthenticated, updateAuthenticatedUser, user: authenticatedUser } = useAuthSession();
@@ -101,8 +102,8 @@ export default function AccountForm() {
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
-  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "" });
-  const [passwordVisible, setPasswordVisible] = useState({ currentPassword: false, newPassword: false });
+  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [passwordVisible, setPasswordVisible] = useState({ currentPassword: false, newPassword: false, confirmPassword: false });
   const [passwordErrors, setPasswordErrors] = useState({});
   const [changingPassword, setChangingPassword] = useState(false);
 
@@ -317,7 +318,7 @@ export default function AccountForm() {
         return;
       }
       await changePassword(passwords.currentPassword, passwords.newPassword);
-      setPasswords({ currentPassword: "", newPassword: "" });
+      setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
       await setUnauthenticated();
       router.replace("/login?returnTo=%2Faccount&reason=password-changed");
       router.refresh();
@@ -381,7 +382,10 @@ export default function AccountForm() {
               passwordVisible={passwordVisible}
               websiteUrl={values.websiteUrl}
             />
-            <TechnologyStackPlaceholder />
+            <div className={styles.integrationGrid}>
+              <TechnologyStackPlaceholder />
+              {userId && <GitHubSettings key={userId} userId={userId} callbackResult={githubResult} />}
+            </div>
             <AccountWithdrawalPlaceholder />
           </div>
         </div>

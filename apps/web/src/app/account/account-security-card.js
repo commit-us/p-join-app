@@ -45,6 +45,22 @@ export default function AccountSecurityCard({
               <PasswordVisibilityButton label="새 비밀번호" visible={passwordVisible.newPassword} onClick={() => onTogglePassword("newPassword")} disabled={mutationPending} />
             </div>
             {errors.newPassword && <p id="new-password-error" className={styles.error} role="alert">{errors.newPassword}</p>}
+            <div className={styles.passwordField}>
+              <input
+                aria-label="새 비밀번호 확인"
+                type={passwordVisible.confirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="새 비밀번호 확인"
+                value={passwords.confirmPassword}
+                disabled={mutationPending}
+                aria-invalid={Boolean(errors.confirmPassword)}
+                aria-describedby={errors.confirmPassword ? "confirm-password-error" : undefined}
+                onChange={(event) => onPasswordChange("confirmPassword", event.target.value)}
+              />
+              <PasswordVisibilityButton label="새 비밀번호 확인" visible={passwordVisible.confirmPassword}
+                onClick={() => onTogglePassword("confirmPassword")} disabled={mutationPending} />
+            </div>
+            {errors.confirmPassword && <p id="confirm-password-error" className={styles.error} role="alert">{errors.confirmPassword}</p>}
           </div>
           <button className={styles.secondaryButton} type="submit" disabled={mutationPending}>{changingPassword ? "변경 중" : "변경"}</button>
         </div>

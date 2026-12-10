@@ -63,6 +63,8 @@ npm run dev:api
 
 `docs/`는 [p-join-docs](https://github.com/commit-us/p-join-docs)의 특정 커밋을 가리킵니다. GitHub의 `docs @ <커밋 해시>`에서 앱이 사용하는 문서 버전을 확인할 수 있습니다.
 
+GitHub 계정 연결을 활성화하려면 [GitHub 대표 프로젝트 설계 및 운영 설정](apps/api/src/github/README.md)을 참고합니다.
+
 ## 처음 클론하기
 
 ```bash

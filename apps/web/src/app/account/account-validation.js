@@ -61,6 +61,11 @@ export function validatePasswords(passwords) {
       newLength > AUTH_RULES.password.maxLength) {
     errors.newPassword = AUTH_MESSAGES.passwordClient;
   }
+  if (!passwords.confirmPassword) {
+    errors.confirmPassword = "새 비밀번호를 한 번 더 입력해 주세요.";
+  } else if (passwords.confirmPassword !== passwords.newPassword) {
+    errors.confirmPassword = "새 비밀번호가 일치하지 않습니다.";
+  }
   return errors;
 }
 

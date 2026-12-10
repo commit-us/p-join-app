@@ -7,6 +7,7 @@ export const API_PATHS = Object.freeze({
   logout: "/api/auth/logout",
   me: "/api/auth/me",
   profile: "/api/users/me",
+  profileGitHub: "/api/users/me/github",
   profileAvatar: "/api/users/me/avatar",
   profilePassword: "/api/users/me/password",
 });
