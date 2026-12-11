@@ -41,7 +41,9 @@ export default async function Page({ params }) {
   const project = await getPublicProject(id);
   if (!project) notFound();
 
-  const { owner, projectStartAt, projectEndAt, recruitmentEndAt, techStacks } = project;
+  const {
+    owner, projectStartAt, projectEndAt, recruitmentEndAt, techStacks, currentRecruitmentCount, recruitmentTarget,
+  } = project;
   const recruitment = getRecruitment(project);
 
   return (
@@ -82,7 +84,9 @@ export default async function Page({ params }) {
                 <Image src="/ic-users.svg" width={18} height={18} alt="" unoptimized />
                 모집 인원
               </dt>
-              <dd>3명</dd>
+              <dd title={`현재 인원 ${currentRecruitmentCount}명\n모집 인원 ${recruitmentTarget == null ? "-" : `${recruitmentTarget}명`}`}>
+                {currentRecruitmentCount} / {recruitmentTarget ?? "-"} 명
+              </dd>
             </dl>
           </div>
 
