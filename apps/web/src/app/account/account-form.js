@@ -21,6 +21,7 @@ import AccountWithdrawalPlaceholder from "./account-withdrawal-placeholder";
 import {
   ALLOWED_AVATAR_TYPES,
   MAX_AVATAR_BYTES,
+  isProfileTechStackList,
   profileFromPayload,
   requestMessage,
   validatePasswords,
@@ -28,7 +29,7 @@ import {
 } from "./account-validation";
 import GitHubSettings from "./github-settings";
 import ProfileDetailsForm from "./profile-details-form";
-import TechnologyStackPlaceholder from "./technology-stack-placeholder";
+import TechnologyStackCard from "./technology-stack-card";
 import styles from "./account.module.css";
 
 const PROFILE_DRAFT_KEY = "pjoin:account-profile-draft";
@@ -52,7 +53,8 @@ function readProfileDraft(userId) {
       clearProfileDraft();
       return null;
     }
-    return draft.values;
+    const { nickname, bio, websiteUrl, techStacks } = draft.values;
+    return { nickname, bio, websiteUrl, ...(isProfileTechStackList(techStacks) && { techStacks }) };
   } catch {
     return null;
   }
@@ -96,7 +98,7 @@ export default function AccountForm({ githubResult }) {
   const mutationInFlight = useRef(false);
   const profileLoadVersion = useRef(0);
   const [userId, setUserId] = useState("");
-  const [values, setValues] = useState({ nickname: "", bio: "", websiteUrl: "" });
+  const [values, setValues] = useState({ nickname: "", bio: "", websiteUrl: "", techStacks: [] });
   const [savedValues, setSavedValues] = useState(values);
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [avatarFile, setAvatarFile] = useState(null);
@@ -123,10 +125,11 @@ export default function AccountForm({ githubResult }) {
         nickname: profile?.nickname ?? "",
         bio: profile?.bio ?? "",
         websiteUrl: profile?.websiteUrl ?? "",
+        techStacks: profile.techStacks ?? [],
       };
       const draft = readProfileDraft(profile.id);
       setUserId(profile.id);
-      setValues(draft ?? serverValues);
+      setValues({ ...serverValues, ...draft });
       setSavedValues(serverValues);
       if (draft) setSaveMessage("저장되지 않은 입력을 복원했습니다. 확인 후 다시 저장해 주세요.");
       setAvatarUrl(profile?.avatarUrl ?? null);
@@ -155,7 +158,8 @@ export default function AccountForm({ githubResult }) {
 
   function updateField(field, value) {
     setValues((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: "", form: "" }));
+    const errorField = field === "techStacks" ? "techStackIds" : field;
+    setErrors((current) => ({ ...current, [errorField]: "", form: "" }));
     setSaveMessage("");
   }
 
@@ -218,8 +222,10 @@ export default function AccountForm({ githubResult }) {
     setSaveMessage("");
     const hadAvatarFile = Boolean(avatarFile);
     let profileSaved = false;
+    let profileConfirmedByPatch = false;
     let avatarSaved = !avatarFile;
-    saveProfileDraft(userId, values);
+    const { techStacks, ...textValues } = values;
+    saveProfileDraft(userId, { ...textValues, ...(techStacksDirty && { techStacks }) });
     try {
       const session = await queryClient.fetchQuery({ ...authSessionQueryOptions(), staleTime: 0 });
       if (session?.user?.id !== userId) {
@@ -246,17 +252,32 @@ export default function AccountForm({ githubResult }) {
         bio: values.bio.trim() || null,
         websiteUrl: values.websiteUrl.trim() || null,
       };
-      const payload = await updateProfile(submittedValues);
-      const saved = { ...submittedValues, bio: submittedValues.bio ?? "", websiteUrl: submittedValues.websiteUrl ?? "" };
+      const payload = await updateProfile({
+        ...submittedValues,
+        ...(techStacksDirty && { techStackIds: values.techStacks.map(({ techStackId }) => techStackId) }),
+      });
+      const savedProfile = payload?.data;
+      const hasSavedTechStacks = isProfileTechStackList(savedProfile?.techStacks);
+      const saved = {
+        ...submittedValues,
+        bio: submittedValues.bio ?? "",
+        websiteUrl: submittedValues.websiteUrl ?? "",
+        techStacks: hasSavedTechStacks ? savedProfile.techStacks : techStacks,
+      };
       setValues(saved);
       setSavedValues(saved);
-      queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), payload?.data ?? null);
+      queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), savedProfile ?? null);
+      profileConfirmedByPatch = techStacksDirty && !textFieldsDirty && !hadAvatarFile && hasSavedTechStacks;
+      if (profileConfirmedByPatch) {
+        setAvatarUrl(savedProfile.avatarUrl ?? null);
+        updateAuthenticatedUser({ avatarUrl: savedProfile.avatarUrl ?? null, nickname: savedProfile.nickname });
+      }
       profileSaved = true;
       clearProfileDraft();
     } catch (error) {
       if (!(error instanceof ApiClientError && error.code === "UNAUTHENTICATED")) clearProfileDraft();
       const field = error instanceof ApiClientError ? error.field : undefined;
-      if (["nickname", "bio", "websiteUrl"].includes(field)) {
+      if (["nickname", "bio", "websiteUrl", "techStackIds"].includes(field)) {
         setErrors((current) => ({ ...current, [field]: error.message }));
       } else {
         setErrors((current) => ({ ...current, form: requestMessage(error, "프로필을 저장하지 못했습니다.") }));
@@ -281,7 +302,7 @@ export default function AccountForm({ githubResult }) {
     }
 
     let verificationFailed = false;
-    if (profileSaved || (hadAvatarFile && avatarSaved)) {
+    if ((profileSaved && !profileConfirmedByPatch) || (hadAvatarFile && avatarSaved)) {
       try {
         const data = await queryClient.fetchQuery({
           ...currentProfileQueryOptions(authenticatedUser?.id),
@@ -289,7 +310,12 @@ export default function AccountForm({ githubResult }) {
         });
         const profile = profileFromPayload({ data });
         if (profileSaved) {
-          const saved = { nickname: profile.nickname, bio: profile.bio ?? "", websiteUrl: profile.websiteUrl ?? "" };
+          const saved = {
+            nickname: profile.nickname,
+            bio: profile.bio ?? "",
+            websiteUrl: profile.websiteUrl ?? "",
+            techStacks: profile.techStacks ?? [],
+          };
           setValues(saved);
           setSavedValues(saved);
         }
@@ -353,7 +379,10 @@ export default function AccountForm({ githubResult }) {
 
   const displayedAvatar = avatarPreview || avatarUrl;
   const mutationPending = saving || changingPassword;
-  const dirty = Boolean(avatarFile) || Object.keys(values).some((field) => values[field] !== savedValues[field]);
+  const techStacksDirty = values.techStacks.length !== savedValues.techStacks.length ||
+    values.techStacks.some(({ techStackId }, index) => techStackId !== savedValues.techStacks[index].techStackId);
+  const textFieldsDirty = ["nickname", "bio", "websiteUrl"].some((field) => values[field] !== savedValues[field]);
+  const dirty = Boolean(avatarFile) || techStacksDirty || textFieldsDirty;
   const navigation = useDiscardNavigation(!loading && !loadError && dirty, "pjoinProfileEdit");
 
   return (
@@ -398,7 +427,12 @@ export default function AccountForm({ githubResult }) {
                 </div>
                 {errors.websiteUrl && <p id="url-error" className={styles.error} role="alert">{errors.websiteUrl}</p>}
               </div>
-              <TechnologyStackPlaceholder />
+              <TechnologyStackCard
+                value={values.techStacks}
+                onChange={(stacks) => updateField("techStacks", stacks)}
+                disabled={mutationPending}
+                error={errors.techStackIds}
+              />
             </div>
             <div className={`${styles.settingsColumn} ${styles.securityColumn}`}>
               <AccountSecurityCard

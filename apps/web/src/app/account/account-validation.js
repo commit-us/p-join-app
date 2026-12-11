@@ -10,6 +10,11 @@ export function profileInitial(nickname) {
   return Array.from(nickname ?? "")[0] ?? "";
 }
 
+export function isProfileTechStackList(value) {
+  return Array.isArray(value) && value.every((stack) =>
+    typeof stack?.techStackId === "string" && typeof stack.name === "string");
+}
+
 export function profileFromPayload(payload) {
   const profile = payload?.data;
   if (!profile || typeof profile.id !== "string" || !profile.id ||
@@ -19,7 +24,8 @@ export function profileFromPayload(payload) {
       !["string", "object"].includes(typeof profile.avatarUrl)) {
     throw new ApiClientError(200, "INVALID_RESPONSE", "프로필 응답 형식이 올바르지 않습니다.");
   }
-  if ([profile.bio, profile.websiteUrl, profile.avatarUrl].some((value) => value !== null && typeof value !== "string")) {
+  if ([profile.bio, profile.websiteUrl, profile.avatarUrl].some((value) => value !== null && typeof value !== "string") ||
+      (profile.techStacks !== undefined && !isProfileTechStackList(profile.techStacks))) {
     throw new ApiClientError(200, "INVALID_RESPONSE", "프로필 응답 형식이 올바르지 않습니다.");
   }
   return profile;

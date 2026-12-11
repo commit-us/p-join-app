@@ -164,6 +164,26 @@
   box-shadow: 0 4px 12px #0000000d;
 }
 
+.searchGroup {
+  display: contents;
+}
+
+.searchAnchor {
+  position: relative;
+}
+
+.overlayResults {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 4px) 0 auto;
+  background: var(--color-background);
+}
+
+.overlayResults li button:disabled {
+  background: #f1f4ff;
+  cursor: default;
+}
+
 
 .results button {
   border: 0;

@@ -5,6 +5,7 @@ import { hashPassword } from "../auth/password.js";
 import { MemoryObjectStorage } from "../storage/memory.js";
 import {
   changePassword,
+  getProfile,
   getPublicProfile,
   publicProfileResult,
   replaceAvatar,
@@ -31,6 +32,51 @@ test("profile update rejects blank nickname and unsafe URLs", async () => {
     (error) => error.code === "INVALID_INPUT" && error.field === "nickname");
   await assert.rejects(() => updateProfile(prisma, "user", { websiteUrl: "javascript:alert(1)" }),
     (error) => error.code === "INVALID_INPUT" && error.field === "websiteUrl");
+});
+
+test("profile tech stacks retain selection order on reread and support clearing", async () => {
+  const catalog = Array.from({ length: 11 }, (_, index) => ({
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    name: `Stack ${index + 1}`,
+    logoUrl: index === 0 ? "https://example.com/stack.svg" : null,
+  }));
+  const user = { id: "user", techStackIds: [] };
+  const catalogLookups = [];
+  const prisma = {
+    $transaction: (run) => run(prisma),
+    user: {
+      update: async ({ data }) => Object.assign(user, data),
+      findUnique: async () => user,
+    },
+    techStack: {
+      findMany: async ({ where }) => {
+        catalogLookups.push(where.id.in);
+        return catalog.filter(({ id }) => where.id.in.includes(id));
+      },
+    },
+  };
+  const catalogIds = catalog.map(({ id }) => id);
+  const ids = catalogIds.slice(0, 10).reverse();
+
+  const saved = await updateProfile(prisma, user.id, { techStackIds: ids });
+  assert.deepEqual(catalogLookups, [ids]);
+  assert.deepEqual(saved.techStacks, catalog.slice(0, 10).reverse().map(({ id, name, logoUrl }) => ({
+    techStackId: id, name, officialLogoUrl: logoUrl,
+  })));
+  await updateProfile(prisma, user.id, { bio: "소개" });
+  assert.deepEqual((await getProfile(prisma, user.id)).techStacks.map(({ techStackId }) => techStackId), ids);
+
+  for (const invalidIds of [[ids[0], ids[0]], catalogIds, ["00000000-0000-4000-8000-000000000099"]]) {
+    await assert.rejects(updateProfile(prisma, user.id, { techStackIds: invalidIds }),
+      { code: "INVALID_TECH_STACK", field: "techStackIds" });
+  }
+  assert.deepEqual(user.techStackIds, ids);
+
+  const lookupCount = catalogLookups.length;
+  const cleared = await updateProfile(prisma, user.id, { techStackIds: [] });
+  assert.deepEqual(cleared.techStacks, []);
+  assert.deepEqual((await getProfile(prisma, user.id)).techStacks, []);
+  assert.equal(catalogLookups.length, lookupCount);
 });
 
 test("public profile queries active users and returns only whitelisted fields", async () => {

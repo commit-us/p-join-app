@@ -579,6 +579,20 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
 
   const anotherTechStack = await prisma.techStack.create({ data: { name: `Docker ${tag}` } });
   createdTechStackIds.push(anotherTechStack.id);
+  const profilePath = "/api/users/me";
+  const profileStackIds = [anotherTechStack.id, techStack.id];
+  for (const techStackIds of [profileStackIds, [techStack.id], []]) {
+    const saved = await request(app).patch(profilePath)
+      .set("Origin", ORIGIN)
+      .set("Cookie", `${nextSession}; ${nextCsrf}`)
+      .set("X-CSRF-Token", cookieValue(nextCsrf))
+      .send({ techStackIds });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.data.techStacks.map(({ techStackId }) => techStackId), techStackIds);
+    const reloaded = await request(app).get(profilePath).set("Cookie", nextSession);
+    assert.equal(reloaded.status, 200);
+    assert.deepEqual(reloaded.body.data.techStacks, saved.body.data.techStacks);
+  }
   const secondProject = await prisma.project.create({ data: {
     ownerId: signup.body.data.id,
     title: "프로젝트 생성 테스트 두 번째",
