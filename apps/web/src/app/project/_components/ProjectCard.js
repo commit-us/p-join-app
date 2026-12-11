@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { formatUpdatedAgo } from "../../../lib/format-updated-ago";
+import ReactionIcon from "./ReactionIcon";
 import styles from "./ProjectCard.module.css";
 
 const VISIBLE_TECH_STACK_LIMIT = 2;
@@ -65,17 +66,11 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
             disabled={pending}
             onClick={event => onReaction("like", event.currentTarget)}
           >
-            <span key={motion?.reaction === "like" ? motion.sequence : "idle"}
-              className={styles.reactionIcon} data-motion={motion?.reaction === "like" ? motion.name : undefined}>
-              <Image src={liked ? "/ic-heart.svg" : "/ic-heart-outline.svg"} width={24} height={24} alt="" />
-            </span>
+            <ReactionIcon kind="like" active={liked} motion={motion} />
             {formattedLikeCount}개
           </button>
           <button type="button" className={styles.bookmark} aria-label="북마크" aria-pressed={bookmarked} disabled={pending} onClick={event => onReaction("bookmark", event.currentTarget)}>
-            <span key={motion?.reaction === "bookmark" ? motion.sequence : "idle"}
-              className={styles.reactionIcon} data-motion={motion?.reaction === "bookmark" ? motion.name : undefined}>
-              <Image src={bookmarked ? "/ic-bookmark.svg" : "/ic-bookmark-outline.svg"} width={24} height={24} alt="" />
-            </span>
+            <ReactionIcon kind="bookmark" active={bookmarked} motion={motion} />
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import express from "express";
 import bookmarksRouter from "./modules/bookmarks/router.js";
 import likesRouter from "./modules/likes/router.js";
+import projectMyStateRouter from "./modules/projects/my-state-router.js";
 import { MulterError } from "multer";
 import { validateCookieConfiguration } from "./auth/cookies.js";
 import { createCsrfProtection } from "./auth/csrf.js";
@@ -46,6 +47,7 @@ export function createApp({ prisma, storage, publicUploads, github = createGitHu
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
   app.use("/api/me/projects", createParticipatingProjectsRouter(prisma, context));
 
+  app.use("/api/projects", projectMyStateRouter);
   app.use("/api", bookmarksRouter, likesRouter);
 
   app.use("/api", (_request, _response, next) => {

@@ -83,6 +83,50 @@ describe("useAuthSession", () => {
     expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
   });
 
+  test("selected session data ignores profile edits and updates when the account changes", async () => {
+    const client = createQueryClient();
+    client.setQueryData(AUTH_SESSION_QUERY_KEY, {
+      user: { id: "user-a", nickname: "A" },
+      expired: false,
+    });
+    const onSelectedRender = vi.fn();
+    const select = ({ user, expired }) => ({ user: user ? { id: user.id } : null, expired });
+
+    function SelectedSession() {
+      const { status, user } = useAuthSession({ select });
+      return <p>{status}:{user?.id}</p>;
+    }
+
+    function FullSession() {
+      const { user } = useAuthSession();
+      return <p>{user?.nickname}</p>;
+    }
+
+    render(
+      <QueryProvider client={client}>
+        <React.Profiler id="selected-session" onRender={onSelectedRender}>
+          <SelectedSession />
+        </React.Profiler>
+        <FullSession />
+      </QueryProvider>,
+    );
+    expect(screen.getByText("authenticated:user-a")).toBeTruthy();
+    const initialRenderCount = onSelectedRender.mock.calls.length;
+
+    act(() => {
+      client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: { id: "user-a", nickname: "B" }, expired: false });
+    });
+
+    expect(await screen.findByText("B")).toBeTruthy();
+    expect(onSelectedRender).toHaveBeenCalledTimes(initialRenderCount);
+
+    act(() => {
+      client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: { id: "user-b", nickname: "C" }, expired: false });
+    });
+
+    expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
+  });
+
   test("a stale session request cannot overwrite a newly authenticated user", async () => {
     const user = userEvent.setup();
     let resolveSession;

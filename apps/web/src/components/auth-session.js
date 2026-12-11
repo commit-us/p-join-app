@@ -66,9 +66,9 @@ export function AuthSessionCacheBridge() {
   return null;
 }
 
-export function useAuthSession() {
+export function useAuthSession({ select } = {}) {
   const queryClient = useQueryClient();
-  const query = useQuery(authSessionQueryOptions());
+  const query = useQuery({ ...authSessionQueryOptions(), select });
   const previousUserId = useRef();
 
   const setAuthenticatedUser = useCallback(async (user) => {
