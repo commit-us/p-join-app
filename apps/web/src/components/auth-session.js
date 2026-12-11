@@ -34,6 +34,12 @@ export function AuthSessionCacheBridge() {
     const handleSessionExpired = () => {
       void queryClient.invalidateQueries({ ...filters, refetchType: "all" }, { cancelRefetch: false });
     };
+    const handleHistoryNavigation = () => {
+      void queryClient.invalidateQueries({ ...filters, refetchType: "all" });
+    };
+    const handlePageShow = (event) => {
+      if (event.persisted) handleHistoryNavigation();
+    };
     const handleSessionChange = (event) => {
       if (event.key !== AUTH_SESSION_CHANGE_KEY || !event.newValue) return;
       const signedOut = event.newValue.startsWith("signed-out:");
@@ -47,9 +53,13 @@ export function AuthSessionCacheBridge() {
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleSessionExpired);
     window.addEventListener("storage", handleSessionChange);
+    window.addEventListener("popstate", handleHistoryNavigation);
+    window.addEventListener("pageshow", handlePageShow);
     return () => {
       window.removeEventListener(AUTH_EXPIRED_EVENT, handleSessionExpired);
       window.removeEventListener("storage", handleSessionChange);
+      window.removeEventListener("popstate", handleHistoryNavigation);
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, [queryClient]);
 

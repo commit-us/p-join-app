@@ -59,6 +59,30 @@ describe("useAuthSession", () => {
     window.history.replaceState({}, "", "/");
   });
 
+  test.each([
+    ["history navigation", () => new PopStateEvent("popstate")],
+    ["restoring a cached document", () => new PageTransitionEvent("pageshow", { persisted: true })],
+  ])("rechecks a recently cached session after %s", async (_label, event) => {
+    mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } });
+    const client = createQueryClient();
+    const bookmarkKey = meBookmarksQueryKey("user-a");
+    client.setQueryData(bookmarkKey, { pages: [], pageParams: [] });
+    render(
+      <QueryProvider client={client}>
+        <AuthSessionCacheBridge />
+        <SessionHarness />
+      </QueryProvider>,
+    );
+    expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
+
+    mocks.getCurrentUser.mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "expired"));
+    act(() => window.dispatchEvent(event()));
+
+    expect(await screen.findByText("unauthenticated:none")).toBeTruthy();
+    await vi.waitFor(() => expect(client.getQueryData(bookmarkKey)).toBeUndefined());
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
+  });
+
   test("a stale session request cannot overwrite a newly authenticated user", async () => {
     const user = userEvent.setup();
     let resolveSession;
