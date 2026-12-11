@@ -29,6 +29,7 @@ vi.mock("next/link", () => ({
 }));
 import { ProjectListToolbar } from "../app/project/_components/ProjectListToolbar";
 import AuthenticatedHeader from "./authenticated-header";
+import styles from "./authenticated-header.module.css";
 
 beforeEach(() => {
   mocks.pathname = "/account";
@@ -40,13 +41,25 @@ afterEach(() => {
 });
 
 describe("AuthenticatedHeader", () => {
-  test("highlights the active navigation link based on the current pathname", () => {
-    mocks.pathname = "/admin/project";
+  test("links to the dashboard and highlights it on the dashboard page", () => {
+    mocks.pathname = "/dashboard";
     render(<AuthenticatedHeader avatarUrl={null} nickname="민지" />);
 
-    expect(screen.getByRole("link", { name: "내 프로젝트" }).getAttribute("aria-current")).toBe("page");
+    const dashboardLink = screen.getByRole("link", { name: "대시보드" });
+    expect(dashboardLink.getAttribute("href")).toBe("/dashboard");
+    expect(dashboardLink.getAttribute("aria-current")).toBe("page");
+    expect(dashboardLink.classList.contains(styles.active)).toBe(true);
     expect(screen.getByRole("link", { name: "프로젝트 탐색" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("link", { name: "내 프로필" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  test("does not highlight the dashboard on the managed project list", () => {
+    mocks.pathname = "/admin/project";
+    render(<AuthenticatedHeader />);
+
+    const dashboardLink = screen.getByRole("link", { name: "대시보드" });
+    expect(dashboardLink.getAttribute("aria-current")).toBeNull();
+    expect(dashboardLink.classList.contains(styles.active)).toBe(false);
   });
 
   test("uses explicit avatarUrl and nickname props without fetching the profile", () => {

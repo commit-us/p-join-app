@@ -17,7 +17,7 @@ function isPathActive(pathname, prefix) {
 export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", loggingOut, onLogout }) {
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
-  const myProjectsActive = isPathActive(pathname, "/admin/project");
+  const dashboardActive = pathname === "/dashboard";
   const accountActive = pathname === "/account";
 
   return (
@@ -36,11 +36,11 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
             프로젝트 탐색
           </Link>
           <Link
-            className={myProjectsActive ? styles.active : undefined}
-            href="/admin/project"
-            aria-current={myProjectsActive ? "page" : undefined}
+            className={dashboardActive ? styles.active : undefined}
+            href="/dashboard"
+            aria-current={dashboardActive ? "page" : undefined}
           >
-            내 프로젝트
+            대시보드
           </Link>
           <span className={styles.notification} aria-label="읽지 않은 알림 0개">
             <Image src="/notification-bell.svg" width={24} height={24} alt="" />
