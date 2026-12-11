@@ -7,7 +7,16 @@ import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { useToast } from "../../components/toast/ToastProvider";
 import { ApiClientError, apiRequest } from "../../lib/api/client";
-import { authenticatedMutation } from "../../lib/auth/client";
+import {
+  bookmarkMutationFilters,
+  isCurrentReactionUser,
+  meBookmarksQueryKey,
+  projectReactionMutationKey,
+  updateBookmarkListItem,
+} from "../../lib/api/bookmark-cache";
+import { updateProjectReactionCache } from "../../lib/api/project-reaction-cache";
+import { updateProjectReaction } from "../../lib/api/projects";
+import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
 import DashboardListError from "./DashboardListError";
 import DashboardListSkeleton from "./DashboardListSkeleton";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
@@ -29,15 +38,19 @@ async function getBookmarks({ pageParam, signal }) {
   return payload;
 }
 
-function BookmarkCard({ project, today, bookmarksQueryKey }) {
-  const projectId = encodeURIComponent(project.projectId);
-  const href = `/project/${projectId}`;
-  const [isBookmarked, setIsBookmarked] = useState(true);
+function BookmarkCard({ project, today, userId, queryKey, retainProject }) {
+  const { projectId } = project;
+  const href = `/project/${encodeURIComponent(projectId)}`;
+  const isBookmarked = project.isBookmarked !== false;
   const queryClient = useQueryClient();
   const showToast = useToast();
   const mounted = useRef(false);
-  const mutationKey = [...bookmarksQueryKey, project.projectId, "toggle"];
-  const isUpdating = useIsMutating({ mutationKey, exact: true }) > 0;
+  const isUpdating = useIsMutating(bookmarkMutationFilters(userId, projectId)) > 0;
+
+  const filters = { queryKey, exact: true };
+  const getBookmarkQuery = () => queryClient.getQueryCache().find(filters);
+  const isCurrentQuery = ({ query, sessionUser }) =>
+    Boolean(query) && getBookmarkQuery() === query && isCurrentReactionUser(queryClient, userId, sessionUser);
 
   useEffect(() => {
     mounted.current = true;
@@ -45,30 +58,64 @@ function BookmarkCard({ project, today, bookmarksQueryKey }) {
   }, []);
 
   const { mutate } = useMutation({
-    mutationKey,
-    mutationFn: async (nextIsBookmarked) => {
-      const method = nextIsBookmarked ? "PUT" : "DELETE";
-      const payload = await authenticatedMutation(`/api/projects/${projectId}/bookmark`, undefined, { method });
-      if (payload?.data?.isBookmarked !== nextIsBookmarked) {
+    mutationKey: projectReactionMutationKey(userId),
+    mutationFn: async (variables) => {
+      if (!isCurrentReactionUser(queryClient, userId, variables.sessionUser)) {
+        throw new ApiClientError(401, "UNAUTHENTICATED", "북마크 변경을 요청한 세션이 만료되었습니다.");
+      }
+      const result = await updateProjectReaction(variables);
+      if (result?.isBookmarked !== variables.active) {
         throw new ApiClientError(200, "INVALID_RESPONSE", "북마크 변경 응답이 올바르지 않습니다.");
       }
+      return result;
     },
-    onMutate: (nextIsBookmarked) => {
-      setIsBookmarked(nextIsBookmarked);
-      return isBookmarked;
+    onMutate: async ({ active, sessionUser }) => {
+      const context = { query: getBookmarkQuery(), sessionUser };
+      if (!isCurrentQuery(context)) return;
+      await queryClient.cancelQueries(filters);
+      if (!isCurrentQuery(context)) return;
+      if (!active && mounted.current) retainProject(projectId);
+      const previous = updateBookmarkListItem(context.query, projectId, active);
+      return { ...context, previous };
     },
-    onError: (_error, nextIsBookmarked, previous) => {
-      setIsBookmarked(previous);
-      showToast(nextIsBookmarked ? "북마크를 등록하지 못했습니다." : "북마크를 해제하지 못했습니다.", { tone: "error" });
+    onError: (_error, { active }, context) => {
+      if (!context || !isCurrentQuery(context)) return;
+      if (context.previous) {
+        updateBookmarkListItem(context.query, projectId, context.previous.isBookmarked);
+      }
+      showToast(active ? "북마크를 등록하지 못했습니다." : "북마크를 해제하지 못했습니다.", { tone: "error" });
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({
-        queryKey: bookmarksQueryKey,
-        exact: true,
-        refetchType: mounted.current ? "none" : "active",
-      });
+    onSuccess: async (result, variables, context) => {
+      if (!context) return;
+      let refreshBookmarks;
+      if (isCurrentQuery(context)) {
+        await queryClient.cancelQueries(filters);
+        if (isCurrentQuery(context)) {
+          updateBookmarkListItem(context.query, projectId, result.isBookmarked);
+          const keepCurrentOrder = mounted.current || queryClient.isMutating(bookmarkMutationFilters(userId)) > 1;
+          refreshBookmarks = queryClient.invalidateQueries({
+            ...filters,
+            refetchType: keepCurrentOrder ? "none" : "active",
+          });
+        }
+      }
+      await Promise.all([
+        refreshBookmarks,
+        updateProjectReactionCache(queryClient, variables, result, context.sessionUser),
+      ]);
     },
   });
+
+  function toggleBookmark() {
+    if (queryClient.isMutating(bookmarkMutationFilters(userId, projectId))) return;
+    mutate({
+      id: projectId,
+      reaction: "bookmark",
+      active: !isBookmarked,
+      scope: { status: "authenticated", userId },
+      sessionUser: queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user,
+    });
+  }
 
   return (
     <article className={styles.card}>
@@ -88,7 +135,7 @@ function BookmarkCard({ project, today, bookmarksQueryKey }) {
           className={`${styles.secondaryButton} ${styles.cardAction}`}
           type="button"
           disabled={isUpdating}
-          onClick={() => mutate(!isBookmarked)}
+          onClick={toggleBookmark}
         >
           {isBookmarked ? "북마크 해제" : "북마크 등록"}
         </button>
@@ -99,12 +146,29 @@ function BookmarkCard({ project, today, bookmarksQueryKey }) {
 
 export default function BookmarkPanel({ children }) {
   const { user } = useAuthSession();
+  const userId = user?.userId ?? user?.id;
+  return <BookmarkList key={userId} userId={userId}>{children}</BookmarkList>;
+}
+
+function BookmarkList({ children, userId }) {
   const listEndRef = useRef(null);
-  const bookmarksQueryKey = ["bookmarks", "me", user?.id];
+  const [retainedProjectIds, setRetainedProjectIds] = useState(() => new Set());
+  const queryClient = useQueryClient();
+  const isUpdatingBookmarks = useIsMutating(bookmarkMutationFilters(userId)) > 0;
+  const queryKey = meBookmarksQueryKey(userId);
   const query = useInfiniteQuery({
-    queryKey: bookmarksQueryKey,
-    enabled: Boolean(user?.id),
+    queryKey,
+    enabled: Boolean(userId),
     staleTime: 30_000,
+    gcTime: 3 * 60_000,
+    refetchOnMount: (cachedQuery) => {
+      if (queryClient.isMutating(bookmarkMutationFilters(userId))) return false;
+      // A later page fetch updates freshness even though earlier rows still need server ordering.
+      const hasChangedRows = cachedQuery.state.data?.pages.some(page =>
+        page.data.some(project => typeof project.isBookmarked === "boolean"),
+      );
+      return hasChangedRows ? "always" : true;
+    },
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: getBookmarks,
@@ -116,16 +180,20 @@ export default function BookmarkPanel({ children }) {
   });
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
 
+  function retainProject(projectId) {
+    setRetainedProjectIds(ids => ids.has(projectId) ? ids : new Set([...ids, projectId]));
+  }
+
   useEffect(() => {
     const listEnd = listEndRef.current;
-    if (!listEnd || !hasNextPage || isFetching || isFetchNextPageError) return;
+    if (!listEnd || !hasNextPage || isFetching || isFetchNextPageError || isUpdatingBookmarks) return;
 
     const scrollRoot = document.scrollingElement ?? document.documentElement;
     let hasScrolled = false;
     let requested = false;
 
     function loadIfNeeded() {
-      if (requested) return;
+      if (requested || queryClient.isMutating(bookmarkMutationFilters(userId))) return;
 
       const canScroll = scrollRoot.scrollHeight > scrollRoot.clientHeight;
       const nearListEnd = listEnd.getBoundingClientRect().top <= scrollRoot.clientHeight + LOAD_AHEAD_PX;
@@ -151,7 +219,7 @@ export default function BookmarkPanel({ children }) {
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", loadIfNeeded);
     };
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError]);
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, isUpdatingBookmarks, queryClient, userId]);
 
   if (query.isPending) {
     return <DashboardListSkeleton loadingMessage="북마크를 불러오는 중입니다." />;
@@ -163,13 +231,22 @@ export default function BookmarkPanel({ children }) {
     );
   }
 
-  const bookmarks = query.data.pages.flatMap((page) => page.data);
+  const bookmarks = query.data.pages.flatMap(page =>
+    page.data.filter(project => project.isBookmarked !== false || retainedProjectIds.has(project.projectId)),
+  );
   const today = getKoreaDate();
 
   return (
     <>
       {bookmarks.length ? bookmarks.map((project) => (
-        <BookmarkCard key={project.projectId} project={project} today={today} bookmarksQueryKey={bookmarksQueryKey} />
+        <BookmarkCard
+          key={project.projectId}
+          project={project}
+          today={today}
+          userId={userId}
+          queryKey={queryKey}
+          retainProject={retainProject}
+        />
       )) : children}
       {query.hasNextPage && (
         <>
@@ -183,7 +260,7 @@ export default function BookmarkPanel({ children }) {
               <button
                 className={styles.secondaryButton}
                 type="button"
-                disabled={query.isFetching}
+                disabled={query.isFetching || isUpdatingBookmarks}
                 onClick={() => query.fetchNextPage({ cancelRefetch: false })}
               >
                 다시 시도

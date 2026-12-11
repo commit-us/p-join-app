@@ -17,7 +17,9 @@ import ProjectCardSkeleton from "./ProjectCardSkeleton";
 import skeletonStyles from "./ProjectCardSkeleton.module.css";
 import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
-import { fetchProjectListPage, prepareProjectListFirstPage, PROJECT_LIST_STALE_TIME_MS, updateProjectReactionCache } from "./project-list-cache";
+import { fetchProjectListPage, prepareProjectListFirstPage, PROJECT_LIST_STALE_TIME_MS } from "./project-list-cache";
+import { bookmarkMutationFilters, projectReactionMutationKey, updateBookmarkListCache } from "../../../lib/api/bookmark-cache";
+import { updateProjectReactionCache } from "../../../lib/api/project-reaction-cache";
 
 const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
@@ -161,6 +163,7 @@ export default function ProjectList() {
   }, [canAutoLoad, fetchNextPage, scrollKey]);
 
   const reaction = useMutation({
+    mutationKey: projectReactionMutationKey(userId),
     mutationFn: updateProjectReaction,
     scope: { id: `project-list-reactions:${userId}` },
     onMutate: ({ id, reaction, active }) => {
@@ -177,8 +180,17 @@ export default function ProjectList() {
       const label = reaction === "like" ? "좋아요" : "북마크";
       showToast(`${label} 변경에 실패했습니다`, { tone: "error" });
     },
-    onSuccess: (data, variables, sessionUser) =>
-      updateProjectReactionCache(queryClient, variables, data, sessionUser),
+    onSuccess: async (data, variables, sessionUser) => {
+      const updateProjectLists = updateProjectReactionCache(queryClient, variables, data, sessionUser);
+      if (variables.reaction === "bookmark" && typeof data?.isBookmarked === "boolean") {
+        await Promise.all([
+          updateProjectLists,
+          updateBookmarkListCache(queryClient, variables.scope.userId, variables.id, data.isBookmarked, sessionUser),
+        ]);
+        return;
+      }
+      await updateProjectLists;
+    },
   });
 
   function updateConditions(query, technologies, {
@@ -313,6 +325,7 @@ export default function ProjectList() {
       return;
     }
     if (status !== "authenticated") return;
+    if (kind === "bookmark" && queryClient.isMutating(bookmarkMutationFilters(userId, project.id))) return;
     reaction.mutate({
       id: project.id,
       reaction: kind,

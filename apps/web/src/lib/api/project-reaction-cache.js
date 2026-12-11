@@ -1,0 +1,44 @@
+import { isCurrentReactionUser } from "./bookmark-cache.js";
+import { projectListLikesKey, projectListScopeKey } from "./project-list-query-keys.js";
+
+export async function updateProjectReactionCache(queryClient, { id, reaction, scope }, result, sessionUser) {
+  if (!isCurrentReactionUser(queryClient, scope.userId, sessionUser)) return;
+
+  const cache = queryClient.getQueryCache();
+  const matchingQueries = { queryKey: projectListScopeKey(scope) };
+  const inFlight = cache.findAll({ ...matchingQueries, fetchStatus: "fetching" })
+    .map(query => query.promise);
+  if (inFlight.length) {
+    // Let older reads settle before applying the committed reaction.
+    await Promise.allSettled(inFlight);
+    if (!isCurrentReactionUser(queryClient, scope.userId, sessionUser)) return;
+  }
+
+  const changes = reaction === "like"
+    ? { isLiked: result.isLiked, likeCount: result.likeCount }
+    : { isBookmarked: result.isBookmarked };
+  for (const query of cache.findAll(matchingQueries)) {
+    const { data } = query.state;
+    if (!data) continue;
+
+    const pages = data.pages.map(page => {
+      const index = page.items.findIndex(item => item.id === id);
+      if (index === -1) return page;
+
+      const item = page.items[index];
+      if (Object.keys(changes).every(key => item[key] === changes[key])) return page;
+
+      const items = [...page.items];
+      items[index] = { ...item, ...changes };
+      return { ...page, items };
+    });
+    if (pages.some((page, index) => page !== data.pages[index])) {
+      // The response updates one card, so preserve the list's freshness and error state.
+      query.setState({ data: { ...data, pages } });
+    }
+  }
+
+  if (reaction === "like") {
+    await queryClient.invalidateQueries({ queryKey: projectListLikesKey(scope) });
+  }
+}
