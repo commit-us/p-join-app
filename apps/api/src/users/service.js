@@ -8,6 +8,7 @@ import { processImage } from "../images/process.js";
 const PROFILE_SELECT = {
   id: true,
   loginId: true,
+  techStackIds: true,
   email: true,
   nickname: true,
   bio: true,
@@ -17,6 +18,7 @@ const PROFILE_SELECT = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PROFILE_TECH_STACK_LIMIT = 10;
 const AVATAR_UPDATE_ATTEMPTS = 3;
 
 function isUniqueConflict(error) {
@@ -28,6 +30,7 @@ export function profileResult(user, storage) {
     id: user.id,
     loginId: user.loginId,
     email: user.email,
+    techStacks: user.techStacks ?? [],
     nickname: user.nickname,
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
@@ -37,10 +40,27 @@ export function profileResult(user, storage) {
   };
 }
 
+async function withProfileTechStacks(prisma, user) {
+  const ids = Array.isArray(user.techStackIds) ? user.techStackIds : [];
+  if (!ids.length) return { ...user, techStacks: [] };
+  const stacks = await prisma.techStack.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, logoUrl: true },
+  });
+  const byId = new Map(stacks.map(({ id, name, logoUrl }) => [
+    id, { techStackId: id, name, officialLogoUrl: logoUrl },
+  ]));
+  return { ...user, techStacks: ids.map((id) => byId.get(id)).filter(Boolean) };
+}
+
+function invalidTechStacks(message) {
+  return ApiError.fromCode("INVALID_TECH_STACK", message, { field: "techStackIds" });
+}
+
 export async function getProfile(prisma, userId) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: PROFILE_SELECT });
   if (!user) throw ApiError.fromCode("UNAUTHENTICATED");
-  return user;
+  return withProfileTechStacks(prisma, user);
 }
 
 export async function getPublicProfile(prisma, userId) {
@@ -105,6 +125,16 @@ function parseProfileChanges(input) {
         throw ApiError.fromCode("INVALID_INPUT", "닉네임을 확인해 주세요.", { field: "nickname" });
       }
       data.nickname = nickname;
+    } else if (field === "techStackIds") {
+      if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !UUID.test(id))) {
+        throw invalidTechStacks();
+      }
+      if (value.length > PROFILE_TECH_STACK_LIMIT) {
+        throw invalidTechStacks("기술 스택은 최대 10개까지 선택할 수 있습니다.");
+      }
+      const ids = value.map((id) => id.toLowerCase());
+      if (new Set(ids).size !== ids.length) throw invalidTechStacks();
+      data.techStackIds = ids;
     } else if (field === "bio") {
       data.bio = optionalText(value, 500, { field: "bio" });
     } else if (field === "websiteUrl") {
@@ -118,11 +148,16 @@ function parseProfileChanges(input) {
 
 export async function updateProfile(prisma, userId, input) {
   try {
-    return await prisma.user.update({
-      where: { id: userId },
-      data: parseProfileChanges(input),
-      select: PROFILE_SELECT,
-    });
+    const data = parseProfileChanges(input);
+    async function save(db) {
+      if (data.techStackIds?.length) {
+        const count = await db.techStack.count({ where: { id: { in: data.techStackIds } } });
+        if (count !== data.techStackIds.length) throw invalidTechStacks();
+      }
+      const user = await db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+      return withProfileTechStacks(db, user);
+    }
+    return await (data.techStackIds === undefined ? save(prisma) : prisma.$transaction(save));
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (isUniqueConflict(error)) {
