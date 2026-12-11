@@ -185,7 +185,8 @@ function BookmarkList({ children, userId }) {
       tab="bookmarks"
       loadingMessage="북마크를 불러오는 중입니다."
       nextLoadingMessage="다음 북마크를 불러오는 중입니다."
-      nextErrorMessage="다음 북마크 목록을 불러오지 못했습니다."
+      nextErrorMessage="다음 북마크 목록을 불러오지 못했습니다"
+      hasItems={bookmarks.length > 0}
       paginationPaused={isUpdatingBookmarks}
       isPaginationBlocked={isPaginationBlocked}
     >

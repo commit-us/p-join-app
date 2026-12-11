@@ -66,7 +66,8 @@ export default function ParticipatingPanel({ children }) {
       tab="participating"
       loadingMessage="참여 중인 프로젝트를 불러오는 중입니다."
       nextLoadingMessage="다음 참여 프로젝트를 불러오는 중입니다."
-      nextErrorMessage="다음 참여 프로젝트를 불러오지 못했습니다."
+      nextErrorMessage="다음 참여 프로젝트를 불러오지 못했습니다"
+      hasItems={projects.length > 0}
     >
       {projects.length > 0 ? projects.map(project => (
         <ParticipatingCard key={project.projectId} project={project} today={today} />

@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import DashboardListError from "./DashboardListError";
 import DashboardListSkeleton from "./DashboardListSkeleton";
@@ -22,8 +24,11 @@ export function getDashboardNextCursor(cursor, pageParams) {
 
 export default function DashboardProjectList({
   query, tab, loadingMessage, nextLoadingMessage, nextErrorMessage,
-  paginationPaused = false, isPaginationBlocked, children,
+  paginationPaused = false, isPaginationBlocked, hasItems, children,
 }) {
+  const searchParams = useSearchParams();
+  const previewNextPageError = process.env.NODE_ENV === "development" && hasItems &&
+    searchParams.get("previewError") === "next-page";
   const listEndRef = useRef(null);
   const hasScrolled = useRef(false);
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
@@ -87,20 +92,23 @@ export default function DashboardProjectList({
             <DashboardListSkeleton loadingMessage={nextLoadingMessage} />
           )}
           <div ref={listEndRef} className={styles.listEnd} aria-hidden="true" />
-          {query.isFetchNextPageError && (
-            <div className={styles.listFeedback}>
-              <p role="alert">{nextErrorMessage}</p>
-              <button
-                className={styles.secondaryButton}
-                type="button"
-                disabled={isFetching || paginationPaused}
-                onClick={() => query.fetchNextPage({ cancelRefetch: false })}
-              >
-                다시 시도
-              </button>
-            </div>
-          )}
         </>
+      )}
+      {(isFetchNextPageError || previewNextPageError) && (
+        <div className={styles.listFeedback}>
+          <p role="alert">{nextErrorMessage}</p>
+          <button
+            className={styles.listRetryButton}
+            type="button"
+            disabled={isFetching || paginationPaused}
+            onClick={() => {
+              if (isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
+            }}
+          >
+            <Image src="/ic-refresh.svg" width={16} height={16} alt="" />
+            다시 시도
+          </button>
+        </div>
       )}
     </>
   );
