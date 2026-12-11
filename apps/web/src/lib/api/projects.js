@@ -29,6 +29,14 @@ export function projectMyStateScopeKey(userId) {
   return userId ? ["project-my-state", userId] : ["project-my-state"];
 }
 
+export function projectMyStateQueryKey(userId, projectId) {
+  return [...projectMyStateScopeKey(userId), projectId];
+}
+
+export function projectLikeCountQueryKey(projectId) {
+  return ["project-like-count", projectId];
+}
+
 export async function getProjectMyState(projectId, signal) {
   const payload = await apiRequest(`${API_PATHS.projects}/${encodeURIComponent(projectId)}/me`, {
     signal, cache: "no-store",

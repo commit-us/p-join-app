@@ -1,17 +1,58 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../../../../components/auth-session";
 import { useToast } from "../../../../components/toast/ToastProvider";
-import { getProjectMyState, projectMyStateScopeKey, updateProjectReaction } from "../../../../lib/api/projects";
+import { getProjectMyState, projectLikeCountQueryKey, projectMyStateQueryKey, updateProjectReaction } from "../../../../lib/api/projects";
 import { buildLoginHref } from "../../../../lib/auth/navigation";
 import { AUTH_SESSION_QUERY_KEY } from "../../../../lib/auth/queries";
 import LoginPromptDialog from "../../_components/LoginPromptDialog";
 import { updateProjectReactionCache } from "../../../../lib/api/project-reaction-cache";
+import ReactionIcon from "../../_components/ReactionIcon";
 import styles from "../ProjectDetail.module.css";
+
+const REACTION_INTENT_PARAM = "reactionIntent";
+const REACTION_INTENT_KEY = "pjoin:pending-detail-reaction";
+const REACTION_INTENT_TTL_MS = 15 * 60_000;
+
+function buildReactionLoginHref(projectId, reaction) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(REACTION_INTENT_PARAM);
+  try {
+    const token = window.crypto.randomUUID();
+    window.sessionStorage.setItem(REACTION_INTENT_KEY, JSON.stringify({
+      token, projectId, reaction, expiresAt: Date.now() + REACTION_INTENT_TTL_MS,
+    }));
+    url.searchParams.set(REACTION_INTENT_PARAM, token);
+  } catch {
+    // Allow login when session storage is unavailable.
+  }
+  return buildLoginHref(url.pathname + url.search + url.hash);
+}
+
+function consumeReactionIntent(projectId) {
+  const url = new URL(window.location.href);
+  const token = url.searchParams.get(REACTION_INTENT_PARAM);
+  if (!token) return null;
+
+  url.searchParams.delete(REACTION_INTENT_PARAM);
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(REACTION_INTENT_KEY));
+    if (saved?.token !== token) return null;
+    window.sessionStorage.removeItem(REACTION_INTENT_KEY);
+
+    if (saved.projectId !== projectId || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
+      return null;
+    }
+    return saved.reaction === "like" || saved.reaction === "bookmark" ? saved.reaction : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function ProjectReactionState({ projectId, likeCount }) {
   const { status, user } = useAuthSession();
@@ -19,15 +60,16 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   const queryClient = useQueryClient();
   const showToast = useToast();
   const [loginPrompt, setLoginPrompt] = useState(null);
+  const [reactionMotion, setReactionMotion] = useState(null);
   const loginTrigger = useRef(null);
   const mutationKey = ["project-reaction", projectId];
   const isChanging = useIsMutating({ mutationKey, exact: true }) > 0;
-  const countKey = ["project-like-count", projectId];
+  const countKey = projectLikeCountQueryKey(projectId);
   const { data: cachedLikeCount } = useQuery({ queryKey: countKey, queryFn: skipToken });
   const count = cachedLikeCount ?? likeCount;
   const userId = user?.userId ?? user?.id;
   const enabled = status === "authenticated" && Boolean(userId);
-  const queryKey = [...projectMyStateScopeKey(userId), projectId];
+  const queryKey = projectMyStateQueryKey(userId, projectId);
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => getProjectMyState(projectId, signal),
@@ -41,7 +83,13 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   const myState = enabled ? query.data : undefined;
   const currentSessionUser = () => queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user;
 
-  const reaction = useMutation({
+  useEffect(() => {
+    if (!reactionMotion) return;
+    const timer = setTimeout(() => setReactionMotion(null), 240);
+    return () => clearTimeout(timer);
+  }, [reactionMotion]);
+
+  const { mutate: submitReaction } = useMutation({
     mutationKey,
     mutationFn: updateProjectReaction,
     onMutate: async ({ reaction, active, stateKey, sessionUser }) => {
@@ -52,6 +100,11 @@ export default function ProjectReactionState({ projectId, likeCount }) {
       const previousCount = queryClient.getQueryData(countKey) ?? likeCount;
       const field = reaction === "like" ? "isLiked" : "isBookmarked";
       if (!previousState) return;
+      setReactionMotion(previous => ({
+        reaction,
+        name: active ? reaction + "-add" : "remove",
+        sequence: (previous?.sequence ?? 0) + 1,
+      }));
       queryClient.setQueryData(stateKey, { ...previousState, [field]: active });
       if (reaction === "like" && previousState.isLiked !== active) {
         queryClient.setQueryData(countKey, Math.max(0, previousCount + (active ? 1 : -1)));
@@ -63,6 +116,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
         queryClient.setQueryData(countKey, previous.previousCount);
       }
       if (sessionUser !== currentSessionUser()) return;
+      setReactionMotion(current => current?.reaction === reaction ? null : current);
       if (previous) queryClient.setQueryData(stateKey, previous.previousState);
       const label = reaction === "like" ? "좋아요" : "북마크";
       showToast(`${label} 변경에 실패했습니다`, { tone: "error" });
@@ -87,6 +141,22 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   const formattedCount = count.toLocaleString("ko-KR");
   const disabled = isChanging || (status !== "unauthenticated" && !myState);
 
+  useEffect(() => {
+    if (!enabled || !myState || isChanging) return;
+
+    const kind = consumeReactionIntent(projectId);
+    if (!kind || (kind === "like" ? myState.isLiked : myState.isBookmarked)) return;
+
+    submitReaction({
+      id: projectId,
+      reaction: kind,
+      active: true,
+      scope: { status, userId },
+      stateKey: projectMyStateQueryKey(userId, projectId),
+      sessionUser: user,
+    });
+  }, [enabled, isChanging, myState, projectId, status, submitReaction, user, userId]);
+
   function toggle(kind, trigger) {
     if (disabled) return;
     if (status === "unauthenticated") {
@@ -95,7 +165,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
       return;
     }
     const active = !(kind === "like" ? myState.isLiked : myState.isBookmarked);
-    reaction.mutate({
+    submitReaction({
       id: projectId,
       reaction: kind,
       active,
@@ -118,22 +188,23 @@ export default function ProjectReactionState({ projectId, likeCount }) {
         onLogin={() => {
           loginTrigger.current = null;
           setLoginPrompt(null);
-          const { pathname, search, hash } = window.location;
-          router.push(buildLoginHref(pathname + search + hash));
+          if (status === "unauthenticated" && loginPrompt) {
+            router.push(buildReactionLoginHref(projectId, loginPrompt));
+          }
         }}
       />
       <button
         className={styles.reactionButton} type="button" aria-label={`좋아요 ${formattedCount}개`}
         aria-pressed={isLiked} disabled={disabled} onClick={event => toggle("like", event.currentTarget)}
       >
-        <Image src={isLiked ? "/ic-heart.svg" : "/ic-heart-outline.svg"} width={24} height={24} alt="" unoptimized />
+        <ReactionIcon kind="like" active={isLiked} motion={reactionMotion} unoptimized />
         {formattedCount}
       </button>
       <button
         className={styles.reactionButton} type="button" aria-label="북마크"
         aria-pressed={isBookmarked} disabled={disabled} onClick={event => toggle("bookmark", event.currentTarget)}
       >
-        <Image src={isBookmarked ? "/ic-bookmark.svg" : "/ic-bookmark-outline.svg"} width={24} height={24} alt="" unoptimized />
+        <ReactionIcon kind="bookmark" active={isBookmarked} motion={reactionMotion} unoptimized />
       </button>
     </>
   );
