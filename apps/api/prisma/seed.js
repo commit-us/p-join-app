@@ -33,7 +33,7 @@ function projectId(number) {
 
 const projectDetails = [
   { title: "스터디 모집 보드", description: "주제별 스터디를 만들고 함께 공부할 팀원을 모집합니다.", recruitmentTarget: 5 },
-  { title: "스터디 출석 기록", description: "모임별 출석과 지난 참여 기록을 달력으로 확인합니다.", recruitmentTarget: 0 },
+  { title: "스터디 출석 기록", description: "모임별 출석과 지난 참여 기록을 달력으로 확인합니다.", recruitmentTarget: 2 },
   {
     title: "스터디 회고 노트",
     description: "매주 배운 내용과 다음 주 목표를 팀원들과 정리합니다.",
@@ -63,12 +63,18 @@ const projectDetails = [
   {
     title: "과제 알림 도구",
     description: "제출 일정과 남은 과제를 모아 마감일 순서대로 살펴봅니다.",
-    recruitmentTarget: 1,
+    recruitmentTarget: 2,
     recruitmentEndDate: projectDate(1),
     collaborationLinks: [{ title: "과제 일정표", url: "https://example.test/tasks/calendar" }],
   },
-  { title: "점심 메뉴 투표", description: "함께 먹을 점심 메뉴 후보를 모으고 팀원들의 투표를 받습니다." },
-  { title: "여행 일정 공유", description: "여행 날짜별 일정과 방문할 장소를 일행과 공유합니다." },
+  { title: "점심 메뉴 투표", description: "함께 먹을 점심 메뉴 후보를 모으고 팀원들의 투표를 받습니다.", recruitmentTarget: 5 },
+  {
+    title: "여행 일정 공유",
+    description: "여행 날짜별 일정과 방문할 장소를 일행과 공유합니다.",
+    recruitmentTarget: 5,
+    recruitmentEndDate: projectDate(7),
+    recruitmentClosedAt: seedNow,
+  },
   { title: "습관 기록 도구", description: "반복할 습관을 정하고 날짜마다 실천 결과를 기록합니다." },
   { title: "일정", description: "일정을 같이 기록해" },
   {
@@ -134,7 +140,7 @@ const projects = projectDetails.map((details, index) => {
   const dayIndex = index === 20 || index === 40 ? index - 1 : index;
   const createdAt = new Date(projectDate(-dayIndex).getTime() - KOREA_OFFSET_MS);
   const revisedAt = Math.min(createdAt.getTime() + 6 * HOUR_MS, seedNow.getTime());
-  const updatedAt = index === 39 ? seedNow : index % 3 === 1 ? new Date(revisedAt) : createdAt;
+  const updatedAt = details.recruitmentClosedAt ?? (index === 39 ? seedNow : index % 3 === 1 ? new Date(revisedAt) : createdAt);
   return {
     id: projectId(index + 1),
     ownerId: userId((index + 1) % ACTIVE_USER_COUNT + 1),
@@ -227,11 +233,63 @@ async function seed() {
     ["React", "TypeScript", "Node.js", "Express", "PostgreSQL"],
     ["React", "TypeScript", "Next.js", "Tailwind CSS", "Node.js", "Express", "PostgreSQL", "Redis", "Docker", "GitHub Actions"],
   ];
-  const memberships = projects.map(({ id, ownerId, createdAt }) => ({
-    projectId: id,
-    userId: ownerId,
-    joinedAt: createdAt,
+  const additionalMembers = new Map([
+    [projectId(2), [1, 2]], // 목표 인원 도달
+    [projectId(6), [1, 2, 3]], // 목표 인원 초과
+    [projectId(7), [1, 2]], // 일부 모집
+    [projectId(8), [3, 4]], // 수동 모집 마감
+  ]);
+  const memberships = projects.flatMap(({ id, ownerId, createdAt }) => [
+    { projectId: id, userId: ownerId, joinedAt: createdAt },
+    ...(additionalMembers.get(id) ?? []).map((number) => ({
+      projectId: id,
+      userId: userId(number),
+      joinedAt: seedNow,
+    })),
+  ]);
+
+  const featuredProjectSelections = [
+    { userNumber: 2, repositories: [{ name: "study-board", language: "JavaScript" }] },
+    {
+      userNumber: 3,
+      repositories: [
+        { name: "attendance-tracker", language: "TypeScript" },
+        { name: "shared-calendar", language: "JavaScript" },
+        { name: "study-notes" },
+      ],
+    },
+    { userNumber: 4, repositories: [] },
+    {
+      userNumber: 5,
+      repositories: [
+        { name: "expired-verification", verificationExpired: true },
+        { name: "unavailable-repository", unavailable: true },
+      ],
+    },
+  ];
+  const githubAccounts = featuredProjectSelections.map(({ userNumber }) => ({
+    id: `741548c8-ebf6-4e64-a2a5-${String(userNumber).padStart(12, "0")}`,
+    userId: userId(userNumber),
+    provider: "GITHUB",
+    providerUserId: `seed-github-user-${userNumber}`,
+    providerLogin: `pjoin-seed-user${userNumber}`,
+    status: "CONNECTED",
+    connectedAt: seedNow,
   }));
+  const githubRepositories = featuredProjectSelections.flatMap(({ repositories }, accountIndex) => {
+    const { id: accountId, providerLogin } = githubAccounts[accountIndex];
+    return repositories.map(({ name, language, verificationExpired, unavailable }, position) => ({
+      accountId,
+      repositoryId: `seed-${name}`,
+      position,
+      name,
+      url: `https://github.com/${providerLogin}/${name}`,
+      language,
+      lastVerifiedAt: verificationExpired ? new Date(seedNow.getTime() - 25 * HOUR_MS) : seedNow,
+      nextCheckAt: projectDate(30),
+      unavailableAt: unavailable ? seedNow : null,
+    }));
+  });
 
   const { tableCount, inserted } = await prisma.$transaction(async (tx) => {
     const requiredNames = [...new Set(techStackSelections.flat())];
@@ -266,6 +324,8 @@ async function seed() {
     await tx.$executeRawUnsafe(`TRUNCATE TABLE ${identifiers} RESTART IDENTITY RESTRICT`);
 
     const userRows = await tx.user.createMany({ data: users });
+    const githubAccountRows = await tx.userExternalAccount.createMany({ data: githubAccounts });
+    const githubRepositoryRows = await tx.gitHubRepository.createMany({ data: githubRepositories });
     const projectRows = await tx.project.createMany({ data: projects });
     const projectTechStackRows = await tx.projectTechStack.createMany({ data: projectTechStacks });
     const memberRows = await tx.projectMember.createMany({ data: memberships });
@@ -276,6 +336,8 @@ async function seed() {
       tableCount: tables.length,
       inserted: {
         users: userRows.count,
+        githubAccounts: githubAccountRows.count,
+        githubRepositories: githubRepositoryRows.count,
         projects: projectRows.count,
         projectTechStacks: projectTechStackRows.count,
         projectMembers: memberRows.count,
