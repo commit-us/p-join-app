@@ -16,7 +16,7 @@ export default function AuthRouteGuard({ children }) {
   useEffect(() => {
     if (status !== "unauthenticated") return;
     if (signedOut) {
-      router.replace("/");
+      router.replace("/project");
       return;
     }
     const query = searchParams.toString();

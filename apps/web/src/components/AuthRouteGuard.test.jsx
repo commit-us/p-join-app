@@ -90,7 +90,7 @@ describe("AuthRouteGuard", () => {
     expect(await screen.findByText("private content")).toBeTruthy();
   });
 
-  test("returns to the home page after another tab signs out", async () => {
+  test("returns to the project list after another tab signs out", async () => {
     mocks.getCurrentUser
       .mockResolvedValueOnce({ data: { id: "user-1" } })
       .mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
@@ -101,7 +101,7 @@ describe("AuthRouteGuard", () => {
       key: AUTH_SESSION_CHANGE_KEY, newValue: "signed-out:another-tab",
     }));
 
-    await vi.waitFor(() => expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/"));
+    await vi.waitFor(() => expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/project"));
     expect(screen.queryByText("private content")).toBeNull();
   });
 
