@@ -1,5 +1,6 @@
 import { isCurrentReactionUser } from "./bookmark-cache.js";
 import { projectListLikesKey, projectListScopeKey } from "./project-list-query-keys.js";
+import { projectLikeCountQueryKey, projectMyStateQueryKey } from "./projects.js";
 
 const pendingReactionUpdates = new WeakMap();
 
@@ -62,4 +63,28 @@ async function applyProjectReactionCache(queryClient, { id, reaction, scope }, r
   if (reaction === "like") {
     await queryClient.invalidateQueries({ queryKey: projectListLikesKey(scope) });
   }
+}
+
+export async function updateProjectDetailReactionCache(queryClient, { id, reaction, scope }, result, sessionUser) {
+  if (!isCurrentReactionUser(queryClient, scope.userId, sessionUser)) return;
+
+  if (reaction === "like") queryClient.setQueryData(projectLikeCountQueryKey(id), result.likeCount);
+
+  const queryKey = projectMyStateQueryKey(scope.userId, id);
+  const filters = { queryKey, exact: true };
+  const cache = queryClient.getQueryCache();
+  const query = cache.find(filters);
+  if (!query) return;
+
+  // Prevent a detail request started before the save from restoring the previous selection.
+  await queryClient.cancelQueries(filters);
+  if (!isCurrentReactionUser(queryClient, scope.userId, sessionUser) || cache.find(filters) !== query) return;
+
+  if (!query.state.data) {
+    await queryClient.invalidateQueries(filters);
+    return;
+  }
+
+  const changes = reaction === "like" ? { isLiked: result.isLiked } : { isBookmarked: result.isBookmarked };
+  query.setState({ data: { ...query.state.data, ...changes } });
 }

@@ -5,6 +5,7 @@ import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from 
 import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../../../../components/auth-session";
 import { useToast } from "../../../../components/toast/ToastProvider";
+import { projectReactionMutationKey, updateBookmarkListCache } from "../../../../lib/api/bookmark-cache";
 import { getProjectMyState, projectLikeCountQueryKey, projectMyStateQueryKey, updateProjectReaction } from "../../../../lib/api/projects";
 import { buildLoginHref } from "../../../../lib/auth/navigation";
 import { AUTH_SESSION_QUERY_KEY } from "../../../../lib/auth/queries";
@@ -62,12 +63,17 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   const [loginPrompt, setLoginPrompt] = useState(null);
   const [reactionMotion, setReactionMotion] = useState(null);
   const loginTrigger = useRef(null);
-  const mutationKey = ["project-reaction", projectId];
-  const isChanging = useIsMutating({ mutationKey, exact: true }) > 0;
+  const userId = user?.userId ?? user?.id;
+  const mutationKey = projectReactionMutationKey(userId);
+  const reactionFilters = {
+    mutationKey,
+    exact: true,
+    predicate: ({ state: { variables } }) => variables?.id === projectId,
+  };
+  const isChanging = useIsMutating(reactionFilters) > 0;
   const countKey = projectLikeCountQueryKey(projectId);
   const { data: cachedLikeCount } = useQuery({ queryKey: countKey, queryFn: skipToken });
   const count = cachedLikeCount ?? likeCount;
-  const userId = user?.userId ?? user?.id;
   const enabled = status === "authenticated" && Boolean(userId);
   const queryKey = projectMyStateQueryKey(userId, projectId);
   const query = useQuery({
@@ -130,8 +136,14 @@ export default function ProjectReactionState({ projectId, likeCount }) {
         ? { isLiked: result.isLiked }
         : { isBookmarked: result.isBookmarked };
       queryClient.setQueryData(stateKey, current => current && { ...current, ...changes });
-      void updateProjectReactionCache(queryClient, variables, result, sessionUser).catch(error => {
-        console.error("Failed to update the project list cache", error);
+      const updates = [updateProjectReactionCache(queryClient, variables, result, sessionUser)];
+      if (reaction === "bookmark" && typeof result.isBookmarked === "boolean") {
+        updates.push(
+          updateBookmarkListCache(queryClient, variables.scope.userId, variables.id, result.isBookmarked, sessionUser),
+        );
+      }
+      void Promise.all(updates).catch(error => {
+        console.error("Failed to update project reaction caches", error);
       });
     },
   });
@@ -158,7 +170,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   }, [enabled, isChanging, myState, projectId, status, submitReaction, user, userId]);
 
   function toggle(kind, trigger) {
-    if (disabled) return;
+    if (disabled || queryClient.isMutating(reactionFilters)) return;
     if (status === "unauthenticated") {
       loginTrigger.current = trigger;
       setLoginPrompt(kind);

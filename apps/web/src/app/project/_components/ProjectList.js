@@ -17,9 +17,9 @@ import ProjectCardSkeleton from "./ProjectCardSkeleton";
 import skeletonStyles from "./ProjectCardSkeleton.module.css";
 import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
-import { fetchProjectListPage, prepareProjectListFirstPage, PROJECT_LIST_STALE_TIME_MS, updateProjectDetailReactionCache } from "./project-list-cache";
+import { fetchProjectListPage, prepareProjectListFirstPage, PROJECT_LIST_STALE_TIME_MS } from "./project-list-cache";
 import { bookmarkMutationFilters, projectReactionMutationKey, updateBookmarkListCache } from "../../../lib/api/bookmark-cache";
-import { updateProjectReactionCache } from "../../../lib/api/project-reaction-cache";
+import { updateProjectDetailReactionCache, updateProjectReactionCache } from "../../../lib/api/project-reaction-cache";
 
 const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";

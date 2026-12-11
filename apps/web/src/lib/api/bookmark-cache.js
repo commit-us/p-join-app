@@ -57,11 +57,11 @@ export async function updateBookmarkListCache(queryClient, userId, projectId, is
   const query = cache.find(filters);
   if (!query) return;
 
+  const otherBookmarkPending = queryClient.isMutating(bookmarkMutationFilters(userId)) > 1;
   await queryClient.cancelQueries(filters);
   if (!isCurrentReactionUser(queryClient, userId, sessionUser) || cache.find(filters) !== query) return;
 
   const previous = updateBookmarkListItem(query, projectId, isBookmarked);
-  const otherBookmarkPending = queryClient.isMutating(bookmarkMutationFilters(userId)) > 1;
   if (!otherBookmarkPending && (!query.state.data || (isBookmarked && previous === undefined))) {
     // A new card and its pagination position come from the server.
     await queryClient.resetQueries(filters);

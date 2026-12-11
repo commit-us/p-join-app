@@ -1,9 +1,10 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { meBookmarksQueryKey } from "../../../../lib/api/bookmark-cache";
 import { projectListQueryKey } from "../../../../lib/api/project-list-query-keys";
 import { projectLikeCountQueryKey, projectMyStateQueryKey } from "../../../../lib/api/projects";
-import { updateProjectDetailReactionCache } from "../../_components/project-list-cache";
+import { updateProjectDetailReactionCache } from "../../../../lib/api/project-reaction-cache";
 import { AUTH_SESSION_QUERY_KEY } from "../../../../lib/auth/queries";
 import QueryProvider, { createQueryClient } from "../../../../providers/QueryProvider";
 import ProjectReactionState from "./ProjectReactionState";
@@ -220,4 +221,35 @@ test("cancels a detail read started before the list save", async () => {
   finishOldRead(staleState);
   await oldRead;
   expect(client.getQueryData(stateKey)).toEqual({ isLiked: true, isBookmarked: false });
+});
+
+test("updates the cached dashboard bookmarks after removing a bookmark in the detail", async () => {
+  const client = createQueryClient();
+  const projectId = "project-1";
+  const bookmarkKey = meBookmarksQueryKey(sessionUser.userId);
+  client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: sessionUser, expired: false });
+  client.setQueryData(projectMyStateQueryKey(sessionUser.userId, projectId), {
+    isLiked: false,
+    isBookmarked: true,
+  });
+  client.setQueryData(bookmarkKey, {
+    pages: [{ data: [{ projectId }, { projectId: "project-2" }], meta: { nextCursor: null } }],
+    pageParams: [null],
+  });
+  saveReaction.mockResolvedValueOnce({ isBookmarked: false });
+
+  render(
+    <QueryProvider client={client}>
+      <ProjectReactionState projectId={projectId} likeCount={0} />
+    </QueryProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "북마크" }));
+  await waitFor(() => {
+    expect(client.getQueryData(bookmarkKey).pages[0].data).toEqual([
+      { projectId, isBookmarked: false }, { projectId: "project-2" },
+    ]);
+    expect(client.getQueryState(bookmarkKey).isInvalidated).toBe(true);
+    expect(screen.getByRole("button", { name: "북마크" }).disabled).toBe(false);
+  });
 });

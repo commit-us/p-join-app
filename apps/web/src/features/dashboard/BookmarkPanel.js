@@ -14,7 +14,7 @@ import {
   projectReactionMutationKey,
   updateBookmarkListItem,
 } from "../../lib/api/bookmark-cache";
-import { updateProjectReactionCache } from "../../lib/api/project-reaction-cache";
+import { updateProjectDetailReactionCache, updateProjectReactionCache } from "../../lib/api/project-reaction-cache";
 import { updateProjectReaction } from "../../lib/api/projects";
 import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
 import DashboardListError from "./DashboardListError";
@@ -101,6 +101,7 @@ function BookmarkCard({ project, today, userId, queryKey, retainProject }) {
       }
       await Promise.all([
         refreshBookmarks,
+        updateProjectDetailReactionCache(queryClient, variables, result, context.sessionUser),
         updateProjectReactionCache(queryClient, variables, result, context.sessionUser),
       ]);
     },
