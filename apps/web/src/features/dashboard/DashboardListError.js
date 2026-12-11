@@ -10,7 +10,7 @@ const errorTitles = {
 export default function DashboardListError({ tab, onRetry, isRetrying = false }) {
   return (
     <div className={styles.emptyState}>
-      <span className={`${styles.emptyIcon} ${styles.errorIcon}`} aria-hidden="true">
+      <span className={styles.emptyIcon} aria-hidden="true">
         <Image src="/ic-alert-circle.svg" alt="" width={24} height={24} />
       </span>
       <div role="alert"><h2>{errorTitles[tab]}</h2></div>

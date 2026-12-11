@@ -278,10 +278,6 @@
   line-height: 1.3;
 }
 
-.errorIcon {
-  background: var(--color-accent-10);
-}
-
 .primaryButton,
 .secondaryButton {
   display: inline-flex;

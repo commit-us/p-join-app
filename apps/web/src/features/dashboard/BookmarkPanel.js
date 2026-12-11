@@ -152,6 +152,7 @@ export default function BookmarkPanel({ children }) {
 
 function BookmarkList({ children, userId }) {
   const listEndRef = useRef(null);
+  const hasScrolled = useRef(false);
   const [retainedProjectIds, setRetainedProjectIds] = useState(() => new Set());
   const queryClient = useQueryClient();
   const isUpdatingBookmarks = useIsMutating(bookmarkMutationFilters(userId)) > 0;
@@ -185,11 +186,19 @@ function BookmarkList({ children, userId }) {
   }
 
   useEffect(() => {
+    function recordScroll() {
+      hasScrolled.current = true;
+    }
+
+    window.addEventListener("scroll", recordScroll, { passive: true });
+    return () => window.removeEventListener("scroll", recordScroll);
+  }, []);
+
+  useEffect(() => {
     const listEnd = listEndRef.current;
     if (!listEnd || !hasNextPage || isFetching || isFetchNextPageError || isUpdatingBookmarks) return;
 
     const scrollRoot = document.scrollingElement ?? document.documentElement;
-    let hasScrolled = false;
     let requested = false;
 
     function loadIfNeeded() {
@@ -197,26 +206,21 @@ function BookmarkList({ children, userId }) {
 
       const canScroll = scrollRoot.scrollHeight > scrollRoot.clientHeight;
       const nearListEnd = listEnd.getBoundingClientRect().top <= scrollRoot.clientHeight + LOAD_AHEAD_PX;
-      if (canScroll && (!hasScrolled || !nearListEnd)) return;
+      if (canScroll && (!hasScrolled.current || !nearListEnd)) return;
 
       requested = true;
       void fetchNextPage({ cancelRefetch: false });
     }
 
-    function handleScroll() {
-      hasScrolled = true;
-      loadIfNeeded();
-    }
-
     const observer = new IntersectionObserver(loadIfNeeded, { rootMargin: `0px 0px ${LOAD_AHEAD_PX}px 0px` });
     observer.observe(listEnd);
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("scroll", loadIfNeeded, { passive: true });
     window.addEventListener("resize", loadIfNeeded);
     loadIfNeeded();
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("scroll", loadIfNeeded);
       window.removeEventListener("resize", loadIfNeeded);
     };
   }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, isUpdatingBookmarks, queryClient, userId]);
