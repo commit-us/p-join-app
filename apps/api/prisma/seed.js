@@ -1,5 +1,6 @@
 import { hashPassword } from "../src/auth/password.js";
 import { prisma } from "../src/db/client.js";
+import { requireLocalSeedDatabase, resetSeedTables } from "./seed-reset.js";
 
 const TEST_PASSWORD = "00000000";
 const ACTIVE_USER_COUNT = 8;
@@ -182,14 +183,7 @@ const likes = [
 })));
 
 async function seed() {
-  const databaseUrl = URL.parse(process.env.DATABASE_URL ?? "");
-  const databaseHost = databaseUrl?.hostname;
-  if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(databaseHost)) {
-    throw new Error("시드는 로컬 개발 DB에서 실행해 주세요.");
-  }
-  if ((databaseUrl.searchParams.get("schema") ?? "public") !== "public") {
-    throw new Error("시드 초기화는 로컬 DB의 public 스키마를 대상으로 합니다.");
-  }
+  requireLocalSeedDatabase();
 
   const users = await Promise.all(Array.from({ length: ACTIVE_USER_COUNT }, async (_, index) => {
     const number = index + 1;
@@ -310,18 +304,7 @@ async function seed() {
       })),
     );
 
-    const tables = await tx.$queryRaw`
-      SELECT format('%I.%I', schemaname, tablename) AS identifier
-      FROM pg_catalog.pg_tables
-      WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', 'tech_stacks')
-      ORDER BY tablename
-    `;
-    if (tables.length === 0) {
-      throw new Error("초기화할 앱 테이블이 없습니다. 먼저 마이그레이션을 적용해 주세요.");
-    }
-    // PostgreSQL quotes each identifier. RESTRICT keeps the truncate within this table list.
-    const identifiers = tables.map(({ identifier }) => identifier).join(", ");
-    await tx.$executeRawUnsafe(`TRUNCATE TABLE ${identifiers} RESTART IDENTITY RESTRICT`);
+    const tableCount = await resetSeedTables(tx);
 
     const userRows = await tx.user.createMany({ data: users });
     const githubAccountRows = await tx.userExternalAccount.createMany({ data: githubAccounts });
@@ -333,7 +316,7 @@ async function seed() {
     const likeRows = await tx.like.createMany({ data: likes });
 
     return {
-      tableCount: tables.length,
+      tableCount,
       inserted: {
         users: userRows.count,
         githubAccounts: githubAccountRows.count,

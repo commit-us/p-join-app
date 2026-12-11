@@ -14,6 +14,7 @@
     "validate": "prisma validate",
     "migrate:dev": "prisma migrate dev",
     "seed": "prisma db seed",
+    "seed:demo": "node prisma/seed-demo.js",
     "studio": "prisma studio",
     "accounts:purge": "node src/scripts/purge-withdrawn-accounts.js"
   },
