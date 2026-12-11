@@ -11,7 +11,7 @@ import { ApiError } from "./errors.js";
 import { createGitHubClient } from "./github/client.js";
 import { createGitHubRouter } from "./github/routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
-import { createProjectsRouter } from "./projects/routes.js";
+import { createParticipatingProjectsRouter, createProjectsRouter } from "./projects/routes.js";
 import { searchTechStacks } from "./tech-stacks/search.js";
 import { createUsersRouter } from "./users/routes.js";
 import { parseTrustProxy } from "./config.js";
@@ -44,6 +44,7 @@ export function createApp({ prisma, storage, publicUploads, github = createGitHu
   app.use("/api/users/me/github", createGitHubRouter(prisma, github, csrf.requireCsrf, context));
   app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
+  app.use("/api/me/projects", createParticipatingProjectsRouter(prisma, context));
 
   app.use("/api", bookmarksRouter, likesRouter);
 
