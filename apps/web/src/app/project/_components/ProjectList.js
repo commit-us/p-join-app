@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startTransition, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ApiPageErrorState } from "../../../components/page-error-state";
+import { classifyPageError, PAGE_ERROR_KIND } from "../../../lib/api/page-error";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
 import { projectListQueryKey } from "../../../lib/api/project-list-query-keys";
@@ -40,6 +42,11 @@ function readConditions(params) {
   const status = params.get("recruitmentStatus");
   const recruitmentStatus = status === "open" || status === "closed" ? status : "all";
   return { q, selected, sort, recruitmentStatus };
+}
+
+function isServiceError(error) {
+  const kind = classifyPageError(error);
+  return kind === PAGE_ERROR_KIND.NETWORK || kind === PAGE_ERROR_KIND.TEMPORARY;
 }
 
 function applyPendingReaction(project, pending) {
@@ -86,13 +93,6 @@ export default function ProjectList() {
   const previewTechnologyRetry = process.env.NODE_ENV === "development" && params.get("previewTechRetry") === "1";
   const showTechnologyRetry = previewTechnologyRetry ||
     (!technologies.data && (technologiesFailed || technologies.errorUpdatedAt > 0));
-  const lastTechnologyErrorAt = useRef(null);
-  useEffect(() => {
-    if (!technologiesFailed || lastTechnologyErrorAt.current === technologies.errorUpdatedAt) return;
-    lastTechnologyErrorAt.current = technologies.errorUpdatedAt;
-    showToast("기술 스택을 불러오지 못했습니다.", { tone: "error" });
-  }, [showToast, technologies.errorUpdatedAt, technologiesFailed]);
-
   const technologyIdsByName = new Map(technologies.data?.map(({ name, techStackId }) => [name, techStackId]));
   const technologyIds = selected.map(name => technologyIdsByName.get(name) ?? null);
   const waitingForTechnologies = selected.length > 0 && technologies.isPending;
@@ -112,6 +112,19 @@ export default function ProjectList() {
     staleTime: PROJECT_LIST_STALE_TIME_MS,
     gcTime: 3 * 60_000,
   });
+
+  const initialLoadError = queryEnabled && projects.isError && !projects.data ? projects.error : null;
+  const blockingError = isServiceError(initialLoadError) ? initialLoadError
+    : (status === "unavailable" && unavailableSelection && isServiceError(technologies.error) ? technologies.error : null);
+  const deferTechnologyToast = status === "checking" ||
+    (queryEnabled && projects.isPending);
+  const lastTechnologyErrorAt = useRef(null);
+  useEffect(() => {
+    if (blockingError || deferTechnologyToast || !technologiesFailed ||
+        lastTechnologyErrorAt.current === technologies.errorUpdatedAt) return;
+    lastTechnologyErrorAt.current = technologies.errorUpdatedAt;
+    showToast("기술 스택을 불러오지 못했습니다.", { tone: "error" });
+  }, [blockingError, deferTechnologyToast, showToast, technologies.errorUpdatedAt, technologiesFailed]);
 
   const tail = useRef(null);
   const scrollIntent = useRef({ key: null, movedDown: false });
@@ -358,8 +371,25 @@ export default function ProjectList() {
   const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
+  if (blockingError) {
+    return (
+      <ApiPageErrorState
+        error={blockingError}
+        onRetry={() => Promise.all([
+          status === "unavailable" && retrySession({ cancelRefetch: false }),
+          technologiesFailed && technologies.refetch({ cancelRefetch: false }),
+          queryEnabled && projects.refetch({ cancelRefetch: false }),
+        ])}
+      />
+    );
+  }
+
   return (
-    <>
+    <main className={styles.page}>
+      <div className={styles.intro}>
+        <h1>팀 프로젝트를 찾아보세요</h1>
+        <p>관심 있는 프로젝트를 둘러보고, 함께 만들 팀원을 만나보세요.</p>
+      </div>
       <LoginPromptDialog reaction={status === "unauthenticated" ? loginPrompt?.kind : undefined} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
       <ProjectListToolbar
         sort={sort}
@@ -464,6 +494,6 @@ export default function ProjectList() {
           )}
         </div>
       </div>
-    </>
+    </main>
   );
 }
