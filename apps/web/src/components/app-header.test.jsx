@@ -56,6 +56,22 @@ afterEach(() => {
 });
 
 describe("AppHeader", () => {
+  test("waits for the session before showing project navigation", async () => {
+    let resolveSession;
+    mocks.getCurrentUser.mockReturnValue(new Promise((resolve) => {
+      resolveSession = resolve;
+    }));
+    renderHeader();
+
+    expect(screen.getByRole("link", { name: "P Join 홈" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "프로젝트 탐색" })).toBeNull();
+
+    resolveSession({ data: { id: "user-1", nickname: "민지" } });
+    const navigation = await screen.findByRole("navigation", { name: "주요 메뉴" });
+    expect(within(navigation).getByRole("link", { name: "프로젝트 탐색" })).toBeTruthy();
+    expect(within(navigation).getByRole("link", { name: "내 프로젝트" })).toBeTruthy();
+  });
+
   test("uses the shared session user in one authenticated header", async () => {
     mocks.pathname = "/login";
     mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });

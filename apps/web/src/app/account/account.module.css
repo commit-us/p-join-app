@@ -57,6 +57,7 @@
 }
 
 .grid {
+  --settings-card-gap: 20px;
   display: grid;
   grid-template-columns: minmax(0, 600px) minmax(0, 616px);
   gap: 24px;
@@ -91,7 +92,7 @@
 }
 
 .techStackCard > p {
-  margin: 4px 0 12px;
+  margin: 8px 0 12px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
 }
@@ -99,13 +100,7 @@
 .settingsColumn {
   display: grid;
   align-content: start;
-  gap: 20px;
-}
-
-@media (width > 900px) {
-  .securityColumn:has(.githubCard) {
-    grid-template-rows: auto 1fr;
-  }
+  gap: var(--settings-card-gap);
 }
 
 .portfolioCard {
@@ -114,7 +109,6 @@
 }
 
 .withdrawalFooter {
-  grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
 }
@@ -218,7 +212,6 @@
 
 .securityCard {
   min-height: 0;
-  align-self: start;
   padding: 24px;
   padding-inline: 16px;
 }
@@ -508,6 +501,32 @@
   overflow-wrap: anywhere;
 }
 
+@media (width > 900px) {
+  .grid {
+    --profile-card-min-height: 320px;
+    --portfolio-card-min-height: 100px;
+    --tech-stack-card-min-height: 148px;
+  }
+
+  .profileCard,
+  .securityCard {
+    min-height: var(--profile-card-min-height);
+  }
+
+  .portfolioCard,
+  .githubCard {
+    min-height: var(--portfolio-card-min-height);
+  }
+
+  .techStackCard {
+    min-height: var(--tech-stack-card-min-height);
+  }
+
+  .githubCard:has(.githubProjects) {
+    min-height: calc(var(--portfolio-card-min-height) + var(--settings-card-gap) + var(--tech-stack-card-min-height));
+  }
+}
+
 .githubHeader,
 .githubFooter,
 .githubDisconnect {
@@ -542,6 +561,10 @@
 
 .githubHeader p {
   margin: 4px 0 0;
+}
+
+.githubHeader h2 + p {
+  margin-block-start: 8px;
 }
 
 .githubHeader p,
