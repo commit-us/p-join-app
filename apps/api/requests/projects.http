@@ -1,0 +1,21 @@
+@baseUrl = http://localhost:4000
+@keyword = React
+@techStackId = REPLACE_WITH_EXISTING_TECH_STACK_UUID
+
+### 공개 프로젝트 목록 · 200 data.items, data.nextCursor
+GET {{baseUrl}}/api/projects
+
+### 프로젝트명 검색 · 200 data.items
+GET {{baseUrl}}/api/projects?q={{keyword}}
+
+### 기술 스택 필터 · 200 data.items
+GET {{baseUrl}}/api/projects?techStackIds={{techStackId}}
+
+### 기술 스택 카탈로그 · 200 data.items
+GET {{baseUrl}}/api/tech-stacks
+
+### 좋아요순 목록 · 200
+GET {{baseUrl}}/api/projects?sort=likeCount_desc
+
+### 지원하지 않는 정렬 · 400 INVALID_QUERY
+GET {{baseUrl}}/api/projects?sort=invalid

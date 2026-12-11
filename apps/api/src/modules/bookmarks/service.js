@@ -15,7 +15,14 @@ export async function listBookmarks(prisma, { userId, limit, cursor }) {
     select: {
       projectId: true,
       createdAt: true,
-      project: { select: { title: true } },
+      project: {
+        select: {
+          title: true,
+          description: true,
+          lifecycleStatus: true,
+          recruitmentEndDate: true,
+        },
+      },
     },
     take: limit + 1,
   });
@@ -23,6 +30,9 @@ export async function listBookmarks(prisma, { userId, limit, cursor }) {
   const items = page.map(({ projectId, createdAt, project }) => ({
     projectId,
     title: project.title,
+    description: project.description,
+    lifecycleStatus: project.lifecycleStatus,
+    recruitmentEndAt: project.recruitmentEndDate?.toISOString().slice(0, 10) ?? null,
     bookmarkedAt: createdAt,
   }));
 

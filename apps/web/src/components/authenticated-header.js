@@ -3,8 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { MY_PROJECTS_PATH } from "../features/project-management/project-api";
+import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
 import NotificationPanel from "./notification-panel";
+
+const DASHBOARD_PATH = "/dashboard";
 
 function profileInitial(nickname = "") {
   return [...nickname.trim()][0] ?? "P";
@@ -14,29 +18,38 @@ function isPathActive(pathname, prefix) {
   return pathname === prefix || Boolean(pathname?.startsWith(`${prefix}/`));
 }
 
-export default function AuthenticatedHeader({ avatarUrl = null, nickname = "" }) {
+export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", loggingOut, onLogout }) {
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
-  const myProjectsActive = isPathActive(pathname, "/admin/project");
+  const dashboardActive = pathname === DASHBOARD_PATH;
+  const myProjectsActive = isPathActive(pathname, MY_PROJECTS_PATH);
   const accountActive = pathname === "/account";
 
   return (
     <header className={styles.header}>
       <div className={styles.headerInner}>
-        <Link className={styles.logo} href="/" aria-label="P Join 홈">
+        <Link className={styles.logo} href="/project" onNavigate={notifyProjectListReentry} aria-label="P Join 홈">
           <Image src="/pjoin-logo.png" width={120} height={40} alt="P Join" priority />
         </Link>
         <nav className={styles.navigation} aria-label="주요 메뉴">
           <Link
             className={exploreActive ? styles.active : undefined}
             href="/project"
+            onNavigate={notifyProjectListReentry}
             aria-current={exploreActive ? "page" : undefined}
           >
             프로젝트 탐색
           </Link>
           <Link
+            className={dashboardActive ? styles.active : undefined}
+            href={DASHBOARD_PATH}
+            aria-current={dashboardActive ? "page" : undefined}
+          >
+            대시보드
+          </Link>
+          <Link
             className={myProjectsActive ? styles.active : undefined}
-            href="/admin/project"
+            href={MY_PROJECTS_PATH}
             aria-current={myProjectsActive ? "page" : undefined}
           >
             내 프로젝트
@@ -52,6 +65,19 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "" })
               ? <Image src={avatarUrl} width={40} height={40} unoptimized alt="" />
               : profileInitial(nickname)}
           </Link>
+          <button
+            className={styles.logout}
+            type="button"
+            aria-label="로그아웃"
+            disabled={loggingOut}
+            onClick={onLogout}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 17v3H4V4h6v3m5 1 4 4-4 4m4-4H8" />
+            </svg>
+            <span className={styles.logoutTooltip} aria-hidden="true">로그아웃</span>
+          </button>
         </nav>
       </div>
     </header>

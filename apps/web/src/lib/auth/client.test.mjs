@@ -134,6 +134,20 @@ describe("authentication client", () => {
     }));
   });
 
+  test("passes an abort signal to the current profile request", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: { id: "user-1", nickname: "테스터" },
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getProfile({ signal: controller.signal });
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/users/me", expect.objectContaining({
+      signal: controller.signal,
+    }));
+  });
+
   test("uploads an avatar as multipart data without setting its content type", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {

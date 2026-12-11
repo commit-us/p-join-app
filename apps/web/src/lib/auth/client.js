@@ -10,7 +10,7 @@ async function csrfToken() {
   return token;
 }
 
-async function authenticatedMutation(path, body, { method = "POST" } = {}) {
+export async function authenticatedMutation(path, body, { method = "POST" } = {}) {
   const token = await csrfToken();
   const headers = { "X-CSRF-Token": token };
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
@@ -52,8 +52,8 @@ export function getCurrentUser({ notifyOnUnauthenticated = true } = {}) {
   return apiRequest(API_PATHS.me, { cache: "no-store" }, { notifyOnUnauthenticated });
 }
 
-export function getProfile() {
-  return apiRequest(API_PATHS.profile, { cache: "no-store" });
+export function getProfile({ signal } = {}) {
+  return apiRequest(API_PATHS.profile, { cache: "no-store", signal });
 }
 
 export function updateProfile(profile) {
@@ -72,4 +72,24 @@ export function changePassword(currentPassword, newPassword) {
     { currentPassword, newPassword },
     { method: "PATCH" },
   );
+}
+
+export function getWithdrawalStatus({ signal } = {}) {
+  return apiRequest("/api/auth/withdrawal", { cache: "no-store", signal });
+}
+
+export function withdrawAccount(deleteProjectIds = []) {
+  return authenticatedMutation("/api/auth/withdrawal", { deleteProjectIds });
+}
+
+export function getMembershipSettings(projectId, { signal } = {}) {
+  return apiRequest(`/api/projects/${encodeURIComponent(projectId)}/membership`, { cache: "no-store", signal });
+}
+
+export function updateMembership(projectId, action, targetId) {
+  const projectPath = `/api/projects/${encodeURIComponent(projectId)}`;
+  if (action === "leave") {
+    return authenticatedMutation(`${projectPath}/members/me`, undefined, { method: "DELETE" });
+  }
+  return authenticatedMutation(`${projectPath}/owner`, { newOwnerId: targetId }, { method: "PUT" });
 }

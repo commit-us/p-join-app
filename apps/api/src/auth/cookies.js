@@ -1,5 +1,6 @@
 export const SESSION_COOKIE_NAME = "pjoin_session";
 export const CSRF_COOKIE_NAME = "pjoin_csrf";
+export const GOOGLE_OAUTH_COOKIE_PREFIX = "pjoin_google_oauth_";
 
 export function parseCookies(header = "") {
   const cookies = {};
@@ -62,5 +63,32 @@ export function clearCsrfCookie(request, response) {
   response.clearCookie(CSRF_COOKIE_NAME, {
     ...baseCookieOptions(request),
     httpOnly: false,
+  });
+}
+
+export function googleOauthCookieName(state) {
+  return typeof state === "string" && /^[A-Za-z0-9_-]{43}$/.test(state)
+    ? `${GOOGLE_OAUTH_COOKIE_PREFIX}${state}`
+    : null;
+}
+
+export function setGoogleOauthCookie(request, response, state, value) {
+  const name = googleOauthCookieName(state);
+  if (!name) throw new TypeError("Invalid Google OAuth state");
+  response.cookie(name, value, {
+    ...baseCookieOptions(request),
+    httpOnly: true,
+    maxAge: 10 * 60 * 1000,
+    path: "/api/auth/google/callback",
+  });
+}
+
+export function clearGoogleOauthCookie(request, response, state) {
+  const name = googleOauthCookieName(state);
+  if (!name) return;
+  response.clearCookie(name, {
+    ...baseCookieOptions(request),
+    httpOnly: true,
+    path: "/api/auth/google/callback",
   });
 }

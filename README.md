@@ -44,7 +44,11 @@ npm install
 cp .env.example .env
 docker compose up -d postgres
 npm run db:generate
+npm run db:migrate
+npm run seed:tech-stacks --workspace=@pjoin/api
 ```
+
+시드는 초기 카탈로그 54개를 등록합니다. 대표 이름과 별칭으로 기술을 검색할 수 있습니다. 예를 들어 `JS`, `자바스크립트`, `자바 스크립트`는 모두 JavaScript를 찾습니다. 시드를 다시 실행하면 기존 키워드는 유지하고 누락된 별칭을 추가합니다. 54개 기술에 로고 또는 카탈로그용 배지를 등록합니다. [로고 출처](apps/web/public/tech-stacks/ATTRIBUTION.md)
 
 웹과 API는 각각 별도 터미널에서 실행합니다.
 
@@ -58,6 +62,8 @@ npm run dev:api
 운영 웹 빌드에는 localhost가 아닌 `API_INTERNAL_URL`을 반드시 지정합니다. 인증 화면 작업에서 로그인, 현재 세션 확인, 세션 만료 안내와 원래 화면 복귀를 제공하며, 로그아웃 트리거와 로그아웃 후 개인 상태 초기화는 공통 헤더 이슈 #4에서 연결합니다. 해당 연결 전에는 이슈 #43의 세션 종료 항목을 완료로 간주하지 않습니다.
 
 `docs/`는 [p-join-docs](https://github.com/commit-us/p-join-docs)의 특정 커밋을 가리킵니다. GitHub의 `docs @ <커밋 해시>`에서 앱이 사용하는 문서 버전을 확인할 수 있습니다.
+
+GitHub 계정 연결을 활성화하려면 [GitHub 대표 프로젝트 설계 및 운영 설정](apps/api/src/github/README.md)을 참고합니다.
 
 ## 처음 클론하기
 

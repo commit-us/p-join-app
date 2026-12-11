@@ -22,6 +22,14 @@ body {
   margin: 120px auto;
 }
 
+main.page[aria-live="polite"] {
+  margin-block: 64px 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+  text-align: center;
+}
+
 .eyebrow {
   margin: 0 0 16px;
   color: #666;

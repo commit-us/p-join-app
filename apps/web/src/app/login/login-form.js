@@ -28,7 +28,20 @@ export default function LoginForm() {
   const expired = searchParams.get("reason") === "expired";
   const signupSessionFailed = searchParams.get("reason") === "signup-session";
   const passwordChanged = searchParams.get("reason") === "password-changed";
+  const googleReason = searchParams.get("reason")?.startsWith("google-")
+    ? searchParams.get("reason")
+    : null;
+  const googleMessages = {
+    "google-cancelled": "Google 로그인이 취소되었습니다.",
+    "google-invalid": "Google 로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.",
+    "google-conflict": "이 이메일로 가입된 계정이 있습니다. 기존 로그인 방식을 이용해 주세요.",
+    "google-withdrawn": "탈퇴한 계정에 연결된 Google 계정입니다. 탈퇴 후 30일이 지나 개인정보 정리가 완료되면 다시 가입할 수 있습니다.",
+    "google-failed": "Google 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    "google-unavailable": "현재 Google 로그인을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    "google-account-unavailable": "이 Google 계정 연결은 현재 사용할 수 없습니다.",
+  };
   const signupHref = `/signup?${new URLSearchParams({ returnTo: destination })}`;
+  const googleHref = `/api/auth/google?${new URLSearchParams({ returnTo: destination })}`;
 
   useEffect(() => {
     if (signupSessionFailed) return;
@@ -47,7 +60,7 @@ export default function LoginForm() {
 
     try {
       const payload = await login(loginId, password);
-      setAuthenticatedUser(payload?.data ?? null);
+      await setAuthenticatedUser(payload?.data ?? null);
       router.replace(destination);
       router.refresh();
     } catch (requestError) {
@@ -78,6 +91,7 @@ export default function LoginForm() {
       {passwordChanged && (
         <p className={styles.sessionNotice}>비밀번호가 변경되었습니다. 다시 로그인해 주세요.</p>
       )}
+      {googleReason && <p className={styles.serviceError} role="alert">{googleMessages[googleReason]}</p>}
       {displayedServiceError && <p className={styles.serviceError} role="alert">{displayedServiceError}</p>}
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
@@ -135,10 +149,7 @@ export default function LoginForm() {
       </form>
 
       <p className={styles.or}>또는</p>
-      <button className={styles.googleButton} type="button" disabled title="준비 중인 기능입니다.">
-        Google로 계속하기
-        <span className={styles.soon}>준비 중</span>
-      </button>
+      <a className={styles.googleButton} href={googleHref}>Google로 계속하기</a>
       <p className={styles.signupPrompt}>계정이 없으신가요? <Link href={signupHref}>회원가입</Link></p>
     </section>
   );

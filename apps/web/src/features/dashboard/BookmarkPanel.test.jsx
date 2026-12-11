@@ -1,0 +1,79 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import BookmarkPanel from "./BookmarkPanel";
+import { apiRequest } from "../../lib/api/client";
+
+vi.mock("../../components/auth-session", () => ({ useAuthSession: () => ({ user: { id: "user-1" } }) }));
+vi.mock("../../components/toast/ToastProvider", () => ({ useToast: () => vi.fn() }));
+vi.mock("../../lib/api/client", async importOriginal => ({
+  ...await importOriginal(),
+  apiRequest: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+function page(projectId, nextCursor) {
+  return {
+    data: [{ projectId, title: projectId, lifecycleStatus: "active" }],
+    meta: { nextCursor },
+  };
+}
+
+test("keeps loading near the end after a scroll without requiring another scroll event", async () => {
+  const scrollRoot = document.scrollingElement ?? document.documentElement;
+  vi.spyOn(scrollRoot, "scrollHeight", "get").mockReturnValue(1200);
+  vi.spyOn(scrollRoot, "clientHeight", "get").mockReturnValue(600);
+  const bounds = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 900 });
+  vi.stubGlobal("IntersectionObserver", class {
+    observe() {}
+    disconnect() {}
+  });
+
+  apiRequest
+    .mockResolvedValueOnce(page("project-1", "second"))
+    .mockResolvedValueOnce(page("project-2", "third"))
+    .mockRejectedValueOnce(new Error("Failed to load the third page"));
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <BookmarkPanel>북마크 없음</BookmarkPanel>
+    </QueryClientProvider>,
+  );
+
+  try {
+    await screen.findByRole("link", { name: "project-1" });
+
+    fireEvent.scroll(window);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+
+    bounds.mockReturnValue({ top: 700 });
+    fireEvent.scroll(window);
+    await screen.findByRole("link", { name: "project-2" });
+    await screen.findByRole("alert");
+    expect(apiRequest.mock.calls.map(([url]) => url)).toEqual([
+      "/api/me/bookmarks?limit=6",
+      "/api/me/bookmarks?limit=6&cursor=second",
+      "/api/me/bookmarks?limit=6&cursor=third",
+    ]);
+
+    fireEvent.scroll(window);
+    expect(apiRequest).toHaveBeenCalledTimes(3);
+
+    apiRequest.mockResolvedValueOnce(page("project-3", null));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "다시 시도" })));
+    await screen.findByRole("link", { name: "project-3" });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(apiRequest).toHaveBeenCalledTimes(4);
+    expect(apiRequest.mock.calls[3][0]).toBe("/api/me/bookmarks?limit=6&cursor=third");
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});

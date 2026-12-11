@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="707" viewBox="0 0 1480 707" role="img" aria-labelledby="chart-title">
+<title id="chart-title">S08 · 내 프로젝트 /admin/project</title>
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#59718e"/></marker></defs>
+<rect width="1480" height="707" fill="#f4f7fb"/>
+<g font-family="Arial, Apple SD Gothic Neo, Malgun Gothic, sans-serif">
+<text x="56" y="60" font-size="32" font-weight="bold" fill="#142744">S08 · 내 프로젝트 /admin/project</text>
+<text x="57" y="90" font-size="16" fill="#52677e">P Join · 프로젝트 관리 API 흐름</text>
+<rect x="495" y="115" width="490" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="740" y="138" text-anchor="middle" font-size="17" fill="#142744">로그인 후 소유·참여 프로젝트 목록 조회</text>
+<text x="740" y="157" text-anchor="middle" font-size="14" fill="#142744">GET /api/me/projects?includeOwned=true</text>
+<text x="740" y="176" text-anchor="middle" font-size="14" fill="#142744">소유자 멤버십 행이 없어도 본인 소유 프로젝트 표시</text>
+<path d="M985 153 H1035" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="1035" y="115" width="390" height="76" rx="12" fill="#faecec" stroke="#ba7272"/>
+<text x="1230" y="148" text-anchor="middle" font-size="17" fill="#142744">401 · 로그인 필요</text>
+<text x="1230" y="167" text-anchor="middle" font-size="14" fill="#142744">UNAUTHENTICATED</text>
+<path d="M740 191 V231" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="231" width="490" height="76" rx="12" fill="#fff4d9" stroke="#b18c39"/>
+<text x="740" y="264" text-anchor="middle" font-size="17" fill="#142744">프로젝트 선택 또는 링크로 진입</text>
+<text x="740" y="283" text-anchor="middle" font-size="14" fill="#142744">200 · items에서 선택하거나 URL의 projectId 사용</text>
+<path d="M985 269 H1035" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="1035" y="231" width="390" height="76" rx="12" fill="#faecec" stroke="#ba7272"/>
+<text x="1230" y="264" text-anchor="middle" font-size="17" fill="#142744">200 · 선택할 프로젝트 없음</text>
+<text x="1230" y="283" text-anchor="middle" font-size="14" fill="#142744">빈 상태와 프로젝트 만들기 표시</text>
+<path d="M740 307 V347" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="347" width="490" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="740" y="370" text-anchor="middle" font-size="17" fill="#142744">선택한 프로젝트 개요 조회</text>
+<text x="740" y="389" text-anchor="middle" font-size="14" fill="#142744">GET /api/projects/{projectId}/overview</text>
+<text x="740" y="408" text-anchor="middle" font-size="14" fill="#142744">소유자 또는 현재 멤버 권한 검증</text>
+<path d="M985 385 H1035" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="1035" y="347" width="390" height="76" rx="12" fill="#faecec" stroke="#ba7272"/>
+<text x="1230" y="380" text-anchor="middle" font-size="17" fill="#142744">400 · 403 · 404</text>
+<text x="1230" y="399" text-anchor="middle" font-size="14" fill="#142744">잘못된 ID · 권한 없음 · 프로젝트 없음</text>
+<path d="M740 423 V463" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="463" width="490" height="76" rx="12" fill="#e5f5ec" stroke="#579279"/>
+<text x="740" y="486" text-anchor="middle" font-size="17" fill="#142744">200 · 프로젝트 개요 표시</text>
+<text x="740" y="505" text-anchor="middle" font-size="14" fill="#142744">기간·기술 스택·모집 예정 인원·협업 공간</text>
+<text x="740" y="524" text-anchor="middle" font-size="14" fill="#142744">memberCount는 소유자 멤버십을 포함</text>
+<path d="M495 501 H445" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="55" y="463" width="390" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="250" y="496" text-anchor="middle" font-size="17" fill="#142744">멤버 보기</text>
+<text x="250" y="515" text-anchor="middle" font-size="14" fill="#142744">GET /api/projects/{projectId}/members</text>
+<path d="M740 539 V579" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="579" width="490" height="76" rx="12" fill="#fff4d9" stroke="#b18c39"/>
+<text x="740" y="612" text-anchor="middle" font-size="17" fill="#142744">응답의 isOwner 확인</text>
+<text x="740" y="631" text-anchor="middle" font-size="14" fill="#142744">소유자에게만 관리 버튼 표시</text>
+<path d="M495 617 H445" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="55" y="579" width="390" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="250" y="612" text-anchor="middle" font-size="17" fill="#142744">소유자 · 관리 화면으로 이동</text>
+<text x="250" y="631" text-anchor="middle" font-size="14" fill="#142744">S09 프로젝트·모집 설정 / S10 지원자 관리</text>
+<path d="M985 617 H1035" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="1035" y="579" width="390" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="1230" y="612" text-anchor="middle" font-size="17" fill="#142744">일반 멤버 · 개요 조회</text>
+<text x="1230" y="631" text-anchor="middle" font-size="14" fill="#142744">관리 버튼은 소유자에게 표시</text>
+</g>
+</svg>

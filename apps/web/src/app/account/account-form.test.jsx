@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../../lib/api/client.js";
@@ -7,14 +7,24 @@ import { ApiClientError } from "../../lib/api/client.js";
 const mocks = vi.hoisted(() => ({
   changePassword: vi.fn(),
   clearAuthenticated: vi.fn(),
+  authUser: { id: "user-1" },
   getCurrentUser: vi.fn(),
+  getWithdrawalStatus: vi.fn(),
+  withdrawAccount: vi.fn(),
   getProfile: vi.fn(),
+  markAuthenticated: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
+  searchTechStacks: vi.fn(),
   setUnauthenticated: vi.fn(),
   updateAuthenticatedUser: vi.fn(),
   updateProfile: vi.fn(),
   uploadProfileAvatar: vi.fn(),
+  wasAuthenticated: vi.fn(),
+}));
+
+vi.mock("../../features/project-management/project-api", () => ({
+  searchTechStacks: mocks.searchTechStacks,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -35,19 +45,27 @@ vi.mock("next/link", () => ({
 vi.mock("../../lib/auth/client", () => ({
   changePassword: mocks.changePassword,
   getCurrentUser: mocks.getCurrentUser,
+  getWithdrawalStatus: mocks.getWithdrawalStatus,
+  withdrawAccount: mocks.withdrawAccount,
   getProfile: mocks.getProfile,
   updateProfile: mocks.updateProfile,
   uploadProfileAvatar: mocks.uploadProfileAvatar,
 }));
-vi.mock("../../lib/auth/session-state", () => ({ clearAuthenticated: mocks.clearAuthenticated }));
+vi.mock("../../lib/auth/session-state", () => ({
+  clearAuthenticated: mocks.clearAuthenticated,
+  markAuthenticated: mocks.markAuthenticated,
+  wasAuthenticated: mocks.wasAuthenticated,
+}));
 vi.mock("../../components/auth-session", () => ({
   useAuthSession: () => ({
     setUnauthenticated: mocks.setUnauthenticated,
     updateAuthenticatedUser: mocks.updateAuthenticatedUser,
+    user: mocks.authUser,
   }),
 }));
 
 import AccountForm from "./account-form";
+import QueryProvider from "../../providers/QueryProvider";
 
 const profile = {
   id: "user-1",
@@ -57,9 +75,19 @@ const profile = {
   avatarUrl: null,
 };
 
+function renderAccount() {
+  return render(<QueryProvider><AccountForm /></QueryProvider>);
+}
+
 beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value() { this.open = true; } },
+    close: { configurable: true, value() { this.open = false; } },
+  });
   window.sessionStorage.clear();
+  mocks.authUser = { id: profile.id };
   mocks.getCurrentUser.mockResolvedValue({ data: { id: profile.id } });
+  mocks.wasAuthenticated.mockReturnValue(true);
   mocks.getProfile.mockResolvedValue({ data: profile });
   mocks.updateProfile.mockResolvedValue({ data: profile });
   mocks.uploadProfileAvatar.mockResolvedValue({ data: { avatarUrl: "/avatar.webp" } });
@@ -72,41 +100,200 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
+  vi.useRealTimers();
+  vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("AccountForm", () => {
   test("loads the current profile into editable fields", async () => {
-    render(<AccountForm />);
+    renderAccount();
 
     expect(await screen.findByDisplayValue("민지")).toBeTruthy();
     expect(screen.getByDisplayValue("소개글입니다!")).toBeTruthy();
     expect(screen.getByDisplayValue("https://example.com")).toBeTruthy();
     expect(document.querySelector(`img[src="/profile-camera.svg"]`)).toBeTruthy();
-    expect(screen.getByText("준비 중")).toBeTruthy();
-    expect(screen.getByLabelText("기술 스택 검색").disabled).toBe(true);
+    expect(screen.getByRole("searchbox", { name: "기술 스택 검색" }).disabled).toBe(false);
+  });
+
+  test("searches, edits, and reloads profile technology stacks after saving", async () => {
+    const user = userEvent.setup();
+    const react = { techStackId: "react", name: "React" };
+    const typescript = { techStackId: "typescript", name: "TypeScript" };
+    const updated = { ...profile, techStacks: [{ ...typescript, name: "TypeScript (공식)" }] };
+    mocks.getProfile.mockResolvedValueOnce({ data: { ...profile, techStacks: [react] } });
+    mocks.searchTechStacks
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("검색 실패"))
+      .mockResolvedValueOnce([react, typescript]);
+    mocks.updateProfile
+      .mockRejectedValueOnce(new ApiClientError(400, "INVALID_TECH_STACK", "선택한 기술 스택을 확인해 주세요.", "techStackIds"))
+      .mockResolvedValueOnce({ data: updated });
+
+    const view = renderAccount();
+    const search = await screen.findByRole("searchbox", { name: "기술 스택 검색" });
+    fireEvent.change(search, { target: { value: "no-results" } });
+    expect(await screen.findByText("검색 결과가 없습니다.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "js" } });
+    expect(await screen.findByText("기술 스택을 불러오지 못했습니다.")).toBeTruthy();
+    const stackCard = screen.getByRole("region", { name: "기술 스택" });
+    await user.click(within(stackCard).getByRole("button", { name: "다시 시도" }));
+    expect(mocks.searchTechStacks).toHaveBeenLastCalledWith("js", expect.any(AbortSignal));
+    expect((await screen.findByRole("button", { name: /^React.*선택됨$/ })).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "TypeScript" }));
+    await user.click(screen.getByRole("button", { name: "React 제거" }));
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+    expect(await screen.findByText("선택한 기술 스택을 확인해 주세요.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript 제거" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+    expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript (공식) 제거" })).toBeTruthy();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(1);
+    expect(mocks.updateProfile).toHaveBeenLastCalledWith({
+      nickname: profile.nickname,
+      bio: profile.bio,
+      websiteUrl: profile.websiteUrl,
+      techStackIds: ["typescript"],
+    });
+
+    view.unmount();
+    mocks.getProfile.mockResolvedValueOnce({ data: updated });
+    renderAccount();
+    expect(await screen.findByRole("button", { name: "TypeScript (공식) 제거" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "React 제거" })).toBeNull();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
+  });
+
+  test("restoring a text-only draft preserves newer technology stacks", async () => {
+    const react = { techStackId: "react", name: "React" };
+    const updated = { ...profile, techStacks: [{ techStackId: "typescript", name: "TypeScript" }] };
+    mocks.getProfile.mockResolvedValueOnce({ data: { ...profile, techStacks: [react] } });
+    mocks.getCurrentUser.mockRejectedValueOnce(new Error("세션 확인 실패"));
+    const view = renderAccount();
+    fireEvent.change(await screen.findByLabelText("닉네임"), { target: { value: "복원닉네임" } });
+    fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
+    await screen.findByText("현재 로그인 계정을 확인하지 못했습니다. 다시 시도해 주세요.");
+    view.unmount();
+
+    const saved = { ...updated, nickname: "복원닉네임" };
+    mocks.getProfile.mockResolvedValueOnce({ data: updated }).mockResolvedValueOnce({ data: saved });
+    mocks.updateProfile.mockResolvedValueOnce({ data: saved });
+    renderAccount();
+    expect(await screen.findByDisplayValue("복원닉네임")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript 제거" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "React 제거" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
+    expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(mocks.updateProfile).toHaveBeenCalledExactlyOnceWith({
+      nickname: "복원닉네임",
+      bio: profile.bio,
+      websiteUrl: profile.websiteUrl,
+    });
+  });
+
+  test("ignores a previous user's late profile response after the account changes", async () => {
+    let resolveFirstProfile;
+    const firstProfile = new Promise((resolve) => { resolveFirstProfile = resolve; });
+    const secondProfile = { ...profile, id: "user-2", nickname: "사용자B" };
+    mocks.getProfile
+      .mockReturnValueOnce(firstProfile)
+      .mockResolvedValueOnce({ data: secondProfile });
+
+    const view = renderAccount();
+    await waitFor(() => expect(mocks.getProfile).toHaveBeenCalledOnce());
+
+    mocks.authUser = { id: "user-2" };
+    view.rerender(<QueryProvider><AccountForm /></QueryProvider>);
+    expect(await screen.findByDisplayValue("사용자B")).toBeTruthy();
+
+    await act(async () => {
+      resolveFirstProfile({ data: profile });
+      await firstProfile;
+    });
+    expect(screen.getByDisplayValue("사용자B")).toBeTruthy();
+    expect(screen.queryByDisplayValue("민지")).toBeNull();
+  });
+
+  test("shows the eligibility loading message only after 500 ms", async () => {
+    let resolveStatus;
+    mocks.getWithdrawalStatus.mockReturnValue(new Promise((resolve) => { resolveStatus = resolve; }));
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "회원 탈퇴" });
+    expect(confirm.disabled).toBe(true);
+    act(() => vi.advanceTimersByTime(499));
+    expect(within(dialog).queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(within(dialog).getByText("탈퇴 조건을 확인하는 중…")).toBeTruthy();
+    await act(async () => resolveStatus({ data: { blockers: [] } }));
+    expect(within(dialog).queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    expect(confirm.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  test("does not show a loading message after a fast eligibility response", async () => {
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: { blockers: [] } });
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.queryByText("탈퇴 조건을 확인하는 중…")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  test("checks withdrawal eligibility again inside the dialog after a failed request", async () => {
+    const user = userEvent.setup();
+    mocks.getWithdrawalStatus
+      .mockRejectedValueOnce(new Error("탈퇴 조건을 확인할 수 없습니다."))
+      .mockResolvedValueOnce({ data: { blockers: [] } });
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "회원 탈퇴" });
+    const retry = await within(dialog).findByRole("button", { name: "다시 확인" });
+    expect(confirm.disabled).toBe(true);
+    await user.click(retry);
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(mocks.withdrawAccount).not.toHaveBeenCalled();
   });
 
   test("opens and closes the withdrawal UI without changing account state", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: {
+      blockers: [{ id: "project-1", title: "진행 중인 팀", action: "transfer" }],
+    } });
+    renderAccount();
     await screen.findByLabelText("닉네임");
 
-    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
-    expect(screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "취소" }));
+    const entry = screen.getByRole("button", { name: "회원 탈퇴" });
+    await user.click(entry);
+    const dialog = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "취소" }));
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(entry);
 
     await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
     const modal = screen.getByRole("dialog", { name: "P Join에서 탈퇴할까요?" });
     await user.click(within(modal).getByRole("button", { name: "회원 탈퇴" }));
-    expect(screen.getByText("회원 탈퇴 기능은 아직 준비 중입니다.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "진행 중인 팀 · 소유권 이전" })).toBeTruthy();
+    expect(mocks.withdrawAccount).not.toHaveBeenCalled();
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
   test("rejects a website URL longer than the server limit before saving", async () => {
-    render(<AccountForm />);
+    renderAccount();
     const website = await screen.findByLabelText("외부 포트폴리오 URL");
     fireEvent.change(website, { target: { value: `https://example.com/${"a".repeat(2_100)}` } });
     fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
@@ -118,7 +305,7 @@ describe("AccountForm", () => {
 
   test("counts emoji as one nickname character like the API", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    renderAccount();
     const nickname = await screen.findByLabelText("닉네임");
     await user.clear(nickname);
     await user.type(nickname, "😀".repeat(20));
@@ -132,7 +319,7 @@ describe("AccountForm", () => {
   test("blocks profile saving if the authenticated account has changed", async () => {
     const user = userEvent.setup();
     mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-2" } });
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("닉네임");
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
 
@@ -143,7 +330,7 @@ describe("AccountForm", () => {
   });
 
   test("validates the website scheme and bio length before saving", async () => {
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("외부 포트폴리오 URL");
     fireEvent.change(screen.getByLabelText("외부 포트폴리오 URL"), {
       target: { value: "javascript:alert(1)" },
@@ -167,7 +354,7 @@ describe("AccountForm", () => {
         "request-503",
       ))
       .mockResolvedValueOnce({ data: profile });
-    render(<AccountForm />);
+    renderAccount();
 
     expect(await screen.findByRole("heading", { name: "일시적인 오류가 발생했습니다" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
@@ -183,7 +370,7 @@ describe("AccountForm", () => {
 
   test("shows the shared permission state when profile access is forbidden", async () => {
     mocks.getProfile.mockRejectedValueOnce(new ApiClientError(403, "FORBIDDEN", "forbidden"));
-    render(<AccountForm />);
+    renderAccount();
 
     expect(await screen.findByRole("heading", { name: "접근 권한이 없습니다" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "이전 화면" })).toBeTruthy();
@@ -197,7 +384,7 @@ describe("AccountForm", () => {
       "UNAUTHENTICATED",
       "로그인이 필요합니다.",
     ));
-    const firstRender = render(<AccountForm />);
+    const firstRender = renderAccount();
     const nickname = await screen.findByLabelText("닉네임");
     await user.clear(nickname);
     await user.type(nickname, "복원할닉네임");
@@ -206,7 +393,7 @@ describe("AccountForm", () => {
     firstRender.unmount();
 
     mocks.updateProfile.mockResolvedValue({ data: profile });
-    render(<AccountForm />);
+    renderAccount();
     expect(await screen.findByDisplayValue("복원할닉네임")).toBeTruthy();
     expect(screen.getByText("저장되지 않은 입력을 복원했습니다. 확인 후 다시 저장해 주세요.")).toBeTruthy();
   });
@@ -214,7 +401,7 @@ describe("AccountForm", () => {
   test("does not restore another user's saved draft", async () => {
     const user = userEvent.setup();
     mocks.updateProfile.mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
-    const firstRender = render(<AccountForm />);
+    const firstRender = renderAccount();
     const nickname = await screen.findByLabelText("닉네임");
     await user.clear(nickname);
     await user.type(nickname, "사용자A초안");
@@ -225,7 +412,8 @@ describe("AccountForm", () => {
     mocks.getProfile.mockResolvedValue({
       data: { ...profile, id: "user-2", nickname: "사용자B" },
     });
-    render(<AccountForm />);
+    mocks.authUser = { id: "user-2" };
+    renderAccount();
     expect(await screen.findByDisplayValue("사용자B")).toBeTruthy();
     expect(screen.queryByDisplayValue("사용자A초안")).toBeNull();
     expect(window.sessionStorage.getItem("pjoin:account-profile-draft")).toBeNull();
@@ -236,7 +424,7 @@ describe("AccountForm", () => {
     mocks.getProfile
       .mockResolvedValueOnce({ data: profile })
       .mockResolvedValueOnce({ data: { ...profile, nickname: "새닉네임" } });
-    render(<AccountForm />);
+    renderAccount();
     const nickname = await screen.findByLabelText("닉네임");
     await user.clear(nickname);
     await user.type(nickname, "새닉네임");
@@ -247,8 +435,8 @@ describe("AccountForm", () => {
       bio: "소개글입니다!",
       websiteUrl: "https://example.com",
     }));
-    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
     expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
   });
 
   test("maps duplicate nickname errors to the nickname field", async () => {
@@ -259,7 +447,7 @@ describe("AccountForm", () => {
       "이미 사용 중인 닉네임입니다.",
       "nickname",
     ));
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("닉네임");
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
 
@@ -268,7 +456,7 @@ describe("AccountForm", () => {
   });
 
   test("rejects empty, unsupported, and oversized avatar files before upload", async () => {
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("프로필 사진 변경");
     const input = document.querySelector('input[type="file"]');
     fireEvent.change(input, { target: { files: [new File([], "empty.png", { type: "image/png" })] } });
@@ -286,7 +474,7 @@ describe("AccountForm", () => {
 
   test("rejects an image that cannot be decoded and revokes its preview URL", async () => {
     vi.mocked(globalThis.createImageBitmap).mockRejectedValueOnce(new Error("decode failed"));
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("프로필 사진 변경");
     fireEvent.change(document.querySelector('input[type="file"]'), {
       target: { files: [new File(["not-png"], "broken.png", { type: "image/png" })] },
@@ -299,7 +487,7 @@ describe("AccountForm", () => {
 
   test("uploads a selected avatar when the profile is saved", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("프로필 사진 변경");
     const input = document.querySelector('input[type="file"]');
     const file = new File(["png"], "avatar.png", { type: "image/png" });
@@ -316,7 +504,7 @@ describe("AccountForm", () => {
       "SERVICE_UNAVAILABLE",
       "프로필을 저장할 수 없습니다.",
     ));
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("프로필 사진 변경");
     const file = new File(["png"], "avatar.png", { type: "image/png" });
     fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
@@ -328,7 +516,7 @@ describe("AccountForm", () => {
 
   test("keeps an avatar validation error when saving other profile fields", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("프로필 사진 변경");
     fireEvent.change(document.querySelector('input[type="file"]'), {
       target: { files: [new File([], "empty.png", { type: "image/png" })] },
@@ -345,7 +533,7 @@ describe("AccountForm", () => {
 
   test("submits the profile form with Enter from a text field", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    renderAccount();
     const nickname = await screen.findByLabelText("닉네임");
     await user.type(nickname, "{Enter}");
 
@@ -357,7 +545,7 @@ describe("AccountForm", () => {
     mocks.getProfile
       .mockResolvedValueOnce({ data: profile })
       .mockResolvedValueOnce({ data: null });
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("프로필 사진 변경");
     fireEvent.change(document.querySelector('input[type="file"]'), {
       target: { files: [new File(["png"], "avatar.png", { type: "image/png" })] },
@@ -376,7 +564,7 @@ describe("AccountForm", () => {
     mocks.getProfile
       .mockResolvedValueOnce({ data: { nickname: "ID 없음" } })
       .mockResolvedValueOnce({ data: profile });
-    render(<AccountForm />);
+    renderAccount();
 
     expect(await screen.findByRole("heading", { name: "서버 응답을 확인할 수 없습니다" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
@@ -392,10 +580,11 @@ describe("AccountForm", () => {
       "현재 비밀번호가 올바르지 않습니다.",
       "currentPassword",
     ));
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("현재 비밀번호");
     await user.type(screen.getByLabelText("현재 비밀번호"), "wrong-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "변경" }));
 
     expect(await screen.findByText("현재 비밀번호가 올바르지 않습니다.")).toBeTruthy();
@@ -403,9 +592,21 @@ describe("AccountForm", () => {
       .toBe("current-password-error");
   });
 
+  test("does not submit mismatched new passwords", async () => {
+    const user = userEvent.setup();
+    renderAccount();
+    await user.type(await screen.findByLabelText("현재 비밀번호"), "old-password");
+    await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "different-password");
+    await user.click(screen.getByRole("button", { name: "변경" }));
+
+    expect(await screen.findByText("새 비밀번호가 일치하지 않습니다.")).toBeTruthy();
+    expect(mocks.changePassword).not.toHaveBeenCalled();
+  });
+
   test("toggles both password fields with accessible controls", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    renderAccount();
     const currentPassword = await screen.findByLabelText("현재 비밀번호");
     const newPassword = screen.getByLabelText("새 비밀번호");
 
@@ -419,16 +620,16 @@ describe("AccountForm", () => {
 
   test("clears the session marker and redirects after a password change", async () => {
     const user = userEvent.setup();
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("현재 비밀번호");
     await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "변경" }));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(
       "/login?returnTo=%2Faccount&reason=password-changed",
     ));
-    expect(mocks.clearAuthenticated).toHaveBeenCalledOnce();
     expect(mocks.setUnauthenticated).toHaveBeenCalledOnce();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
@@ -437,10 +638,11 @@ describe("AccountForm", () => {
     const user = userEvent.setup();
     let resolveUpdate;
     mocks.updateProfile.mockReturnValue(new Promise((resolve) => { resolveUpdate = resolve; }));
-    render(<AccountForm />);
+    renderAccount();
     await screen.findByLabelText("닉네임");
     await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
 
     const passwordButton = screen.getByRole("button", { name: "변경" });

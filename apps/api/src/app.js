@@ -8,14 +8,16 @@ import { requireAuthentication, sessionMiddleware } from "./auth/middleware.js";
 import { corsAndOrigin } from "./auth/origin.js";
 import { createAuthRouter } from "./auth/routes.js";
 import { ApiError } from "./errors.js";
+import { createGitHubClient } from "./github/client.js";
+import { createGitHubRouter } from "./github/routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
-import { createProjectsRouter } from "./projects/routes.js";
+import { createParticipatingProjectsRouter, createProjectsRouter } from "./projects/routes.js";
 import { searchTechStacks } from "./tech-stacks/search.js";
 import { createUsersRouter } from "./users/routes.js";
 import { parseTrustProxy } from "./config.js";
 import { mountCollaboration } from "./modules/collaboration.js";
 
-export function createApp({ prisma, storage, publicUploads }) {
+export function createApp({ prisma, storage, publicUploads, github = createGitHubClient() }) {
   validateCookieConfiguration();
   const csrf = createCsrfProtection();
   const app = express();
@@ -23,6 +25,7 @@ export function createApp({ prisma, storage, publicUploads }) {
   app.disable("x-powered-by");
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
+  else if (process.env.NODE_ENV !== "production") app.set("trust proxy", "loopback");
   if (publicUploads) app.use(publicUploads);
   const readSession = sessionMiddleware(prisma);
   const context = [corsAndOrigin, readSession];
@@ -39,8 +42,10 @@ export function createApp({ prisma, storage, publicUploads }) {
   app.get("/api/tech-stacks", context, searchTechStacks);
 
   app.use("/api/auth", createAuthRouter(prisma, csrf, context));
+  app.use("/api/users/me/github", createGitHubRouter(prisma, github, csrf.requireCsrf, context));
   app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
+  app.use("/api/me/projects", createParticipatingProjectsRouter(prisma, context));
 
   app.use("/api", bookmarksRouter, likesRouter);
   mountCollaboration(app, { prisma, context, requireAuth: requireAuthentication, requireCsrf: csrf.requireCsrf });

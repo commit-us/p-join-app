@@ -40,7 +40,8 @@
 }
 
 .notification,
-.headerAvatar {
+.headerAvatar,
+.logout {
   display: grid;
   width: 40px;
   height: 40px;
@@ -49,6 +50,47 @@
   color: var(--color-text);
   background: var(--color-background);
   place-items: center;
+}
+
+.logout {
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+}
+
+.logoutTooltip {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  visibility: hidden;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--color-background);
+  background: var(--color-text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.logout:focus-visible .logoutTooltip {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .logout:hover:not(:disabled) .logoutTooltip {
+    visibility: visible;
+  }
+}
+
+.logout:hover:not(:disabled) {
+  border-color: var(--color-text-secondary);
+}
+
+.logout:disabled {
+  cursor: wait;
+  opacity: 0.5;
 }
 
 .notification img {
@@ -71,15 +113,22 @@
 }
 
 @media (max-width: 900px) {
-  .navigation a:nth-child(2),
   .notification {
     display: none;
   }
 }
 
 @media (max-width: 580px) {
+  .header {
+    height: auto;
+  }
+
   .headerInner {
     width: calc(100% - 32px);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding-block: 8px;
   }
 
   .navigation {

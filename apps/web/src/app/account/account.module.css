@@ -57,6 +57,7 @@
 }
 
 .grid {
+  --settings-card-gap: 20px;
   display: grid;
   grid-template-columns: minmax(0, 600px) minmax(0, 616px);
   gap: 24px;
@@ -74,96 +75,42 @@
   background: var(--color-background);
 }
 
+.techStackCard,
+.githubCard {
+  min-height: 0;
+  padding: 16px;
+}
+
 .techStackCard {
-  grid-column: 1;
-  min-height: 174px;
+  padding: 20px;
 }
 
-.techStackHeading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.techStackHeading h2 {
+.techStackCard h2 {
   margin: 0;
-  color: var(--color-text);
   font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-semibold);
-  line-height: 22px;
-}
-
-.comingSoon {
-  padding: 3px 8px;
-  border-radius: 8px;
-  color: var(--color-text-muted);
-  background: var(--color-subtle-background);
-  font-size: 11px;
-  line-height: 16px;
 }
 
 .techStackCard > p {
-  margin: 5px 0 13px;
+  margin: 8px 0 12px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
-  line-height: 20px;
 }
 
-.techStackSearch {
+.settingsColumn {
+  display: grid;
+  align-content: start;
+  gap: var(--settings-card-gap);
+}
+
+.portfolioCard {
+  min-height: 0;
+  padding: 16px;
+}
+
+.withdrawalFooter {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 44px;
-  padding: 0 13px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: #fafafa;
-}
-
-.techStackSearch img {
-  flex: 0 0 auto;
-}
-
-.techStackSearch input {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  color: var(--color-disabled-text);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
-  cursor: not-allowed;
-}
-
-.techStackSearch input::placeholder {
-  color: var(--color-disabled-text);
-  opacity: 1;
-}
-
-.accountManagementCard {
-  grid-column: 2;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  min-height: 104px;
-}
-
-.accountManagementCard h2 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--font-size-card-title);
-  font-weight: var(--font-weight-bold);
-  line-height: 22px;
-}
-
-.accountManagementCard p {
-  margin: 5px 0 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-body);
-  line-height: 18px;
+  justify-content: flex-end;
 }
 
 .withdrawalEntryButton,
@@ -179,41 +126,7 @@
   cursor: pointer;
 }
 
-.modalOverlay {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  display: grid;
-  padding: 24px;
-  background: var(--color-modal-overlay);
-  place-items: center;
-}
-
-.withdrawalModal {
-  width: min(520px, 100%);
-  min-height: 202px;
-  padding: 28px;
-  border-radius: var(--radius-default);
-  background: var(--color-background);
-  box-shadow: 0 18px 60px rgba(28, 28, 28, 0.18);
-}
-
-.withdrawalModal h2 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 20px;
-  font-weight: var(--font-weight-bold);
-  line-height: 26px;
-}
-
-.withdrawalModal > p {
-  margin: 12px 0 0;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  line-height: 22px;
-}
-
-.withdrawalModal .withdrawalNotice {
+.withdrawalNotice {
   color: var(--color-warning-text);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold);
@@ -223,13 +136,12 @@
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  margin-top: 16px;
 }
 
 .modalActions .withdrawalConfirmButton {
-  border-color: var(--color-text);
+  border-color: transparent;
   color: #ffffff;
-  background: var(--color-text);
+  background: var(--color-error);
 }
 
 .profileCard {
@@ -298,8 +210,14 @@
   min-width: 0;
 }
 
+.securityCard {
+  min-height: 0;
+  padding: 24px;
+  padding-inline: 16px;
+}
+
 .profileFields label,
-.securityCard > label {
+.portfolioCard > label {
   display: block;
   margin-bottom: 7px;
   color: var(--color-text-secondary);
@@ -312,7 +230,7 @@
   margin-top: 12px;
 }
 
-.profileFields input,
+.profileFields > input,
 .profileFields textarea,
 .urlField,
 .passwordField {
@@ -322,13 +240,13 @@
   background: #ffffff;
 }
 
-.profileFields input,
+.profileFields > input,
 .urlField,
 .passwordField {
   height: 42px;
 }
 
-.profileFields input,
+.profileFields > input,
 .profileFields textarea,
 .urlField input,
 .passwordField input {
@@ -338,7 +256,7 @@
   font-size: var(--font-size-body);
 }
 
-.profileFields input {
+.profileFields > input {
   padding: 0 13px;
 }
 
@@ -349,7 +267,7 @@
   resize: none;
 }
 
-.profileFields input:focus,
+.profileFields > input:focus,
 .profileFields textarea:focus,
 .urlField:focus-within,
 .passwordField:focus-within {
@@ -382,16 +300,12 @@
   background: transparent;
 }
 
-.passwordForm {
-  margin-top: 26px;
-}
-
 .passwordForm h2 {
   display: flex;
   align-items: center;
-  margin: 0 0 10px;
+  margin: 0 0 20px;
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-semibold);
   line-height: 24px;
 }
@@ -400,21 +314,42 @@
   margin-left: 7px;
 }
 
-.passwordRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 32px;
-}
-
 .passwordInputs {
   display: grid;
-  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.passwordInputs label {
+  margin: 14px 0 7px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.passwordInputs label:first-child {
+  margin-top: 0;
+}
+
+.passwordConfirmationRow {
+  display: flex;
+  align-items: center;
   gap: 10px;
+}
+
+.passwordInputs > .passwordField,
+.passwordConfirmationRow > .passwordField {
+  width: calc(100% - 86px);
+}
+
+.passwordConfirmationRow > button {
+  width: auto;
+  height: 42px;
 }
 
 .passwordField {
   position: relative;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .passwordField input {
@@ -512,13 +447,6 @@
     min-height: auto;
   }
 
-  .techStackCard {
-    grid-column: auto;
-  }
-
-  .accountManagementCard {
-    grid-column: auto;
-  }
 }
 
 @media (max-width: 580px) {
@@ -551,11 +479,6 @@
     text-align: center;
   }
 
-  .passwordRow {
-    display: grid;
-    gap: 12px;
-  }
-
   .accountManagementCard {
     align-items: flex-start;
     gap: 20px;
@@ -567,5 +490,312 @@
 
   .secondaryButton {
     width: 100%;
+  }
+}
+
+.githubCard {
+  align-content: start;
+  display: grid;
+  gap: 14px;
+  padding-block: 18px;
+  overflow-wrap: anywhere;
+}
+
+@media (width > 900px) {
+  .grid {
+    --profile-card-min-height: 320px;
+    --portfolio-card-min-height: 100px;
+    --tech-stack-card-min-height: 148px;
+  }
+
+  .profileCard,
+  .securityCard {
+    min-height: var(--profile-card-min-height);
+  }
+
+  .portfolioCard,
+  .githubCard {
+    min-height: var(--portfolio-card-min-height);
+  }
+
+  .techStackCard {
+    min-height: var(--tech-stack-card-min-height);
+  }
+
+  .githubCard:has(.githubProjects) {
+    min-height: calc(var(--portfolio-card-min-height) + var(--settings-card-gap) + var(--tech-stack-card-min-height));
+  }
+}
+
+.githubHeader,
+.githubFooter,
+.githubDisconnect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.githubHeader h2,
+.githubHeader h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.githubHeader h2 {
+  font-size: var(--font-size-card-title);
+}
+
+.githubHeader h3 {
+  font-size: var(--font-size-body);
+}
+
+.githubHeader h3 span {
+  margin-inline-start: 8px;
+  font-weight: normal;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.githubHeader p {
+  margin: 4px 0 0;
+}
+
+.githubHeader h2 + p {
+  margin-block-start: 8px;
+}
+
+.githubHeader p,
+.githubFeedback,
+.githubDisconnect p,
+.githubEmpty,
+.githubUnavailable,
+.githubRepoName small {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.githubDisconnect,
+.githubEmpty {
+  padding: 14px 16px;
+  border-radius: var(--radius-default);
+  background: var(--color-subtle-background);
+}
+
+.githubDisconnect p,
+.githubEmpty,
+.githubFeedback p {
+  margin: 0;
+}
+
+.githubProjects {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.githubFooter {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.githubFooter > .githubActions {
+  margin-inline-start: auto;
+}
+
+.githubPicker,
+.githubPickerState {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.githubOptions {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.githubOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.githubOption:hover,
+.githubOption:has(:checked) {
+  background: var(--color-subtle-background);
+}
+
+.githubOption:has(:disabled) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.githubOption input {
+  flex: none;
+  accent-color: var(--color-text);
+}
+
+.githubPickerFooter,
+.githubPickerButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.githubPickerFooter {
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.githubPickerButtons {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.githubOrder {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+}
+
+.githubOrder li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 44px;
+  padding: 5px 10px;
+  padding-inline-start: 16px;
+}
+
+.githubOrder li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.githubRepoName {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--font-size-body);
+}
+
+.githubRepoName a {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.githubRepoName a:hover {
+  text-decoration: underline;
+}
+
+.githubUnavailable {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.githubOption small {
+  margin-inline-start: 8px;
+  color: var(--color-text-secondary);
+}
+
+.githubActions,
+.githubRowActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.githubRowActions,
+.githubArrowActions {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+.githubArrowActions {
+  display: flex;
+  align-items: center;
+  margin-inline-end: 6px;
+}
+
+.githubTextButton,
+.githubArrowActions > button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+
+.githubArrowActions > button {
+  min-width: 30px;
+  padding-inline: 4px;
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.githubTextButton:hover:not(:disabled),
+.githubArrowActions > button:hover:not(:disabled) {
+  background: var(--color-subtle-background);
+}
+
+.githubTextButton:disabled,
+.githubArrowActions > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.githubDragHandle {
+  color: var(--color-text-secondary);
+  padding: 4px;
+  cursor: grab;
+  user-select: none;
+}
+
+.githubOrder li[draggable="true"] {
+  cursor: grab;
+}
+
+.githubOrder li[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.githubOrder [data-drop-target="true"] {
+  background: var(--color-subtle-background);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .githubOrder li:not(:hover):not(:focus-within) .githubArrowActions > button {
+    opacity: 0;
   }
 }

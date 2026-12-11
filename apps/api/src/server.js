@@ -1,13 +1,32 @@
 import { fileURLToPath } from "node:url";
+import { setTimeout } from "node:timers/promises";
+import { purgeWithdrawnAccounts } from "./auth/withdrawal.js";
 import { createApp } from "./app.js";
+import { createGitHubClient } from "./github/client.js";
+import { startFeaturedRepositorySync } from "./github/repositories.js";
 import { prisma } from "./db/client.js";
 import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage } from "./storage/local.js";
 
 const port = Number(process.env.API_PORT ?? 4000);
 const apiDirectory = fileURLToPath(new URL("../", import.meta.url));
 const storage = new LocalAvatarStorage(localAvatarConfiguration(process.env, apiDirectory, port));
-const app = createApp({ prisma, storage, publicUploads: createAvatarFilesRouter(storage) });
+const github = createGitHubClient();
+const app = createApp({ prisma, storage, github, publicUploads: createAvatarFilesRouter(storage, prisma) });
 
 app.listen(port, () => {
+  startFeaturedRepositorySync(prisma, github);
   console.log(`P Join API listening on http://localhost:${port}`);
 });
+
+async function runAccountPurge() {
+  for (;;) {
+    try {
+      await purgeWithdrawnAccounts(prisma, storage);
+    } catch (error) {
+      console.error("Account data purge failed", { code: error.code ?? error.name });
+    }
+    await setTimeout(60 * 60 * 1000, undefined, { ref: false });
+  }
+}
+
+void runAccountPurge();
