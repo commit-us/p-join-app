@@ -1,0 +1,18 @@
+import { projectListScopeKey } from "../api/project-list-query-keys.js";
+import { CURRENT_PROFILE_QUERY_KEY, currentProfileQueryKey } from "../profile/queries.js";
+
+export async function clearPrivateQueries(queryClient, userId) {
+  const profile = userId
+    ? { queryKey: currentProfileQueryKey(userId), exact: true }
+    : { queryKey: CURRENT_PROFILE_QUERY_KEY };
+  const scope = userId ? { status: "authenticated", userId } : { status: "authenticated" };
+  const filters = [
+    profile,
+    { queryKey: projectListScopeKey(scope) },
+    // A failed session check can still leave credentials on list requests.
+    { queryKey: projectListScopeKey({ status: "unavailable" }) },
+  ];
+
+  await Promise.all(filters.map(filter => queryClient.cancelQueries(filter)));
+  filters.forEach(filter => queryClient.removeQueries(filter));
+}

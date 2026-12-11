@@ -9,6 +9,8 @@ model Session {
   /// Absolute expiry (loginAt + 7 days); idle expiry is derived from lastActivityAt.
   expiresAt      DateTime @map("expires_at")
 
+  githubAuthorization GitHubAuthorization?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])

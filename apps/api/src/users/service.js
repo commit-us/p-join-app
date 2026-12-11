@@ -2,19 +2,23 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "../errors.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { parsePasswordChange } from "../auth/validation.js";
+import { featuredProfileCards, featuredProfileGitHubUrl, featuredProfileSelect } from "../github/repositories.js";
 import { processImage } from "../images/process.js";
 
 const PROFILE_SELECT = {
   id: true,
   loginId: true,
+  techStackIds: true,
   email: true,
   nickname: true,
   bio: true,
   portfolioUrl: true,
   profileImageKey: true,
+  externalAccounts: featuredProfileSelect,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PROFILE_TECH_STACK_LIMIT = 10;
 const AVATAR_UPDATE_ATTEMPTS = 3;
 
 function isUniqueConflict(error) {
@@ -26,17 +30,36 @@ export function profileResult(user, storage) {
     id: user.id,
     loginId: user.loginId,
     email: user.email,
+    techStacks: user.techStacks ?? [],
     nickname: user.nickname,
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
     websiteUrl: user.portfolioUrl,
+    githubUrl: featuredProfileGitHubUrl(user),
+    featuredRepositories: featuredProfileCards(user),
   };
+}
+
+async function findProfileTechStacks(prisma, ids) {
+  if (!Array.isArray(ids) || !ids.length) return [];
+  const stacks = await prisma.techStack.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, logoUrl: true },
+  });
+  const byId = new Map(stacks.map(({ id, name, logoUrl }) => [
+    id, { techStackId: id, name, officialLogoUrl: logoUrl },
+  ]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
+}
+
+function invalidTechStacks(message) {
+  return ApiError.fromCode("INVALID_TECH_STACK", message, { field: "techStackIds" });
 }
 
 export async function getProfile(prisma, userId) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: PROFILE_SELECT });
   if (!user) throw ApiError.fromCode("UNAUTHENTICATED");
-  return user;
+  return { ...user, techStacks: await findProfileTechStacks(prisma, user.techStackIds) };
 }
 
 export async function getPublicProfile(prisma, userId) {
@@ -51,6 +74,7 @@ export async function getPublicProfile(prisma, userId) {
       bio: true,
       portfolioUrl: true,
       profileImageKey: true,
+      externalAccounts: featuredProfileSelect,
     },
   });
   if (!user) throw ApiError.fromCode("USER_NOT_FOUND");
@@ -64,6 +88,8 @@ export function publicProfileResult(user, storage) {
     bio: user.bio,
     avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
     websiteUrl: user.portfolioUrl,
+    githubUrl: featuredProfileGitHubUrl(user),
+    featuredRepositories: featuredProfileCards(user),
   };
 }
 
@@ -98,6 +124,16 @@ function parseProfileChanges(input) {
         throw ApiError.fromCode("INVALID_INPUT", "닉네임을 확인해 주세요.", { field: "nickname" });
       }
       data.nickname = nickname;
+    } else if (field === "techStackIds") {
+      if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !UUID.test(id))) {
+        throw invalidTechStacks();
+      }
+      if (value.length > PROFILE_TECH_STACK_LIMIT) {
+        throw invalidTechStacks("기술 스택은 최대 10개까지 선택할 수 있습니다.");
+      }
+      const ids = value.map((id) => id.toLowerCase());
+      if (new Set(ids).size !== ids.length) throw invalidTechStacks();
+      data.techStackIds = ids;
     } else if (field === "bio") {
       data.bio = optionalText(value, 500, { field: "bio" });
     } else if (field === "websiteUrl") {
@@ -111,10 +147,16 @@ function parseProfileChanges(input) {
 
 export async function updateProfile(prisma, userId, input) {
   try {
-    return await prisma.user.update({
-      where: { id: userId },
-      data: parseProfileChanges(input),
-      select: PROFILE_SELECT,
+    const data = parseProfileChanges(input);
+    if (data.techStackIds === undefined) {
+      const user = await prisma.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+      return { ...user, techStacks: await findProfileTechStacks(prisma, user.techStackIds) };
+    }
+    return await prisma.$transaction(async (db) => {
+      const techStacks = await findProfileTechStacks(db, data.techStackIds);
+      if (techStacks.length !== data.techStackIds.length) throw invalidTechStacks();
+      const user = await db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+      return { ...user, techStacks };
     });
   } catch (error) {
     if (error instanceof ApiError) throw error;

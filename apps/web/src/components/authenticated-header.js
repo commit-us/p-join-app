@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
 
 function profileInitial(nickname = "") {
@@ -22,13 +23,14 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
   return (
     <header className={styles.header}>
       <div className={styles.headerInner}>
-        <Link className={styles.logo} href="/" aria-label="P Join 홈">
+        <Link className={styles.logo} href="/project" onNavigate={notifyProjectListReentry} aria-label="P Join 홈">
           <Image src="/pjoin-logo.png" width={120} height={40} alt="P Join" priority />
         </Link>
         <nav className={styles.navigation} aria-label="주요 메뉴">
           <Link
             className={exploreActive ? styles.active : undefined}
             href="/project"
+            onNavigate={notifyProjectListReentry}
             aria-current={exploreActive ? "page" : undefined}
           >
             프로젝트 탐색
