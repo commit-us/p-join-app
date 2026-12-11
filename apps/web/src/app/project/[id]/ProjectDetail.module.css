@@ -197,11 +197,34 @@
   white-space: pre-wrap;
 }
 
+.featuredRepositories {
+  display: grid;
+  /* gap: 4px; */
+}
+
+.featuredRepositoryLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.featuredRepositoryLink img {
+  flex: none;
+}
+
+.featuredRepositoryLink span {
+  overflow-wrap: anywhere;
+}
+
+.featuredRepositoryLink,
 .profileLink {
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
+}
+
+.featuredRepositoryLink {
+  color: #000;
 }
 
 .ownerDetails {

@@ -9,6 +9,7 @@ function ProfileAvatar({ avatarUrl, nickname }) {
 }
 
 export default function OwnerProfile({ owner }) {
+  const featuredRepositories = owner?.featuredRepositories ?? [];
   const websiteUrl = owner?.websiteUrl;
   const portfolioUrl = typeof websiteUrl === "string" ? URL.parse(websiteUrl) : null;
   const hasPortfolio = portfolioUrl && ["http:", "https:"].includes(portfolioUrl.protocol)
@@ -47,6 +48,23 @@ export default function OwnerProfile({ owner }) {
             </a>
           ) : (
             <p className={styles.profileBio}>포트폴리오가 없습니다</p>
+          )}
+        </section>
+        <section className={styles.profileField}>
+          <h2 className={styles.ownerLabel}>GitHub 대표 프로젝트</h2>
+          {featuredRepositories.length > 0 ? (
+            <ul className={styles.featuredRepositories}>
+              {featuredRepositories.map(({ name, url }) => (
+                <li key={url}>
+                  <a className={styles.featuredRepositoryLink} href={url} target="_blank" rel="noreferrer">
+                    <Image src="/tech-stacks/GitHub.png" width={16} height={16} alt="" unoptimized />
+                    <span>{name}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.profileBio}>대표 프로젝트가 없습니다</p>
           )}
         </section>
       </div>
