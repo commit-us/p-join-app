@@ -68,11 +68,11 @@ export default function ProjectList() {
   const params = useSearchParams();
   const previewError = process.env.NODE_ENV === "development" ? params.get("previewError") : null;
   const queryClient = useQueryClient();
-  const { status, user, retry: retrySession, isRefreshing: isSessionRefreshing } = useAuthSession({
-    refetchOnMount: "always",
+  const { status, user, retry: retrySession, isCheckingOnEntry } = useAuthSession({
+    verifyOnEntry: true,
   });
   const loginRequired = status === "unauthenticated" || status === "unavailable" || previewError === "session";
-  const canUsePersonalReactions = status === "authenticated" && !isSessionRefreshing && !loginRequired;
+  const canUsePersonalReactions = status === "authenticated" && !isCheckingOnEntry && !loginRequired;
   const showToast = useToast();
   const [reactionMotion, setReactionMotion] = useState(null);
 

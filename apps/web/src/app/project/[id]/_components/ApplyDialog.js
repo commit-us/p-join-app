@@ -23,7 +23,7 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
   // Keep the form mounted after the first open to preserve its inputs.
   const [open, setOpen] = useState(null);
   const router = useRouter();
-  const { status, user, expired, retry, isRefreshing } = useAuthSession({ select: selectApplySession });
+  const { status, user, expired, retry } = useAuthSession({ select: selectApplySession });
 
   const userId = user?.userId;
   const myState = useQuery({
@@ -38,9 +38,9 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
     : blockedLabels[recruitmentBlockedReason] ?? (!ownerId ? "지원할 수 없어요" : undefined);
   const blocked = Boolean(blockedLabel);
   const needsSessionRetry = !blocked && status === "unavailable";
-  const needsMyStateRetry = !blocked && status === "authenticated" && !isRefreshing &&
+  const needsMyStateRetry = !blocked && status === "authenticated" &&
     (myState.isError || (myState.isFetching && !myState.data && myState.errorUpdatedAt > 0));
-  const canOpen = !blocked && status === "authenticated" && !isRefreshing && myState.isSuccess;
+  const canOpen = !blocked && status === "authenticated" && myState.isSuccess;
   const buttonLabel = blockedLabel ?? (needsSessionRetry ? "로그인 상태 다시 확인"
     : needsMyStateRetry ? "지원 상태 다시 확인" : "지원하기");
 

@@ -56,7 +56,7 @@ function consumeReactionIntent(projectId) {
 }
 
 export default function ProjectReactionState({ projectId, likeCount }) {
-  const { status, user, isRefreshing } = useAuthSession({ refetchOnMount: "always" });
+  const { status, user, isCheckingOnEntry } = useAuthSession({ verifyOnEntry: true });
   const loginRequired = status === "unauthenticated" || status === "unavailable";
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -75,7 +75,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   const countKey = projectLikeCountQueryKey(projectId);
   const { data: cachedLikeCount } = useQuery({ queryKey: countKey, queryFn: skipToken });
   const count = cachedLikeCount ?? likeCount;
-  const enabled = status === "authenticated" && !isRefreshing && Boolean(userId);
+  const enabled = status === "authenticated" && !isCheckingOnEntry && Boolean(userId);
   const queryKey = projectMyStateQueryKey(userId, projectId);
   const query = useQuery({
     queryKey,

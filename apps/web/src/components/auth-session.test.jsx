@@ -131,14 +131,18 @@ describe("useAuthSession", () => {
     const client = createQueryClient();
     client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: { id: "user-a" }, expired: false });
     mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } });
+    let resolveBackgroundSession;
+    mocks.getCurrentUser.mockImplementationOnce(() => new Promise(resolve => {
+      resolveBackgroundSession = resolve;
+    }));
     let rejectSession;
     mocks.getCurrentUser.mockImplementationOnce(() => new Promise((_, reject) => {
       rejectSession = reject;
     }));
 
     function RecheckingPage() {
-      const { status, isRefreshing } = useAuthSession({ refetchOnMount: "always" });
-      return <p>{isRefreshing ? "rechecking" : status}</p>;
+      const { status, isCheckingOnEntry } = useAuthSession({ verifyOnEntry: true });
+      return <p>{isCheckingOnEntry ? "rechecking" : status}</p>;
     }
 
     const view = (showPage) => (
@@ -150,12 +154,23 @@ describe("useAuthSession", () => {
     const { rerender } = render(view(true));
     expect(await screen.findByText("authenticated")).toBeTruthy();
 
+    let backgroundRequest;
+    act(() => {
+      backgroundRequest = client.refetchQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
+    });
+    expect(screen.getByText("authenticated")).toBeTruthy();
+    expect(screen.queryByText("rechecking")).toBeNull();
+    await act(async () => {
+      resolveBackgroundSession({ data: { id: "user-a" } });
+      await backgroundRequest;
+    });
+
     rerender(view(false));
     rerender(view(true));
 
     expect(screen.getByText("rechecking")).toBeTruthy();
     expect(screen.queryByText("authenticated")).toBeNull();
-    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(3);
     await act(async () => rejectSession(new Error("Session request blocked")));
     expect(await screen.findByText("unavailable")).toBeTruthy();
   });

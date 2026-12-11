@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GOOGLE_SESSION_CHANGE_PARAM } from "@pjoin/auth-contract";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AUTH_EXPIRED_EVENT } from "../lib/auth/navigation";
 import { clearPrivateQueries } from "../lib/auth/private-queries";
 import { AUTH_SESSION_QUERY_KEY, authSessionQueryOptions } from "../lib/auth/queries";
@@ -66,9 +66,23 @@ export function AuthSessionCacheBridge() {
   return null;
 }
 
-export function useAuthSession({ select, refetchOnMount } = {}) {
+export function useAuthSession({ select, verifyOnEntry = false } = {}) {
   const queryClient = useQueryClient();
-  const query = useQuery({ ...authSessionQueryOptions(), select, refetchOnMount });
+  const query = useQuery({ ...authSessionQueryOptions(), select, refetchOnMount: verifyOnEntry ? false : undefined });
+  const { refetch } = query;
+  const [isCheckingOnEntry, setIsCheckingOnEntry] = useState(verifyOnEntry);
+
+  useLayoutEffect(() => {
+    if (!verifyOnEntry) return;
+
+    // Layout effects reconnect when Next.js restores a previously hidden page.
+    let active = true;
+    setIsCheckingOnEntry(true);
+    void refetch({ cancelRefetch: false }).then(() => {
+      if (active) setIsCheckingOnEntry(false);
+    });
+    return () => { active = false; };
+  }, [refetch, verifyOnEntry]);
   const previousUserId = useRef();
 
   const setAuthenticatedUser = useCallback(async (user) => {
@@ -118,8 +132,8 @@ export function useAuthSession({ select, refetchOnMount } = {}) {
   return {
     expired: query.data?.expired ?? false,
     signedOut: query.data?.signedOut ?? false,
-    isRefreshing: query.fetchStatus !== "idle",
-    retry: query.refetch,
+    isCheckingOnEntry: verifyOnEntry && isCheckingOnEntry,
+    retry: refetch,
     setAuthenticatedUser,
     setUnauthenticated,
     status,
