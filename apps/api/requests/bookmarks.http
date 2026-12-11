@@ -67,6 +67,8 @@ Origin: {{origin}}
 X-CSRF-Token: {{bookmarksSessionCsrf.data.csrfToken}}
 
 ### API-BM-03 · 내 북마크 목록 · 200
+# data 항목은 projectId, title, description, lifecycleStatus, recruitmentEndAt, bookmarkedAt을 반환합니다.
+# recruitmentEndAt은 YYYY-MM-DD 문자열이며 마감일이 없으면 null입니다.
 GET {{baseUrl}}/api/me/bookmarks
 
 ### API-BM-03 · 다음 페이지 · 200
