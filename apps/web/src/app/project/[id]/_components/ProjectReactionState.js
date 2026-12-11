@@ -10,7 +10,7 @@ import { getProjectMyState, projectMyStateScopeKey, updateProjectReaction } from
 import { buildLoginHref } from "../../../../lib/auth/navigation";
 import { AUTH_SESSION_QUERY_KEY } from "../../../../lib/auth/queries";
 import LoginPromptDialog from "../../_components/LoginPromptDialog";
-import { updateProjectReactionCache } from "../../_components/project-list-cache";
+import { updateProjectReactionCache } from "../../../../lib/api/project-reaction-cache";
 import styles from "../ProjectDetail.module.css";
 
 export default function ProjectReactionState({ projectId, likeCount }) {
@@ -67,7 +67,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
       const label = reaction === "like" ? "좋아요" : "북마크";
       showToast(`${label} 변경에 실패했습니다`, { tone: "error" });
     },
-    onSuccess: async (result, variables) => {
+    onSuccess: (result, variables) => {
       const { reaction, sessionUser, stateKey } = variables;
       if (reaction === "like") queryClient.setQueryData(countKey, result.likeCount);
       if (sessionUser !== currentSessionUser()) return;
@@ -76,7 +76,9 @@ export default function ProjectReactionState({ projectId, likeCount }) {
         ? { isLiked: result.isLiked }
         : { isBookmarked: result.isBookmarked };
       queryClient.setQueryData(stateKey, current => current && { ...current, ...changes });
-      await updateProjectReactionCache(queryClient, variables, result, sessionUser);
+      void updateProjectReactionCache(queryClient, variables, result, sessionUser).catch(error => {
+        console.error("Failed to update the project list cache", error);
+      });
     },
   });
 

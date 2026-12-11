@@ -13,12 +13,17 @@ const blockedLabels = {
   completed: "완료된 프로젝트예요",
 };
 
-export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitmentBlockedReason }) {
-  const [open, setOpen] = useState(false);
-  const router = useRouter();
-  const { status, user, expired, retry } = useAuthSession();
+function selectApplySession({ user, expired }) {
+  return { user: user ? { userId: user.userId ?? user.id } : null, expired };
+}
 
-  const userId = user?.userId ?? user?.id;
+export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitmentBlockedReason }) {
+  // Keep the form mounted after the first open to preserve its inputs.
+  const [open, setOpen] = useState(null);
+  const router = useRouter();
+  const { status, user, expired, retry } = useAuthSession({ select: selectApplySession });
+
+  const userId = user?.userId;
   const isOwner = status === "authenticated" && userId === ownerId && Boolean(ownerId);
   const blockedLabel = isOwner
     ? "내 프로젝트"
@@ -65,28 +70,30 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
         {buttonLabel}
       </button>
 
-      <Dialog
-        open={open && canOpen}
-        onOpenChange={setOpen}
-        title="프로젝트 지원하기"
-        description={projectTitle}
-        footer={(
-          <div className={styles.applyDialogActions}>
-            <button className={styles.applyButton} type="button" disabled>지원 신청</button>
+      {open !== null && (
+        <Dialog
+          open={open && canOpen}
+          onOpenChange={setOpen}
+          title="프로젝트 지원하기"
+          description={projectTitle}
+          footer={(
+            <div className={styles.applyDialogActions}>
+              <button className={styles.applyButton} type="button" disabled>지원 신청</button>
+            </div>
+          )}
+        >
+          <div className={styles.applyFields}>
+            <label className={styles.applyComment}>
+              지원 코멘트
+              <textarea rows={4} placeholder="참여하려는 이유와 기여할 수 있는 내용을 적어주세요." />
+            </label>
+            <label className={styles.applyConsent}>
+              <input type="checkbox" />
+              개인정보 수집·이용에 동의합니다.
+            </label>
           </div>
-        )}
-      >
-        <div className={styles.applyFields}>
-          <label className={styles.applyComment}>
-            지원 코멘트
-            <textarea rows={4} placeholder="참여하려는 이유와 기여할 수 있는 내용을 적어주세요." />
-          </label>
-          <label className={styles.applyConsent}>
-            <input type="checkbox" />
-            개인정보 수집·이용에 동의합니다.
-          </label>
-        </div>
-      </Dialog>
+        </Dialog>
+      )}
     </div>
   );
 }
