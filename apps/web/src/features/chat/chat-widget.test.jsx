@@ -2,6 +2,7 @@ import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import ChatWidget from "./chat-widget.js";
+import OpenChatButton from "./open-chat-button.jsx";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const app = "application-1";
@@ -19,8 +20,11 @@ function client() {
   return {
     currentUser: vi.fn().mockResolvedValue({ id: "me" }),
     unread: vi.fn().mockResolvedValue({ unreadCount: 3 }),
-    listChats: vi.fn().mockResolvedValue({ items: [{ applicationId: app, project: { title: "PJOIN" },
+    listChats: vi.fn().mockResolvedValue({ items: [{ kind: "application", applicationId: app, project: { title: "PJOIN" },
       participant: { nickname: "지원자" }, unreadCount: 3, lastMessage: null }], nextCursor: null }),
+    openInquiryChat: vi.fn().mockResolvedValue({ kind: "inquiry", inquiryChatId: "inquiry-1",
+      project: { id: "project", title: "PJOIN" }, participant: { id: "owner", nickname: "모집자" },
+      unreadCount: 0, lastMessage: null }),
     listMessages: vi.fn().mockResolvedValue({ items: [{ id: "m1", senderId: "other", sender: { nickname: "(알 수 없음)" },
       body: "<script>hello</script>", createdAt: "2026-12-07T00:00:00.000Z" }], nextCursor: null }),
     send: vi.fn(), read: vi.fn().mockResolvedValue({ unreadCount: 0 }),
@@ -89,4 +93,36 @@ test("draft is retained after going back to the conversation list", async () => 
   fireEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
   fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
   expect(screen.getByLabelText("메시지").value).toBe("돌아와서 작성");
+});
+
+test("a page button opens the authorized application and restores keyboard focus", async () => {
+  const api = client();
+  render(<><OpenChatButton applicationId={app} label="지원자에게 메시지 보내기" /><ChatWidget client={api} /></>);
+  const trigger = screen.getByRole("button", { name: "지원자에게 메시지 보내기" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  await screen.findByText("<script>hello</script>");
+  expect(api.listMessages).toHaveBeenCalledWith(expect.objectContaining({ applicationId: app }));
+  fireEvent.click(screen.getByRole("button", { name: "채팅 닫기" }));
+  expect(document.activeElement).toBe(trigger);
+});
+
+test("project owner button creates or opens a project inquiry before applying", async () => {
+  const api = client();
+  render(<><OpenChatButton projectId="project" participantId="new-owner" /><ChatWidget client={api} /></>);
+  fireEvent.click(screen.getByRole("button", { name: "메시지 보내기" }));
+  expect(await screen.findByText("프로젝트 문의")).toBeTruthy();
+  expect(api.openInquiryChat).toHaveBeenCalledWith("project", "new-owner");
+  expect(api.listMessages).toHaveBeenCalledWith(expect.objectContaining({ inquiryChatId: "inquiry-1" }));
+});
+
+test("page chat button rechecks authentication and never loads messages for a logged-out user", async () => {
+  const api = client();
+  api.currentUser.mockRejectedValue({ status: 401 });
+  render(<><OpenChatButton applicationId={app} /><ChatWidget client={api} /></>);
+  fireEvent.click(screen.getByRole("button", { name: "메시지 보내기" }));
+  await screen.findByText("로그인 후 채팅을 이용해 주세요.");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.listChats).not.toHaveBeenCalled();
+  expect(api.listMessages).not.toHaveBeenCalled();
 });

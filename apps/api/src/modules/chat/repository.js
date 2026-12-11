@@ -25,7 +25,7 @@ function rawSerializationConflict(error) {
 // by a common transactional Outbox adapter; absent adapter means DB-only chat.
 export function createChatRepository(prisma, { avatarUrl = () => null, appendEvent } = {}) {
   return {
-    transaction(callback, { applicationId } = {}) {
+    transaction(callback, { applicationId, inquiryChatId, projectId } = {}) {
       if (typeof prisma?.$transaction !== "function") {
         throw ApiError.fromCode("SERVICE_UNAVAILABLE", "Prisma 트랜잭션 연결이 없습니다.");
       }
@@ -59,6 +59,14 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             WHERE a.id = ${applicationId}::uuid FOR SHARE OF p`;
           await db.$queryRaw`SELECT id FROM applications WHERE id = ${applicationId}::uuid FOR UPDATE`;
         }
+        if (inquiryChatId) {
+          await db.$queryRaw`SELECT p.id FROM projects p JOIN project_inquiry_chats c ON c.project_id = p.id
+            WHERE c.id = ${inquiryChatId}::uuid FOR SHARE OF p`;
+          await db.$queryRaw`SELECT id FROM project_inquiry_chats WHERE id = ${inquiryChatId}::uuid FOR UPDATE`;
+        }
+        if (projectId) {
+          await db.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR SHARE`;
+        }
         const users = new Map();
         const requireWriteScope = (app) => {
           if (!applicationId || app !== applicationId) throw new TypeError("Chat write requires its application transaction scope");
@@ -71,6 +79,14 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
           return db.applicationMessage.count({ where: { applicationId: app, senderId: { not: actor },
             ...afterWhere(pointer?.message) } });
         };
+        const countInquiryUnread = async (chatId, actor) => {
+          const pointer = await db.projectInquiryChatRead.findUnique({
+            where: { inquiryChatId_userId: { inquiryChatId: chatId, userId: actor } },
+            include: { message: { select: { id: true, createdAt: true } } },
+          });
+          return db.projectInquiryMessage.count({ where: { inquiryChatId: chatId, senderId: { not: actor },
+            ...afterWhere(pointer?.message) } });
+        };
         const adapter = {
           async getConversation(app) {
             const row = await db.application.findUnique({ where: { id: app },
@@ -80,6 +96,40 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               projectId: row.projectId, projectTitle: row.project.title, applicationStatus: row.status,
               projectStatus: row.project.lifecycleStatus, createdAt: row.createdAt.toISOString() };
           },
+          async getInquiryConversation(chatId) {
+            const row = await db.projectInquiryChat.findUnique({ where: { id: chatId },
+              select: { id: true, projectId: true, requesterId: true, participantId: true, createdAt: true,
+                project: { select: { title: true, lifecycleStatus: true } } } });
+            return row && { id: row.id, projectId: row.projectId, requesterId: row.requesterId,
+              participantId: row.participantId, projectTitle: row.project.title,
+              projectStatus: row.project.lifecycleStatus, createdAt: row.createdAt.toISOString() };
+          },
+          async openProjectInquiryChat({ id, projectId, requesterId, participantId, createdAt }) {
+            const project = await db.project.findUnique({ where: { id: projectId },
+              select: { id: true, title: true, ownerId: true, lifecycleStatus: true } });
+            if (!project) throw ApiError.fromCode("PROJECT_NOT_FOUND");
+            if (project.lifecycleStatus !== "active") {
+              throw ApiError.fromCode("CHAT_READ_ONLY", "종료된 프로젝트에는 새 문의를 시작할 수 없습니다.");
+            }
+            const isOwner = project.ownerId === participantId;
+            const member = isOwner || Boolean(await db.projectMember.findUnique({
+              where: { projectId_userId: { projectId, userId: participantId } }, select: { userId: true },
+            }));
+            const peer = member ? await db.user.findUnique({ where: { id: participantId }, select: { status: true } }) : null;
+            if (!member || peer?.status !== "ACTIVE") {
+              throw ApiError.fromCode("FORBIDDEN", "프로젝트 참여자에게만 문의할 수 있습니다.");
+            }
+            const chat = await db.projectInquiryChat.upsert({
+              where: { projectId_requesterId_participantId: { projectId, requesterId, participantId } },
+              create: { id, projectId, requesterId, participantId, createdAt: new Date(createdAt) },
+              update: {},
+              select: { id: true, projectId: true, requesterId: true, participantId: true,
+                createdAt: true, project: { select: { title: true } } },
+            });
+            return { id: chat.id, projectId: chat.projectId, projectTitle: chat.project.title,
+              requesterId: chat.requesterId, participantId: chat.participantId,
+              createdAt: chat.createdAt.toISOString() };
+          },
           async getUser(actor) {
             if (!users.has(actor)) users.set(actor, db.user.findUnique({ where: { id: actor },
               select: { id: true, status: true, nickname: true, profileImageKey: true } }));
@@ -88,9 +138,15 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               avatarUrl: user.status === "ACTIVE" && user.profileImageKey ? avatarUrl(user.profileImageKey) : null };
           },
           async getMessage(id) { return position(await db.applicationMessage.findUnique({ where: { id } })); },
+          async getInquiryMessage(id) { return position(await db.projectInquiryMessage.findUnique({ where: { id } })); },
           async findRetry(app, actor, clientMessageId) {
             return position(await db.applicationMessage.findUnique({ where: {
               applicationId_senderId_clientMessageId: { applicationId: app, senderId: actor, clientMessageId },
+            } }));
+          },
+          async findInquiryRetry(chatId, actor, clientMessageId) {
+            return position(await db.projectInquiryMessage.findUnique({ where: {
+              inquiryChatId_senderId_clientMessageId: { inquiryChatId: chatId, senderId: actor, clientMessageId },
             } }));
           },
           async listConversations(actor, { before, take }) {
@@ -118,14 +174,48 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
                 AND (${before?.createdAt ?? null}::timestamp IS NULL OR (a.created_at, a.id) <
                   (${before?.createdAt ?? null}::timestamp, ${before?.id ?? null}::uuid))
               ORDER BY a.created_at DESC, a.id DESC LIMIT ${take}`;
-            return rows.map((row) => ({ id: row.id, createdAt: row.created_at.toISOString(), applicationId: row.id,
-              project: { id: row.project_id, title: row.title },
+            const applications = rows.map((row) => ({ id: row.id, createdAt: row.created_at.toISOString(),
+              kind: "application", applicationId: row.id, project: { id: row.project_id, title: row.title },
               participant: { id: row.peer_id, nickname: row.peer_name, avatarUrl: row.peer_avatar ? avatarUrl(row.peer_avatar) : null },
               unreadCount: row.unread_count,
               lastMessage: row.message_id ? { id: row.message_id, applicationId: row.id, senderId: row.sender_id,
                 clientMessageId: row.client_message_id, body: row.body, createdAt: row.message_at.toISOString(),
                 sender: { id: row.sender_id, nickname: row.sender_name, avatarUrl: row.sender_avatar ? avatarUrl(row.sender_avatar) : null } } : null,
             }));
+            const inquiries = await db.$queryRaw`
+              SELECT c.id, c.created_at, c.project_id, p.title,
+                u.id AS peer_id, CASE WHEN u.status::text = 'withdrawn' THEN '(알 수 없음)' ELSE u.nickname END AS peer_name,
+                CASE WHEN u.status::text = 'withdrawn' THEN NULL ELSE u.profile_image_key END AS peer_avatar,
+                m.id AS message_id, m.sender_id, m.client_message_id, m.body, m.created_at AS message_at,
+                CASE WHEN s.status::text = 'withdrawn' THEN '(알 수 없음)' ELSE s.nickname END AS sender_name,
+                CASE WHEN s.status::text = 'withdrawn' THEN NULL ELSE s.profile_image_key END AS sender_avatar,
+                (SELECT count(*)::int FROM project_inquiry_messages n WHERE n.inquiry_chat_id = c.id
+                  AND n.sender_id <> ${actor}::uuid AND (r.last_read_message_id IS NULL
+                    OR (n.created_at, n.id) > (rm.created_at, rm.id))) AS unread_count
+              FROM project_inquiry_chats c JOIN projects p ON p.id = c.project_id
+              JOIN users u ON u.id = CASE WHEN c.requester_id = ${actor}::uuid THEN c.participant_id ELSE c.requester_id END
+              LEFT JOIN project_inquiry_chat_reads r ON r.inquiry_chat_id = c.id AND r.user_id = ${actor}::uuid
+              LEFT JOIN project_inquiry_messages rm ON rm.inquiry_chat_id = c.id AND rm.id = r.last_read_message_id
+              LEFT JOIN LATERAL (SELECT id, sender_id, client_message_id, body, created_at FROM project_inquiry_messages
+                WHERE inquiry_chat_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
+              LEFT JOIN users s ON s.id = m.sender_id
+              WHERE (c.requester_id = ${actor}::uuid OR c.participant_id = ${actor}::uuid)
+                AND (${before?.createdAt ?? null}::timestamp IS NULL OR (c.created_at, c.id) <
+                  (${before?.createdAt ?? null}::timestamp, ${before?.id ?? null}::uuid))
+              ORDER BY c.created_at DESC, c.id DESC LIMIT ${take}`;
+            const inquiryChats = inquiries.map((row) => ({ id: row.id, createdAt: row.created_at.toISOString(),
+              kind: "inquiry", inquiryChatId: row.id, project: { id: row.project_id, title: row.title },
+              participant: { id: row.peer_id, nickname: row.peer_name,
+                avatarUrl: row.peer_avatar ? avatarUrl(row.peer_avatar) : null },
+              unreadCount: row.unread_count,
+              lastMessage: row.message_id ? { id: row.message_id, conversationType: "inquiry",
+                inquiryChatId: row.id, senderId: row.sender_id, clientMessageId: row.client_message_id,
+                body: row.body, createdAt: row.message_at.toISOString(),
+                sender: { id: row.sender_id, nickname: row.sender_name,
+                  avatarUrl: row.sender_avatar ? avatarUrl(row.sender_avatar) : null } } : null,
+            }));
+            return [...applications, ...inquiryChats]
+              .sort((a, b) => comparePosition(b, a)).slice(0, take);
           },
           async listMessages(app, { before, take }) {
             const rows = before ? await db.$queryRaw`
@@ -141,11 +231,34 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               ORDER BY created_at DESC, id DESC LIMIT ${take}`;
             return rows.map(position);
           },
+          async listInquiryMessages(chatId, { before, take }) {
+            const rows = before ? await db.$queryRaw`
+              SELECT id, inquiry_chat_id AS "inquiryChatId", sender_id AS "senderId",
+                client_message_id AS "clientMessageId", body, created_at AS "createdAt"
+              FROM project_inquiry_messages WHERE inquiry_chat_id = ${chatId}::uuid
+                AND (created_at, id) < (${new Date(before.createdAt)}::timestamp, ${before.id}::uuid)
+              ORDER BY created_at DESC, id DESC LIMIT ${take}` : await db.$queryRaw`
+              SELECT id, inquiry_chat_id AS "inquiryChatId", sender_id AS "senderId",
+                client_message_id AS "clientMessageId", body, created_at AS "createdAt"
+              FROM project_inquiry_messages WHERE inquiry_chat_id = ${chatId}::uuid
+              ORDER BY created_at DESC, id DESC LIMIT ${take}`;
+            return rows.map(position);
+          },
           async insertMessage(message) {
             requireWriteScope(message.applicationId);
             const latest = await db.applicationMessage.findFirst({ where: { applicationId: message.applicationId }, orderBy });
             const createdAt = new Date(Math.max(Date.parse(message.createdAt), latest ? latest.createdAt.getTime() + 1 : 0));
             return position(await db.applicationMessage.create({ data: { ...message, createdAt } }));
+          },
+          async insertInquiryMessage(message) {
+            if (!inquiryChatId || message.inquiryChatId !== inquiryChatId) {
+              throw new TypeError("Project inquiry write requires its inquiry transaction scope");
+            }
+            const latest = await db.projectInquiryMessage.findFirst({
+              where: { inquiryChatId: message.inquiryChatId }, orderBy,
+            });
+            const createdAt = new Date(Math.max(Date.parse(message.createdAt), latest ? latest.createdAt.getTime() + 1 : 0));
+            return position(await db.projectInquiryMessage.create({ data: { ...message, createdAt } }));
           },
           async advanceRead(app, actor, target, readAt) {
             requireWriteScope(app);
@@ -160,8 +273,23 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             return { lastReadMessageId: pointer.lastReadMessageId, readAt: pointer.readAt.toISOString() };
           },
           countUnread,
+          countInquiryUnread,
+          async advanceInquiryRead(chatId, actor, target, readAt) {
+            if (!inquiryChatId || inquiryChatId !== chatId) {
+              throw new TypeError("Project inquiry read requires its inquiry transaction scope");
+            }
+            const where = { inquiryChatId_userId: { inquiryChatId: chatId, userId: actor } };
+            let pointer = await db.projectInquiryChatRead.findUnique({ where,
+              include: { message: { select: { id: true, createdAt: true } } } });
+            if (!pointer || comparePosition(target, position(pointer.message)) > 0) {
+              const data = { lastReadMessageId: target.id, readAt: new Date(readAt) };
+              pointer = await db.projectInquiryChatRead.upsert({ where,
+                create: { inquiryChatId: chatId, userId: actor, ...data }, update: data });
+            }
+            return { lastReadMessageId: pointer.lastReadMessageId, readAt: pointer.readAt.toISOString() };
+          },
           async countAllUnread(actor) {
-            const [row] = await db.$queryRaw`
+            const [applicationRow] = await db.$queryRaw`
               SELECT count(*)::int AS unread_count FROM application_messages m
               JOIN applications a ON a.id = m.application_id
               LEFT JOIN application_chat_reads r ON r.application_id = a.id AND r.user_id = ${actor}::uuid
@@ -169,7 +297,15 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               WHERE (a.applicant_id = ${actor}::uuid OR a.owner_participant_id = ${actor}::uuid)
                 AND m.sender_id <> ${actor}::uuid
                 AND (r.last_read_message_id IS NULL OR (m.created_at, m.id) > (rm.created_at, rm.id))`;
-            return row.unread_count;
+            const [inquiryRow] = await db.$queryRaw`
+              SELECT count(*)::int AS unread_count FROM project_inquiry_messages m
+              JOIN project_inquiry_chats c ON c.id = m.inquiry_chat_id
+              LEFT JOIN project_inquiry_chat_reads r ON r.inquiry_chat_id = c.id AND r.user_id = ${actor}::uuid
+              LEFT JOIN project_inquiry_messages rm ON rm.inquiry_chat_id = c.id AND rm.id = r.last_read_message_id
+              WHERE (c.requester_id = ${actor}::uuid OR c.participant_id = ${actor}::uuid)
+                AND m.sender_id <> ${actor}::uuid
+                AND (r.last_read_message_id IS NULL OR (m.created_at, m.id) > (rm.created_at, rm.id))`;
+            return applicationRow.unread_count + inquiryRow.unread_count;
           },
         };
         if (appendEvent) adapter.appendEvent = (event) => appendEvent(db, event);

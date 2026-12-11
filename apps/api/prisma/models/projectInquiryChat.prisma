@@ -1,0 +1,51 @@
+model ProjectInquiryChat {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String   @map("project_id") @db.Uuid
+  requesterId   String   @map("requester_id") @db.Uuid
+  participantId String   @map("participant_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requester  User    @relation("ProjectInquiryRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  participant User   @relation("ProjectInquiryParticipant", fields: [participantId], references: [id], onDelete: Restrict)
+  messages   ProjectInquiryMessage[]
+  chatReads  ProjectInquiryChatRead[]
+
+  @@unique([projectId, requesterId, participantId])
+  @@index([requesterId, createdAt])
+  @@index([participantId, createdAt])
+  @@index([projectId, createdAt])
+  @@map("project_inquiry_chats")
+}
+
+model ProjectInquiryMessage {
+  id                  String   @id @db.Uuid
+  inquiryChatId       String   @map("inquiry_chat_id") @db.Uuid
+  senderId            String   @map("sender_id") @db.Uuid
+  clientMessageId     String   @map("client_message_id") @db.Uuid
+  body                String   @db.Text
+  createdAt           DateTime @map("created_at") @db.Timestamp(3)
+
+  inquiryChat ProjectInquiryChat @relation(fields: [inquiryChatId], references: [id], onDelete: Cascade)
+  sender      User               @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  readPointers ProjectInquiryChatRead[]
+
+  @@unique([inquiryChatId, senderId, clientMessageId])
+  @@unique([inquiryChatId, id])
+  @@index([inquiryChatId, createdAt, id])
+  @@map("project_inquiry_messages")
+}
+
+model ProjectInquiryChatRead {
+  inquiryChatId     String   @map("inquiry_chat_id") @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  lastReadMessageId String   @map("last_read_message_id") @db.Uuid
+  readAt            DateTime @map("read_at") @db.Timestamp(3)
+
+  inquiryChat ProjectInquiryChat @relation(fields: [inquiryChatId], references: [id], onDelete: Cascade)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  message     ProjectInquiryMessage @relation(fields: [inquiryChatId, lastReadMessageId], references: [inquiryChatId, id], onDelete: NoAction)
+
+  @@id([inquiryChatId, userId])
+  @@map("project_inquiry_chat_reads")
+}

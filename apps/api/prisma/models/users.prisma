@@ -34,6 +34,10 @@ model User {
   applicationsHandled            Application[] @relation("ApplicationHandler")
   sentApplicationMessages ApplicationMessage[]
   applicationChatReads ApplicationChatRead[]
+  requestedProjectInquiryChats ProjectInquiryChat[] @relation("ProjectInquiryRequester")
+  receivedProjectInquiryChats ProjectInquiryChat[] @relation("ProjectInquiryParticipant")
+  sentProjectInquiryMessages ProjectInquiryMessage[]
+  projectInquiryChatReads ProjectInquiryChatRead[]
   likes              Like[]
   bookmarks          Bookmark[]
 

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import OpenChatButton from "../../../../features/chat/open-chat-button.jsx";
 import styles from "../ProjectDetail.module.css";
 
 function ProfileAvatar({ avatarUrl, nickname }) {
@@ -8,7 +9,7 @@ function ProfileAvatar({ avatarUrl, nickname }) {
   return <span className={styles.avatar} aria-hidden="true">{[...(nickname ?? "")][0] ?? "?"}</span>;
 }
 
-export default function OwnerProfile({ owner }) {
+export default function OwnerProfile({ owner, projectId }) {
   const featuredRepositories = owner?.featuredRepositories ?? [];
   const websiteUrl = owner?.websiteUrl;
   const portfolioUrl = typeof websiteUrl === "string" ? URL.parse(websiteUrl) : null;
@@ -23,15 +24,14 @@ export default function OwnerProfile({ owner }) {
           <ProfileAvatar avatarUrl={owner?.avatarUrl} nickname={owner?.nickname} />
           <p className={styles.ownerName}>{owner?.nickname ?? "모집자 정보 없음"}</p>
           {owner?.userId && (
-            <button
+            <OpenChatButton
               className={styles.ownerChatButton}
-              type="button"
-              aria-label="모집자와 채팅"
-              title="모집자와 채팅"
-              disabled
+              label="모집자와 채팅"
+              projectId={projectId}
+              participantId={owner.userId}
             >
               <Image src="/ic-chat-outline.svg" width={24} height={24} alt="" unoptimized />
-            </button>
+            </OpenChatButton>
           )}
         </div>
       </div>

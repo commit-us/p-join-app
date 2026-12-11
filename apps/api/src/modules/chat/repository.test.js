@@ -93,14 +93,33 @@ test("repeated senders share one safe profile lookup per transaction", async () 
   assert.equal(calls, 2);
 });
 
-test("summary and unread aggregate use one parameterized query each, with no per-chat calls", async () => {
+test("project inquiry unread count uses its read pointer and excludes the current sender", async () => {
+  const chatId = "10000000-0000-4000-8000-000000000003";
+  const actor = "10000000-0000-4000-8000-000000000001";
+  let countWhere;
+  const db = { application: {}, applicationMessage: {}, applicationChatRead: {},
+    projectInquiryChatRead: { findUnique: async ({ where }) => {
+      assert.deepEqual(where, { inquiryChatId_userId: { inquiryChatId: chatId, userId: actor } });
+      return null;
+    } },
+    projectInquiryMessage: { count: async ({ where }) => { countWhere = where; return 4; } } };
+  const repo = createChatRepository({ $transaction: (callback) => callback(db) });
+  const result = await repo.transaction((tx) => tx.countInquiryUnread(chatId, actor));
+  assert.equal(result, 4);
+  assert.equal(countWhere.inquiryChatId, chatId);
+  assert.deepEqual(countWhere.senderId, { not: actor });
+});
+
+test("application and inquiry summaries and unread counts use bounded parameterized queries", async () => {
   const actor = "10000000-0000-4000-8000-000000000001";
   const app = "10000000-0000-4000-8000-000000000002";
   const calls = [];
   const db = { application: {}, applicationMessage: {}, applicationChatRead: {},
     $queryRaw: async (strings, ...values) => {
       const sql = strings.join("?"); calls.push({ sql, values });
-      if (sql.includes("SELECT count(*)::int AS unread_count")) return [{ unread_count: 3 }];
+      if (sql.includes("SELECT count(*)::int AS unread_count")) {
+        return [{ unread_count: sql.includes("project_inquiry_messages") ? 2 : 3 }];
+      }
       return Array.from({ length: 4 }, () => ({ id: app, created_at: new Date("2026-01-01Z"), project_id: app,
         title: "Synthetic", peer_id: app, peer_name: "(알 수 없음)", peer_avatar: null, message_id: app,
         sender_id: app, client_message_id: app, body: "literal text", message_at: new Date("2026-01-01Z"),
@@ -109,18 +128,21 @@ test("summary and unread aggregate use one parameterized query each, with no per
   const prisma = { $transaction: async (fn) => fn(db) };
   const service = createChatService(createChatRepository(prisma));
   const result = await service.listChats(actor, { limit: 3 });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.equal(result.items.length, 3);
   assert.ok(result.nextCursor);
   assert.equal(result.items[0].applicationId, app);
   assert.equal(result.items[0].lastMessage.sender.nickname, "(알 수 없음)");
   assert.equal(result.items[0].participant.avatarUrl, null);
   assert.equal(Object.hasOwn(result.items[0], "createdAt"), false);
-  assert.equal((await service.unreadCount(actor)).unreadCount, 3);
-  assert.equal(calls.length, 2);
+  assert.equal((await service.unreadCount(actor)).unreadCount, 5);
+  assert.equal(calls.length, 4);
   for (const call of calls) {
     assert.ok(!call.sql.includes(actor));
     assert.ok(call.values.includes(actor));
-    assert.ok(call.sql.includes("owner_participant_id"));
   }
+  assert.ok(calls[0].sql.includes("owner_participant_id"));
+  assert.ok(calls[1].sql.includes("project_inquiry_chats"));
+  assert.ok(calls[2].sql.includes("application_messages"));
+  assert.ok(calls[3].sql.includes("project_inquiry_messages"));
 });

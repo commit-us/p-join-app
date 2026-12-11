@@ -7,7 +7,13 @@ async function request(path, options) {
   return result.data;
 }
 const page = (before) => before ? `?before=${encodeURIComponent(before)}` : "";
-const messages = (id) => `/api/applications/${encodeURIComponent(id)}/messages`;
+function messages(chat) {
+  if (typeof chat === "string" || !chat?.kind || chat.kind === "application") {
+    const id = typeof chat === "string" ? chat : chat.applicationId;
+    return `/api/applications/${encodeURIComponent(id)}/messages`;
+  }
+  return `/api/inquiry-chats/${encodeURIComponent(chat.inquiryChatId)}/messages`;
+}
 async function mutation(path, method, body) {
   const { csrfToken } = await request("/api/auth/csrf-token");
   if (!csrfToken) throw new ApiClientError(0, "INVALID_RESPONSE", "인증 정보를 확인해 주세요.");
@@ -16,8 +22,9 @@ async function mutation(path, method, body) {
 export const chatClient = {
   async currentUser() { return (await getCurrentUser({ notifyOnUnauthenticated: false })).data; },
   listChats: (before) => request(`/api/me/chats${page(before)}`),
-  listMessages: (id, before) => request(`${messages(id)}${page(before)}`),
-  send: (id, body) => mutation(messages(id), "POST", body),
-  read: (id, lastReadMessageId) => mutation(`${messages(id)}/read`, "PATCH", { lastReadMessageId }),
+  openInquiryChat: (projectId, participantId) => mutation(`/api/projects/${encodeURIComponent(projectId)}/inquiry-chats`, "POST", { participantId }),
+  listMessages: (chat, before) => request(`${messages(chat)}${page(before)}`),
+  send: (chat, body) => mutation(messages(chat), "POST", body),
+  read: (chat, lastReadMessageId) => mutation(`${messages(chat)}/read`, "PATCH", { lastReadMessageId }),
   unread: () => request("/api/me/chats/unread-count"),
 };

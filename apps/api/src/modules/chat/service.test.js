@@ -8,6 +8,7 @@ const applicant = key(1), owner = key(2), outsider = key(3), app = key(4), other
 function fixture(status = "pending", projectStatus = "active") {
   const repository = createMemoryRepository({
     users: [applicant, owner, outsider].map((id) => ({ id, nickname: id, status: "ACTIVE", email: "private" })),
+    projects: [{ id: key(6), title: "PJOIN", ownerId: owner, lifecycleStatus: projectStatus }],
     conversations: [app, otherApp].map((id) => ({ id, applicantId: applicant, ownerParticipantId: owner,
       projectId: key(6), projectTitle: "PJOIN", applicationStatus: status, projectStatus,
       createdAt: "2026-12-07T00:00:00.000Z" })),
@@ -30,6 +31,41 @@ test("participants only, authenticated identity, and no sender spoofing", async 
   await assert.rejects(service.listMessages(owner, key(999)), error("APPLICATION_NOT_FOUND"));
   assert.equal((await service.listChats(outsider)).items.length, 0);
   assert.equal((await service.unreadCount(outsider)).unreadCount, 0);
+});
+
+test("project inquiry starts before an application, is idempotent, and keeps participant access scoped", async () => {
+  const { service, repository } = fixture();
+  const opened = await service.openProjectInquiryChat(applicant, key(6), owner);
+  assert.equal(opened.kind, "inquiry");
+  assert.equal(opened.project.id, key(6));
+  assert.equal(opened.participant.id, owner);
+  assert.equal(repository.snapshot().conversations.length, 2, "opening an inquiry must not create an application");
+  const repeated = await service.openProjectInquiryChat(applicant, key(6), owner);
+  assert.equal(repeated.inquiryChatId, opened.inquiryChatId);
+  assert.equal(repository.snapshot().inquiryChats.length, 1);
+  await assert.rejects(service.openProjectInquiryChat(outsider, key(6), key(999)), error("FORBIDDEN"));
+  await assert.rejects(service.openProjectInquiryChat(owner, key(6), owner), error("INVALID_INPUT"));
+});
+
+test("project inquiry messages support idempotent sends, paging and read pointers", async () => {
+  const { service } = fixture();
+  const opened = await service.openProjectInquiryChat(applicant, key(6), owner);
+  const first = await service.sendInquiryMessage(applicant, opened.inquiryChatId, input(10, "지원 전 문의"));
+  assert.equal(first.created, true);
+  assert.equal(first.message.conversationType, "inquiry");
+  assert.equal((await service.sendInquiryMessage(applicant, opened.inquiryChatId, input(10, "지원 전 문의"))).created, false);
+  assert.equal((await service.unreadCount(owner)).unreadCount, 1);
+  const page = await service.listInquiryMessages(owner, opened.inquiryChatId);
+  assert.equal(page.items[0].body, "지원 전 문의");
+  const read = await service.markInquiryRead(owner, opened.inquiryChatId, { lastReadMessageId: page.items[0].id });
+  assert.equal(read.unreadCount, 0);
+  await assert.rejects(service.listInquiryMessages(outsider, opened.inquiryChatId), error("FORBIDDEN"));
+  assert.equal((await service.listChats(owner)).items[0].kind, "inquiry");
+});
+
+test("new project inquiries are rejected after the project closes", async () => {
+  const { service } = fixture("pending", "completed");
+  await assert.rejects(service.openProjectInquiryChat(applicant, key(6), owner), error("CHAT_READ_ONLY"));
 });
 
 test("status matrix: only pending/approved with active project permits new messages", async () => {

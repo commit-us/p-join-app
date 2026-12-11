@@ -26,6 +26,7 @@ model Project {
   projectTechStacks    ProjectTechStack[]
   projectMembers       ProjectMember[]
   applications         Application[]
+  inquiryChats         ProjectInquiryChat[]
   weeklyGoals          Json?                  @map("weekly_goals") @db.JsonB
   goalsUpdatedBy       String?                @map("goals_updated_by") @db.Uuid
   goalsUpdatedAt       DateTime?              @map("goals_updated_at")
