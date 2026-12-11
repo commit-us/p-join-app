@@ -29,6 +29,11 @@ model User {
   sessions           Session[]
   externalAccounts   UserExternalAccount[]
   projectMemberships ProjectMember[]
+  applicationsSubmitted          Application[] @relation("ApplicationApplicant")
+  applicationsOwnedAtSubmission Application[] @relation("ApplicationOwnerParticipant")
+  applicationsHandled            Application[] @relation("ApplicationHandler")
+  sentApplicationMessages ApplicationMessage[]
+  applicationChatReads ApplicationChatRead[]
   likes              Like[]
   bookmarks          Bookmark[]
 

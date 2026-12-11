@@ -17,6 +17,7 @@ model Project {
   coverImageUrl        String?                @map("cover_image_url")
   collaborationLinks   Json                   @default("[]") @map("collaboration_links") @db.JsonB
   recruitmentTarget    Int?                   @map("recruitment_target")
+  recruitmentManuallyClosedAt DateTime?       @map("recruitment_manually_closed_at") @db.Timestamp(3)
   recruitmentEndDate   DateTime?              @map("recruitment_end_date") @db.Date
   recruitmentClosedAt  DateTime?              @map("recruitment_closed_at") @db.Timestamptz(3)
   projectStartDate     DateTime?              @map("project_start_date") @db.Date
@@ -24,6 +25,7 @@ model Project {
   lifecycleStatus      ProjectLifecycleStatus @map("lifecycle_status")
   projectTechStacks    ProjectTechStack[]
   projectMembers       ProjectMember[]
+  applications         Application[]
   weeklyGoals          Json?                  @map("weekly_goals") @db.JsonB
   goalsUpdatedBy       String?                @map("goals_updated_by") @db.Uuid
   goalsUpdatedAt       DateTime?              @map("goals_updated_at")
