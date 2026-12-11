@@ -1,0 +1,35 @@
+.reactionIcon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reactionIcon[data-motion="like-add"] img {
+    animation: like-pop 220ms ease-out;
+  }
+
+  .reactionIcon[data-motion="bookmark-add"] img {
+    animation: bookmark-drop 220ms ease-out;
+  }
+
+  .reactionIcon[data-motion="remove"] img {
+    animation: reaction-release 140ms ease-out;
+  }
+}
+
+@keyframes like-pop {
+  0%, 100% { transform: scale(1); }
+  48% { transform: scale(1.25); }
+}
+
+@keyframes bookmark-drop {
+  0%, 100% { transform: translateY(0); }
+  38% { transform: translateY(-4px); }
+}
+
+@keyframes reaction-release {
+  0%, 100% { transform: scale(1); }
+  42% { transform: scale(0.84); }
+}

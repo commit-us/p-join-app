@@ -19,7 +19,7 @@ import { ProjectListFilters } from "./ProjectListFilters";
 import { ProjectListToolbar } from "./ProjectListToolbar";
 import { fetchProjectListPage, prepareProjectListFirstPage, PROJECT_LIST_STALE_TIME_MS } from "./project-list-cache";
 import { bookmarkMutationFilters, projectReactionMutationKey, updateBookmarkListCache } from "../../../lib/api/bookmark-cache";
-import { updateProjectReactionCache } from "../../../lib/api/project-reaction-cache";
+import { updateProjectDetailReactionCache, updateProjectReactionCache } from "../../../lib/api/project-reaction-cache";
 
 const BOOKMARK_INTENT_PARAM = "bookmarkIntent";
 const BOOKMARK_INTENT_KEY = "pjoin:pending-bookmark";
@@ -181,15 +181,16 @@ export default function ProjectList() {
       showToast(`${label} 변경에 실패했습니다`, { tone: "error" });
     },
     onSuccess: async (data, variables, sessionUser) => {
-      const updateProjectLists = updateProjectReactionCache(queryClient, variables, data, sessionUser);
+      const updates = [
+        updateProjectDetailReactionCache(queryClient, variables, data, sessionUser),
+        updateProjectReactionCache(queryClient, variables, data, sessionUser),
+      ];
       if (variables.reaction === "bookmark" && typeof data?.isBookmarked === "boolean") {
-        await Promise.all([
-          updateProjectLists,
+        updates.push(
           updateBookmarkListCache(queryClient, variables.scope.userId, variables.id, data.isBookmarked, sessionUser),
-        ]);
-        return;
+        );
       }
-      await updateProjectLists;
+      await Promise.all(updates);
     },
   });
 

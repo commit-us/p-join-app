@@ -25,6 +25,29 @@ export async function getProjectTechnologies(signal) {
   return payload.data.items;
 }
 
+export function projectMyStateScopeKey(userId) {
+  return userId ? ["project-my-state", userId] : ["project-my-state"];
+}
+
+export function projectMyStateQueryKey(userId, projectId) {
+  return [...projectMyStateScopeKey(userId), projectId];
+}
+
+export function projectLikeCountQueryKey(projectId) {
+  return ["project-like-count", projectId];
+}
+
+export async function getProjectMyState(projectId, signal) {
+  const payload = await apiRequest(`${API_PATHS.projects}/${encodeURIComponent(projectId)}/me`, {
+    signal, cache: "no-store",
+  });
+  const data = payload?.data;
+  if (typeof data?.isLiked !== "boolean" || typeof data?.isBookmarked !== "boolean") {
+    throw new ApiClientError(200, "INVALID_RESPONSE", "프로젝트 내 상태 응답을 확인해 주세요.");
+  }
+  return data;
+}
+
 export async function updateProjectReaction({ id, reaction, active }) {
   const payload = await authenticatedMutation(`${API_PATHS.projects}/${encodeURIComponent(id)}/${reaction}`, undefined, {
     method: active ? "PUT" : "DELETE",
