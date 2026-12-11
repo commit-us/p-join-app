@@ -471,6 +471,15 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(await prisma.session.count({ where: { userId: signup.body.data.id } }), 1);
   assert.equal(await prisma.session.findUnique({ where: { id: priorSessionId } }), null);
   const nextCsrf = cookiePair(sameBrowserLogin.headers["set-cookie"], "pjoin_csrf");
+  for (const recruitmentTarget of [0, 1]) {
+    const rejected = await request(app).post("/api/projects")
+      .set("Origin", ORIGIN)
+      .set("Cookie", `${nextSession}; ${nextCsrf}`)
+      .set("X-CSRF-Token", cookieValue(nextCsrf))
+      .send({ title: "모집 인원 검증", description: "프로젝트 생성의 모집 인원 하한을 검증합니다.", recruitmentTarget });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.error.code, "INVALID_PROJECT_INPUT");
+  }
   const project = await request(app).post("/api/projects")
     .set("Origin", ORIGIN)
     .set("Cookie", `${nextSession}; ${nextCsrf}`)
@@ -639,8 +648,9 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     .set("Origin", ORIGIN)
     .set("Cookie", `${nextSession}; ${nextCsrf}`)
     .set("X-CSRF-Token", cookieValue(nextCsrf))
-    .send({ title: emojiTitle, description: "이모지 제목 검색을 검증하는 프로젝트입니다." });
+    .send({ title: emojiTitle, description: "이모지 제목 검색을 검증하는 프로젝트입니다.", recruitmentTarget: 2 });
   assert.equal(emojiProject.status, 201);
+  assert.equal(emojiProject.body.data.recruitmentTarget, 2);
   createdProjectIds.push(emojiProject.body.data.id);
   const emojiSearch = await request(app).get("/api/projects").query({ q: `  ${emojiTitle}  ` });
   assert.equal(emojiSearch.status, 200);
