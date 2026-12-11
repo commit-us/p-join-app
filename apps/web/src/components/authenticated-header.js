@@ -3,8 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { MY_PROJECTS_PATH } from "../features/project-management/project-api";
 import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
+
+const DASHBOARD_PATH = "/dashboard";
 
 function profileInitial(nickname = "") {
   return [...nickname.trim()][0] ?? "P";
@@ -17,7 +20,8 @@ function isPathActive(pathname, prefix) {
 export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", loggingOut, onLogout }) {
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
-  const myProjectsActive = isPathActive(pathname, "/admin/project");
+  const dashboardActive = pathname === DASHBOARD_PATH;
+  const myProjectsActive = isPathActive(pathname, MY_PROJECTS_PATH);
   const accountActive = pathname === "/account";
 
   return (
@@ -36,8 +40,15 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
             프로젝트 탐색
           </Link>
           <Link
+            className={dashboardActive ? styles.active : undefined}
+            href={DASHBOARD_PATH}
+            aria-current={dashboardActive ? "page" : undefined}
+          >
+            대시보드
+          </Link>
+          <Link
             className={myProjectsActive ? styles.active : undefined}
-            href="/admin/project"
+            href={MY_PROJECTS_PATH}
             aria-current={myProjectsActive ? "page" : undefined}
           >
             내 프로젝트
