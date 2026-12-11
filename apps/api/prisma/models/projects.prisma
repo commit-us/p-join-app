@@ -18,6 +18,7 @@ model Project {
   collaborationLinks   Json                   @default("[]") @map("collaboration_links") @db.JsonB
   recruitmentTarget    Int?                   @map("recruitment_target")
   recruitmentEndDate   DateTime?              @map("recruitment_end_date") @db.Date
+  recruitmentClosedAt  DateTime?              @map("recruitment_closed_at") @db.Timestamptz(3)
   projectStartDate     DateTime?              @map("project_start_date") @db.Date
   projectEndDate       DateTime?              @map("project_end_date") @db.Date
   lifecycleStatus      ProjectLifecycleStatus @map("lifecycle_status")

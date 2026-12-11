@@ -6,8 +6,11 @@ import {
   changeOwnedProjectStatus,
   createOwnedProject,
   deleteOwnedProject,
+  getProjectOverview,
   getPublicProject,
   listOwnedProjects,
+  listParticipatingProjects,
+  listProjectMembers,
   listPublicProjects,
   updateOwnedProject,
 } from "./service.js";
@@ -25,9 +28,23 @@ function projectRoute(prisma, operation, status = 200) {
   };
 }
 
+function privateRead(_request, response, next) {
+  response.set("Cache-Control", "private, no-store");
+  next();
+}
+
+export function createParticipatingProjectsRouter(prisma, context) {
+  const router = Router();
+  router.options("/", context);
+  router.get("/", context, requireAuthentication, privateRead, projectRoute(prisma,
+    (db, actorId, request) => listParticipatingProjects(db, actorId, request.query),
+  ));
+  return router;
+}
+
 export function createProjectsRouter(prisma, requireCsrf, context, storage) {
   const router = Router();
-  for (const path of ["/me", "/", "/:projectId", "/:projectId/status", "/:projectId/membership", "/:projectId/members/me", "/:projectId/owner"]) router.options(path, context);
+  for (const path of ["/me", "/", "/:projectId", "/:projectId/status", "/:projectId/overview", "/:projectId/members", "/:projectId/membership", "/:projectId/members/me", "/:projectId/owner"]) router.options(path, context);
   const [publicContext] = context;
   router.get("/", context, (_request, response, next) => {
     response.set("Cache-Control", "private, no-store");
@@ -37,6 +54,14 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
   ));
   router.get("/me", context, requireAuthentication, projectRoute(prisma,
     (db, actorId, request) => listOwnedProjects(db, actorId, request.query),
+  ));
+
+  router.get("/:projectId/members", context, requireAuthentication, privateRead, projectRoute(prisma,
+    (db, actorId, request) => listProjectMembers(db, actorId, request.params.projectId, request.query, storage),
+  ));
+
+  router.get("/:projectId/overview", context, requireAuthentication, privateRead, projectRoute(prisma,
+    (db, actorId, request) => getProjectOverview(db, actorId, request.params.projectId),
   ));
 
   router.get("/:projectId", publicContext, (_request, response, next) => {

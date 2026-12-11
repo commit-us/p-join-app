@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import CollaborationSpace from "./CollaborationSpace";
 import ProjectLayout from "./ProjectLayout";
 import ProjectMembersDialog from "./ProjectMembersDialog";
 import {
-  applicantsPath, getOwnedProject, getOwnedProjects, myProjectPath, MY_PROJECTS_PATH, NEW_PROJECT_PATH, projectSettingsPath,
+  applicantsPath, getProjectOverview, myProjectPath, NEW_PROJECT_PATH, participatingProjectsQuery, projectSettingsPath,
 } from "./project-api";
 import styles from "./project-management.module.css";
 
@@ -22,9 +22,10 @@ function dateLabel(value) {
   return dateTime.format(new Date(value));
 }
 
-function Overview({ project }) {
+function Overview({ project, viewerId }) {
   const settings = projectSettingsPath(project.id);
-  const recruitmentStatus = project.lifecycleStatus !== "active" ||
+  const isOwner = project.isOwner;
+  const recruitmentStatus = project.lifecycleStatus !== "active" || project.recruitmentClosedAt ||
     (project.recruitmentEndAt && project.recruitmentEndAt < seoulDate.format(new Date())) ? "마감" : "모집 중";
   const [membersOpen, setMembersOpen] = useState(false);
   return (
@@ -40,7 +41,7 @@ function Overview({ project }) {
                 <span>생성 {dateLabel(project.createdAt)}</span>
               </div>
             </div>
-            <Link className={styles.button} href={settings}>프로젝트 설정</Link>
+            {isOwner && <Link className={styles.button} href={settings}>프로젝트 설정</Link>}
           </div>
           <p className={`${styles.muted} ${styles.projectCopy}`}>{project.description}</p>
           {project.detailDescription && (
@@ -52,7 +53,7 @@ function Overview({ project }) {
         </section>
         <section className={`${styles.panel} ${styles.recruitmentSummary}`}>
           <h2>모집 및 지원</h2>
-          <p className={styles.muted}>모집 상태와 지원서를 확인하세요.</p>
+          <p className={styles.muted}>{isOwner ? "모집 상태와 지원서를 확인하세요." : "모집 상태와 팀 구성원을 확인하세요."}</p>
           <dl className={styles.stats}>
             <div className={styles.memberStat}>
               <dt>멤버</dt>
@@ -61,7 +62,7 @@ function Overview({ project }) {
                   <span className={styles.memberCount}>
                     <strong>{project.memberCount ?? 0}</strong><span>명</span>
                     {" / "}
-                    <strong>{project.recruitmentTarget ?? 0}</strong><span>명</span>
+                    <strong>{project.recruitmentTarget ?? "n"}</strong><span>명</span>
                   </span>
                   <small>현재 모집 인원 / 모집 예정 인원</small>
                 </span>
@@ -78,20 +79,24 @@ function Overview({ project }) {
             <div>
               <dt>모집 기간 <span className={styles.status}>{recruitmentStatus}</span></dt>
               <dd>
-                {!project.recruitmentEndAt && recruitmentStatus === "모집 중" && "상시 모집"}
-                {project.recruitmentEndAt && project.recruitmentStartAt && dateLabel(project.recruitmentStartAt)}
-                {project.recruitmentEndAt && `${project.recruitmentStartAt ? " – " : "~ "}${dateLabel(project.recruitmentEndAt)}`}
+                {project.recruitmentClosedAt
+                  ? `${dateLabel(project.recruitmentClosedAt)} 마감`
+                  : project.recruitmentEndAt
+                    ? `~ ${dateLabel(project.recruitmentEndAt)}`
+                    : recruitmentStatus === "모집 중" && "상시 모집"}
               </dd>
             </div>
           </dl>
-          <div className={styles.actions}>
-            <Link className={`${styles.button} ${styles.primary}`} href={applicantsPath(project.id)}>지원자 관리 <span aria-hidden="true">→</span></Link>
-            <Link className={styles.button} href={`${settings}#recruitment`}>모집 설정</Link>
-          </div>
+          {isOwner && (
+            <div className={styles.actions}>
+              <Link className={`${styles.button} ${styles.primary}`} href={applicantsPath(project.id)}>지원자 관리 <span aria-hidden="true">→</span></Link>
+              <Link className={styles.button} href={`${settings}#recruitment`}>모집 설정</Link>
+            </div>
+          )}
         </section>
       </div>
       <CollaborationSpace links={project.collaborationLinks} />
-      <ProjectMembersDialog projectId={project.id} open={membersOpen} onOpenChange={setMembersOpen} />
+      <ProjectMembersDialog projectId={project.id} viewerId={viewerId} open={membersOpen} onOpenChange={setMembersOpen} />
     </div>
   );
 }
@@ -100,64 +105,55 @@ export default function MyProjects() {
   const router = useRouter();
   const selectedId = useSearchParams().get("projectId");
   const { user } = useAuthSession();
-  const [page, setPage] = useState(1);
-  const list = useQuery({
-    queryKey: ["owned-projects", user.id, page],
-    queryFn: ({ signal }) => getOwnedProjects(page, signal),
-  });
-  const projects = list.data?.items ?? [];
-  const onPage = projects.find(({ id }) => id === selectedId);
+  const list = useInfiniteQuery(participatingProjectsQuery(user.id, { includeOwned: true }));
+  const projects = list.data?.pages.flatMap(({ items }) => items) ?? [];
+  const projectId = selectedId || projects[0]?.projectId;
   const selected = useQuery({
-    queryKey: ["my-project-selection", user.id, selectedId],
-    queryFn: ({ signal }) => getOwnedProject(selectedId, signal),
-    enabled: list.isSuccess && Boolean(selectedId && !onPage),
+    queryKey: ["my-project-selection", user.id, projectId],
+    queryFn: ({ signal }) => getProjectOverview(projectId, signal),
+    enabled: Boolean(projectId),
+    staleTime: 0,
   });
-  const selectedOwned = selected.data;
-  const project = onPage || selectedOwned || projects[0];
-  const options = selectedOwned && !onPage ? [selectedOwned, ...projects] : projects;
+  const project = selected.data;
+  const options = project && !projects.some(({ projectId: id }) => id === project.id)
+    ? [{ projectId: project.id, title: project.title }, ...projects]
+    : projects;
 
-  if (list.isError) return <ApiPageErrorState error={list.error} onRetry={list.refetch} />;
-  if (!onPage && selected.isError) return <ApiPageErrorState error={selected.error} onRetry={selected.refetch} />;
-
-  function movePage(next) {
-    setPage(next);
-    if (selectedId) router.replace(MY_PROJECTS_PATH, { scroll: false });
-  }
+  if (selected.isError) return <ApiPageErrorState error={selected.error} onRetry={selected.refetch} />;
+  if (list.isError && !list.data && !projectId) return <ApiPageErrorState error={list.error} onRetry={list.refetch} />;
 
   return (
     <ProjectLayout title="내가 참여한 프로젝트" description="여기서 내가 참여한 프로젝트의 모든 것을 확인하세요">
-      {list.isPending || (selected.isPending && selected.fetchStatus === "fetching") ? (
+      {(list.isPending && !projectId) || (projectId && selected.isPending) ? (
         <p className={styles.panel} role="status">프로젝트를 불러오고 있습니다.</p>
       ) : project ? (
         <>
           <div className={styles.selectRow}>
             <div className={styles.field}>
-              <label htmlFor="owned-project">프로젝트 선택</label>
+              <label htmlFor="participating-project">프로젝트 선택</label>
               <select
                 className={styles.control}
-                id="owned-project"
+                id="participating-project"
                 value={project.id}
                 onChange={(event) => router.replace(myProjectPath(event.target.value), { scroll: false })}
               >
-                {options.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                {options.map((item) => <option key={item.projectId} value={item.projectId}>{item.title}</option>)}
               </select>
             </div>
             <div className={styles.actions}>
-              {list.data.totalPages > 1 && (
-                <div className={styles.actions} aria-label="프로젝트 목록 페이지">
-                  <button className={styles.button} type="button" disabled={page === 1} onClick={() => movePage(page - 1)}>이전</button>
-                  <span>{page} / {list.data.totalPages}</span>
-                  <button className={styles.button} type="button" disabled={page >= list.data.totalPages} onClick={() => movePage(page + 1)}>다음</button>
-                </div>
+              {list.hasNextPage && (
+                <button className={styles.button} type="button" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                  {list.isFetchNextPageError ? "목록 다시 시도" : list.isFetchingNextPage ? "불러오는 중…" : "프로젝트 더 보기"}
+                </button>
               )}
               <Link className={styles.button} href={NEW_PROJECT_PATH}>프로젝트 만들기</Link>
             </div>
           </div>
-          <Overview key={project.id} project={project} />
+          <Overview key={project.id} project={project} viewerId={user.id} />
         </>
       ) : (
         <section className={`${styles.panel} ${styles.empty}`}>
-          <h2>아직 만든 프로젝트가 없습니다</h2>
+          <h2>참여 중인 프로젝트가 없습니다</h2>
           <Link className={`${styles.button} ${styles.primary}`} href={NEW_PROJECT_PATH}>프로젝트 만들기</Link>
         </section>
       )}
