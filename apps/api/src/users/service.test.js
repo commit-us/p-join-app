@@ -38,9 +38,10 @@ test("profile tech stacks retain selection order on reread and support clearing"
   const catalog = Array.from({ length: 11 }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     name: `Stack ${index + 1}`,
-    logoUrl: null,
+    logoUrl: index === 0 ? "https://example.com/stack.svg" : null,
   }));
   const user = { id: "user", techStackIds: [] };
+  const catalogLookups = [];
   const prisma = {
     $transaction: (run) => run(prisma),
     user: {
@@ -48,14 +49,20 @@ test("profile tech stacks retain selection order on reread and support clearing"
       findUnique: async () => user,
     },
     techStack: {
-      count: async ({ where }) => catalog.filter(({ id }) => where.id.in.includes(id)).length,
-      findMany: async ({ where }) => catalog.filter(({ id }) => where.id.in.includes(id)),
+      findMany: async ({ where }) => {
+        catalogLookups.push(where.id.in);
+        return catalog.filter(({ id }) => where.id.in.includes(id));
+      },
     },
   };
   const catalogIds = catalog.map(({ id }) => id);
   const ids = catalogIds.slice(0, 10).reverse();
 
-  await updateProfile(prisma, user.id, { techStackIds: ids });
+  const saved = await updateProfile(prisma, user.id, { techStackIds: ids });
+  assert.deepEqual(catalogLookups, [ids]);
+  assert.deepEqual(saved.techStacks, catalog.slice(0, 10).reverse().map(({ id, name, logoUrl }) => ({
+    techStackId: id, name, officialLogoUrl: logoUrl,
+  })));
   await updateProfile(prisma, user.id, { bio: "소개" });
   assert.deepEqual((await getProfile(prisma, user.id)).techStacks.map(({ techStackId }) => techStackId), ids);
 
@@ -65,8 +72,11 @@ test("profile tech stacks retain selection order on reread and support clearing"
   }
   assert.deepEqual(user.techStackIds, ids);
 
-  await updateProfile(prisma, user.id, { techStackIds: [] });
+  const lookupCount = catalogLookups.length;
+  const cleared = await updateProfile(prisma, user.id, { techStackIds: [] });
+  assert.deepEqual(cleared.techStacks, []);
   assert.deepEqual((await getProfile(prisma, user.id)).techStacks, []);
+  assert.equal(catalogLookups.length, lookupCount);
 });
 
 test("public profile queries active users and returns only whitelisted fields", async () => {

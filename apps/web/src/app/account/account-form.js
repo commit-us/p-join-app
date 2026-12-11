@@ -222,6 +222,7 @@ export default function AccountForm({ githubResult }) {
     setSaveMessage("");
     const hadAvatarFile = Boolean(avatarFile);
     let profileSaved = false;
+    let profileConfirmedByPatch = false;
     let avatarSaved = !avatarFile;
     const { techStacks, ...textValues } = values;
     saveProfileDraft(userId, { ...textValues, ...(techStacksDirty && { techStacks }) });
@@ -255,15 +256,22 @@ export default function AccountForm({ githubResult }) {
         ...submittedValues,
         ...(techStacksDirty && { techStackIds: values.techStacks.map(({ techStackId }) => techStackId) }),
       });
+      const savedProfile = payload?.data;
+      const hasSavedTechStacks = isProfileTechStackList(savedProfile?.techStacks);
       const saved = {
         ...submittedValues,
         bio: submittedValues.bio ?? "",
         websiteUrl: submittedValues.websiteUrl ?? "",
-        techStacks: isProfileTechStackList(payload?.data?.techStacks) ? payload.data.techStacks : techStacks,
+        techStacks: hasSavedTechStacks ? savedProfile.techStacks : techStacks,
       };
       setValues(saved);
       setSavedValues(saved);
-      queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), payload?.data ?? null);
+      queryClient.setQueryData(currentProfileQueryKey(authenticatedUser?.id), savedProfile ?? null);
+      profileConfirmedByPatch = techStacksDirty && !textFieldsDirty && !hadAvatarFile && hasSavedTechStacks;
+      if (profileConfirmedByPatch) {
+        setAvatarUrl(savedProfile.avatarUrl ?? null);
+        updateAuthenticatedUser({ avatarUrl: savedProfile.avatarUrl ?? null, nickname: savedProfile.nickname });
+      }
       profileSaved = true;
       clearProfileDraft();
     } catch (error) {
@@ -294,7 +302,7 @@ export default function AccountForm({ githubResult }) {
     }
 
     let verificationFailed = false;
-    if (profileSaved || (hadAvatarFile && avatarSaved)) {
+    if ((profileSaved && !profileConfirmedByPatch) || (hadAvatarFile && avatarSaved)) {
       try {
         const data = await queryClient.fetchQuery({
           ...currentProfileQueryOptions(authenticatedUser?.id),
@@ -373,8 +381,8 @@ export default function AccountForm({ githubResult }) {
   const mutationPending = saving || changingPassword;
   const techStacksDirty = values.techStacks.length !== savedValues.techStacks.length ||
     values.techStacks.some(({ techStackId }, index) => techStackId !== savedValues.techStacks[index].techStackId);
-  const dirty = Boolean(avatarFile) || techStacksDirty ||
-    ["nickname", "bio", "websiteUrl"].some((field) => values[field] !== savedValues[field]);
+  const textFieldsDirty = ["nickname", "bio", "websiteUrl"].some((field) => values[field] !== savedValues[field]);
+  const dirty = Boolean(avatarFile) || techStacksDirty || textFieldsDirty;
   const navigation = useDiscardNavigation(!loading && !loadError && dirty, "pjoinProfileEdit");
 
   return (

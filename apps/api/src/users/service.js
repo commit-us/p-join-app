@@ -40,9 +40,8 @@ export function profileResult(user, storage) {
   };
 }
 
-async function withProfileTechStacks(prisma, user) {
-  const ids = Array.isArray(user.techStackIds) ? user.techStackIds : [];
-  if (!ids.length) return { ...user, techStacks: [] };
+async function findProfileTechStacks(prisma, ids) {
+  if (!Array.isArray(ids) || !ids.length) return [];
   const stacks = await prisma.techStack.findMany({
     where: { id: { in: ids } },
     select: { id: true, name: true, logoUrl: true },
@@ -50,7 +49,7 @@ async function withProfileTechStacks(prisma, user) {
   const byId = new Map(stacks.map(({ id, name, logoUrl }) => [
     id, { techStackId: id, name, officialLogoUrl: logoUrl },
   ]));
-  return { ...user, techStacks: ids.map((id) => byId.get(id)).filter(Boolean) };
+  return ids.map((id) => byId.get(id)).filter(Boolean);
 }
 
 function invalidTechStacks(message) {
@@ -60,7 +59,7 @@ function invalidTechStacks(message) {
 export async function getProfile(prisma, userId) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: PROFILE_SELECT });
   if (!user) throw ApiError.fromCode("UNAUTHENTICATED");
-  return withProfileTechStacks(prisma, user);
+  return { ...user, techStacks: await findProfileTechStacks(prisma, user.techStackIds) };
 }
 
 export async function getPublicProfile(prisma, userId) {
@@ -149,15 +148,16 @@ function parseProfileChanges(input) {
 export async function updateProfile(prisma, userId, input) {
   try {
     const data = parseProfileChanges(input);
-    async function save(db) {
-      if (data.techStackIds?.length) {
-        const count = await db.techStack.count({ where: { id: { in: data.techStackIds } } });
-        if (count !== data.techStackIds.length) throw invalidTechStacks();
-      }
-      const user = await db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
-      return withProfileTechStacks(db, user);
+    if (data.techStackIds === undefined) {
+      const user = await prisma.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+      return { ...user, techStacks: await findProfileTechStacks(prisma, user.techStackIds) };
     }
-    return await (data.techStackIds === undefined ? save(prisma) : prisma.$transaction(save));
+    return await prisma.$transaction(async (db) => {
+      const techStacks = await findProfileTechStacks(db, data.techStackIds);
+      if (techStacks.length !== data.techStackIds.length) throw invalidTechStacks();
+      const user = await db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+      return { ...user, techStacks };
+    });
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (isUniqueConflict(error)) {

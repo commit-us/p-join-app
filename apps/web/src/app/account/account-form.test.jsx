@@ -122,7 +122,7 @@ describe("AccountForm", () => {
     const user = userEvent.setup();
     const react = { techStackId: "react", name: "React" };
     const typescript = { techStackId: "typescript", name: "TypeScript" };
-    const updated = { ...profile, techStacks: [typescript] };
+    const updated = { ...profile, techStacks: [{ ...typescript, name: "TypeScript (공식)" }] };
     mocks.getProfile.mockResolvedValueOnce({ data: { ...profile, techStacks: [react] } });
     mocks.searchTechStacks
       .mockResolvedValueOnce([])
@@ -147,9 +147,10 @@ describe("AccountForm", () => {
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
     expect(await screen.findByText("선택한 기술 스택을 확인해 주세요.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "TypeScript 제거" })).toBeTruthy();
-    mocks.getProfile.mockResolvedValueOnce({ data: updated });
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
     expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript (공식) 제거" })).toBeTruthy();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(1);
     expect(mocks.updateProfile).toHaveBeenLastCalledWith({
       nickname: profile.nickname,
       bio: profile.bio,
@@ -160,9 +161,9 @@ describe("AccountForm", () => {
     view.unmount();
     mocks.getProfile.mockResolvedValueOnce({ data: updated });
     renderAccount();
-    expect(await screen.findByRole("button", { name: "TypeScript 제거" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "TypeScript (공식) 제거" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "React 제거" })).toBeNull();
-    expect(mocks.getProfile).toHaveBeenCalledTimes(3);
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
   });
 
   test("restoring a text-only draft preserves newer technology stacks", async () => {
