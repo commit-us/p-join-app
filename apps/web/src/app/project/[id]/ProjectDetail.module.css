@@ -282,6 +282,12 @@
   font-weight: var(--font-weight-medium);
 }
 
+.applyButton.applyRetryButton {
+  border-color: var(--color-error);
+  background: var(--color-error);
+  color: var(--color-background);
+}
+
 .applyButton:not(:disabled) {
   cursor: pointer;
 }

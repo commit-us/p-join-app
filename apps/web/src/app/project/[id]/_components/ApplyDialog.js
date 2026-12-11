@@ -1,9 +1,11 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuthSession } from "../../../../components/auth-session";
 import Dialog from "../../../../components/overlay/Dialog";
+import { getProjectMyState, projectMyStateQueryKey } from "../../../../lib/api/projects";
 import { buildLoginHref } from "../../../../lib/auth/navigation";
 import styles from "../ProjectDetail.module.css";
 
@@ -21,19 +23,30 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
   // Keep the form mounted after the first open to preserve its inputs.
   const [open, setOpen] = useState(null);
   const router = useRouter();
-  const { status, user, expired, retry } = useAuthSession({ select: selectApplySession });
+  const { status, user, expired, retry, isRefreshing } = useAuthSession({ select: selectApplySession });
 
   const userId = user?.userId;
+  const myState = useQuery({
+    queryKey: projectMyStateQueryKey(userId, projectId),
+    queryFn: ({ signal }) => getProjectMyState(projectId, signal),
+    // ProjectReactionState owns the automatic fetch for this shared query.
+    enabled: false,
+  });
   const isOwner = status === "authenticated" && userId === ownerId && Boolean(ownerId);
   const blockedLabel = isOwner
     ? "내 프로젝트"
     : blockedLabels[recruitmentBlockedReason] ?? (!ownerId ? "지원할 수 없어요" : undefined);
   const blocked = Boolean(blockedLabel);
-  const buttonLabel = blockedLabel ?? (status === "unavailable" ? "로그인 상태 다시 확인" : "지원하기");
-  const canOpen = !blocked && status === "authenticated";
+  const needsSessionRetry = !blocked && status === "unavailable";
+  const needsMyStateRetry = !blocked && status === "authenticated" && !isRefreshing &&
+    (myState.isError || (myState.isFetching && !myState.data && myState.errorUpdatedAt > 0));
+  const canOpen = !blocked && status === "authenticated" && !isRefreshing && myState.isSuccess;
+  const buttonLabel = blockedLabel ?? (needsSessionRetry ? "로그인 상태 다시 확인"
+    : needsMyStateRetry ? "지원 상태 다시 확인" : "지원하기");
 
   useEffect(() => {
     if (status === "checking" || status === "unavailable") return;
+    if (status === "authenticated" && !blocked && !canOpen) return;
 
     const frame = window.requestAnimationFrame(() => {
       const url = new URL(window.location.href);
@@ -45,7 +58,7 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [canOpen, status]);
+  }, [blocked, canOpen, status]);
 
   function handleApply() {
     if (blocked) return;
@@ -53,6 +66,8 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
       router.push(buildLoginHref(`/project/${projectId}?apply=1`, { expired }));
     } else if (status === "unavailable") {
       void retry({ cancelRefetch: false });
+    } else if (needsMyStateRetry) {
+      void myState.refetch({ cancelRefetch: false });
     } else if (canOpen) {
       setOpen(true);
     }
@@ -61,10 +76,11 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
   return (
     <div className={styles.applyAction}>
       <button
-        className={styles.applyButton}
+        className={needsSessionRetry || needsMyStateRetry ? `${styles.applyButton} ${styles.applyRetryButton}` : styles.applyButton}
         type="button"
         aria-haspopup={canOpen ? "dialog" : undefined}
-        disabled={blocked || status === "checking"}
+        disabled={blocked || status === "checking" ||
+          (status === "authenticated" && !canOpen && (!needsMyStateRetry || myState.isFetching))}
         onClick={handleApply}
       >
         {buttonLabel}
