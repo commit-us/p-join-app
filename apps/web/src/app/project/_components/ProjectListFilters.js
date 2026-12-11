@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { useId } from "react";
 import styles from "../ProjectList.module.css";
 
@@ -18,6 +19,7 @@ function TechnologyOption({ children, checked, disabled, onChange }) {
 
 export function ProjectListFilters({
   options, selected, availableTechnologies,
+  showTechnologyRetry, technologyRetryPending, onRetryTechnologies,
   recruitmentStatus, onRecruitmentChange, onToggle, onReset,
 }) {
   const groupName = useId();
@@ -49,20 +51,35 @@ export function ProjectListFilters({
 
       <fieldset className={styles.filterGroup}>
         <legend>기술 스택</legend>
-        <div className={styles.technologyOptions}>
-          {options.map(name => {
-            const checked = selected.includes(name);
-            return (
-              <TechnologyOption
-                key={name}
-                checked={checked}
-                disabled={!checked && !availableTechnologies.has(name)}
-                onChange={() => onToggle(name)}
+        <div className={styles.technologyFilterArea}>
+          <div className={styles.technologyOptions} aria-hidden={showTechnologyRetry || undefined}>
+            {options.map(name => {
+              const checked = selected.includes(name);
+              return (
+                <TechnologyOption
+                  key={name}
+                  checked={checked}
+                  disabled={!checked && !availableTechnologies.has(name)}
+                  onChange={() => onToggle(name)}
+                >
+                  {name}
+                </TechnologyOption>
+              );
+            })}
+          </div>
+          {showTechnologyRetry && (
+            <div className={styles.technologyRetry}>
+              <button
+                type="button"
+                className={styles.technologyRetryButton}
+                disabled={technologyRetryPending}
+                onClick={onRetryTechnologies}
               >
-                {name}
-              </TechnologyOption>
-            );
-          })}
+                <Image src="/ic-refresh.svg" width={16} height={16} alt="" />
+                다시 시도
+              </button>
+            </div>
+          )}
         </div>
       </fieldset>
     </aside>

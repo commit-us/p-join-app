@@ -81,6 +81,9 @@ export default function ProjectList() {
     gcTime: Infinity,
   });
   const technologiesFailed = technologies.isError && !technologies.data;
+  const previewTechnologyRetry = process.env.NODE_ENV === "development" && params.get("previewTechRetry") === "1";
+  const showTechnologyRetry = previewTechnologyRetry ||
+    (!technologies.data && (technologiesFailed || technologies.errorUpdatedAt > 0));
   const lastTechnologyErrorAt = useRef(null);
   useEffect(() => {
     if (!technologiesFailed || lastTechnologyErrorAt.current === technologies.errorUpdatedAt) return;
@@ -370,6 +373,9 @@ export default function ProjectList() {
           options={technologyNames}
           selected={selected}
           availableTechnologies={technologyIdsByName}
+          showTechnologyRetry={showTechnologyRetry}
+          technologyRetryPending={technologies.isFetching}
+          onRetryTechnologies={() => void technologies.refetch({ cancelRefetch: false })}
           recruitmentStatus={recruitmentStatus}
           onRecruitmentChange={value => updateConditions(q, selected, { recruitmentStatus: value })}
           onToggle={toggleTechnology}

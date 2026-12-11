@@ -197,11 +197,45 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.technologyFilterArea {
+  position: relative;
+  clear: both;
+}
+
 .technologyOptions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 10px;
-  clear: both;
+}
+
+.technologyOptions[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.technologyRetry {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.technologyRetryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  background: var(--color-background);
+  color: var(--color-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.technologyRetryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .technologyOption input {
