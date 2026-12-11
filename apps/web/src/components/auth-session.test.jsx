@@ -127,6 +127,54 @@ describe("useAuthSession", () => {
     expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
   });
 
+  test("an opted-in page rechecks a fresh cached session when reopened", async () => {
+    const client = createQueryClient();
+    client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: { id: "user-a" }, expired: false });
+    mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } });
+    let resolveBackgroundSession;
+    mocks.getCurrentUser.mockImplementationOnce(() => new Promise(resolve => {
+      resolveBackgroundSession = resolve;
+    }));
+    let rejectSession;
+    mocks.getCurrentUser.mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectSession = reject;
+    }));
+
+    function RecheckingPage() {
+      const { status, isCheckingOnEntry } = useAuthSession({ verifyOnEntry: true });
+      return <p>{isCheckingOnEntry ? "rechecking" : status}</p>;
+    }
+
+    const view = (showPage) => (
+      <QueryProvider client={client}>
+        <SessionHarness />
+        {showPage && <RecheckingPage />}
+      </QueryProvider>
+    );
+    const { rerender } = render(view(true));
+    expect(await screen.findByText("authenticated")).toBeTruthy();
+
+    let backgroundRequest;
+    act(() => {
+      backgroundRequest = client.refetchQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
+    });
+    expect(screen.getByText("authenticated")).toBeTruthy();
+    expect(screen.queryByText("rechecking")).toBeNull();
+    await act(async () => {
+      resolveBackgroundSession({ data: { id: "user-a" } });
+      await backgroundRequest;
+    });
+
+    rerender(view(false));
+    rerender(view(true));
+
+    expect(screen.getByText("rechecking")).toBeTruthy();
+    expect(screen.queryByText("authenticated")).toBeNull();
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(3);
+    await act(async () => rejectSession(new Error("Session request blocked")));
+    expect(await screen.findByText("unavailable")).toBeTruthy();
+  });
+
   test("a stale session request cannot overwrite a newly authenticated user", async () => {
     const user = userEvent.setup();
     let resolveSession;

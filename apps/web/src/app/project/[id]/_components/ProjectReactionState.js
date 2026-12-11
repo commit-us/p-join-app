@@ -56,7 +56,8 @@ function consumeReactionIntent(projectId) {
 }
 
 export default function ProjectReactionState({ projectId, likeCount }) {
-  const { status, user } = useAuthSession();
+  const { status, user, isCheckingOnEntry } = useAuthSession({ verifyOnEntry: true });
+  const loginRequired = status === "unauthenticated" || status === "unavailable";
   const router = useRouter();
   const queryClient = useQueryClient();
   const showToast = useToast();
@@ -74,7 +75,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   const countKey = projectLikeCountQueryKey(projectId);
   const { data: cachedLikeCount } = useQuery({ queryKey: countKey, queryFn: skipToken });
   const count = cachedLikeCount ?? likeCount;
-  const enabled = status === "authenticated" && Boolean(userId);
+  const enabled = status === "authenticated" && !isCheckingOnEntry && Boolean(userId);
   const queryKey = projectMyStateQueryKey(userId, projectId);
   const query = useQuery({
     queryKey,
@@ -148,10 +149,10 @@ export default function ProjectReactionState({ projectId, likeCount }) {
     },
   });
 
-  const isLiked = myState?.isLiked;
-  const isBookmarked = myState?.isBookmarked;
+  const isLiked = myState?.isLiked ?? false;
+  const isBookmarked = myState?.isBookmarked ?? false;
   const formattedCount = count.toLocaleString("ko-KR");
-  const disabled = isChanging || (status !== "unauthenticated" && !myState);
+  const disabled = isChanging || (!loginRequired && !myState);
 
   useEffect(() => {
     if (!enabled || !myState || isChanging) return;
@@ -171,7 +172,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
 
   function toggle(kind, trigger) {
     if (disabled || queryClient.isMutating(reactionFilters)) return;
-    if (status === "unauthenticated") {
+    if (loginRequired) {
       loginTrigger.current = trigger;
       setLoginPrompt(kind);
       return;
@@ -190,7 +191,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
   return (
     <>
       <LoginPromptDialog
-        reaction={status === "unauthenticated" ? loginPrompt : null}
+        reaction={loginRequired ? loginPrompt : null}
         onClose={() => {
           setLoginPrompt(null);
           const trigger = loginTrigger.current;
@@ -200,7 +201,7 @@ export default function ProjectReactionState({ projectId, likeCount }) {
         onLogin={() => {
           loginTrigger.current = null;
           setLoginPrompt(null);
-          if (status === "unauthenticated" && loginPrompt) {
+          if (loginRequired && loginPrompt) {
             router.push(buildReactionLoginHref(projectId, loginPrompt));
           }
         }}
@@ -209,14 +210,14 @@ export default function ProjectReactionState({ projectId, likeCount }) {
         className={styles.reactionButton} type="button" aria-label={`좋아요 ${formattedCount}개`}
         aria-pressed={isLiked} disabled={disabled} onClick={event => toggle("like", event.currentTarget)}
       >
-        <ReactionIcon kind="like" active={isLiked} motion={reactionMotion} unoptimized />
+        <ReactionIcon kind="like" active={isLiked} motion={enabled ? reactionMotion : null} unoptimized />
         {formattedCount}
       </button>
       <button
         className={styles.reactionButton} type="button" aria-label="북마크"
         aria-pressed={isBookmarked} disabled={disabled} onClick={event => toggle("bookmark", event.currentTarget)}
       >
-        <ReactionIcon kind="bookmark" active={isBookmarked} motion={reactionMotion} unoptimized />
+        <ReactionIcon kind="bookmark" active={isBookmarked} motion={enabled ? reactionMotion : null} unoptimized />
       </button>
     </>
   );

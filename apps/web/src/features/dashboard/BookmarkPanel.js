@@ -1,9 +1,8 @@
 "use client";
 
 import { useInfiniteQuery, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { useToast } from "../../components/toast/ToastProvider";
 import { ApiClientError, apiRequest } from "../../lib/api/client";
@@ -17,16 +16,13 @@ import {
 import { updateProjectDetailReactionCache, updateProjectReactionCache } from "../../lib/api/project-reaction-cache";
 import { updateProjectReaction } from "../../lib/api/projects";
 import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
-import DashboardListError from "./DashboardListError";
-import DashboardListSkeleton from "./DashboardListSkeleton";
+import DashboardCardStatus from "./DashboardCardStatus";
+import DashboardProjectList, { DASHBOARD_PAGE_SIZE, dashboardListQueryOptions, getDashboardNextCursor } from "./DashboardProjectList";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
 import styles from "./UserDashboard.module.css";
 
-const PAGE_SIZE = 6;
-const LOAD_AHEAD_PX = 160;
-
 async function getBookmarks({ pageParam, signal }) {
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  const params = new URLSearchParams({ limit: String(DASHBOARD_PAGE_SIZE) });
   if (pageParam) params.set("cursor", pageParam);
   const payload = await apiRequest(`/api/me/bookmarks?${params}`, { signal, cache: "no-store" });
   const nextCursor = payload?.meta?.nextCursor;
@@ -126,12 +122,7 @@ function BookmarkCard({ project, today, userId, queryKey, retainProject }) {
         <p className={styles.recruitmentStatus}>{getRecruitmentLabel(project, today)}</p>
       </div>
       <div className={styles.cardFooter}>
-        {isBookmarked && (
-          <span className={styles.cardStatus}>
-            <Image src="/ic-bookmark-outline.svg" alt="" width={16} height={16} />
-            북마크
-          </span>
-        )}
+        {isBookmarked && <DashboardCardStatus status="bookmarked" />}
         <button
           className={`${styles.secondaryButton} ${styles.cardAction}`}
           type="button"
@@ -152,17 +143,14 @@ export default function BookmarkPanel({ children }) {
 }
 
 function BookmarkList({ children, userId }) {
-  const listEndRef = useRef(null);
-  const hasScrolled = useRef(false);
   const [retainedProjectIds, setRetainedProjectIds] = useState(() => new Set());
   const queryClient = useQueryClient();
   const isUpdatingBookmarks = useIsMutating(bookmarkMutationFilters(userId)) > 0;
   const queryKey = meBookmarksQueryKey(userId);
   const query = useInfiniteQuery({
+    ...dashboardListQueryOptions,
     queryKey,
     enabled: Boolean(userId),
-    staleTime: 30_000,
-    gcTime: 3 * 60_000,
     refetchOnMount: (cachedQuery) => {
       if (queryClient.isMutating(bookmarkMutationFilters(userId))) return false;
       // A later page fetch updates freshness even though earlier rows still need server ordering.
@@ -171,78 +159,37 @@ function BookmarkList({ children, userId }) {
       );
       return hasChangedRows ? "always" : true;
     },
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
     queryFn: getBookmarks,
-    initialPageParam: null,
     getNextPageParam: (lastPage, _pages, _lastPageParam, pageParams) => {
       const cursor = lastPage.meta.nextCursor;
-      return cursor && !pageParams.includes(cursor) ? cursor : undefined;
+      return getDashboardNextCursor(cursor, pageParams);
     },
   });
-  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  const isPaginationBlocked = useCallback(
+    () => queryClient.isMutating(bookmarkMutationFilters(userId)) > 0,
+    [queryClient, userId],
+  );
 
   function retainProject(projectId) {
     setRetainedProjectIds(ids => ids.has(projectId) ? ids : new Set([...ids, projectId]));
   }
 
-  useEffect(() => {
-    function recordScroll() {
-      hasScrolled.current = true;
-    }
-
-    window.addEventListener("scroll", recordScroll, { passive: true });
-    return () => window.removeEventListener("scroll", recordScroll);
-  }, []);
-
-  useEffect(() => {
-    const listEnd = listEndRef.current;
-    if (!listEnd || !hasNextPage || isFetching || isFetchNextPageError || isUpdatingBookmarks) return;
-
-    const scrollRoot = document.scrollingElement ?? document.documentElement;
-    let requested = false;
-
-    function loadIfNeeded() {
-      if (requested || queryClient.isMutating(bookmarkMutationFilters(userId))) return;
-
-      const canScroll = scrollRoot.scrollHeight > scrollRoot.clientHeight;
-      const nearListEnd = listEnd.getBoundingClientRect().top <= scrollRoot.clientHeight + LOAD_AHEAD_PX;
-      if (canScroll && (!hasScrolled.current || !nearListEnd)) return;
-
-      requested = true;
-      void fetchNextPage({ cancelRefetch: false });
-    }
-
-    const observer = new IntersectionObserver(loadIfNeeded, { rootMargin: `0px 0px ${LOAD_AHEAD_PX}px 0px` });
-    observer.observe(listEnd);
-    window.addEventListener("scroll", loadIfNeeded, { passive: true });
-    window.addEventListener("resize", loadIfNeeded);
-    loadIfNeeded();
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", loadIfNeeded);
-      window.removeEventListener("resize", loadIfNeeded);
-    };
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, isUpdatingBookmarks, queryClient, userId]);
-
-  if (query.isPending) {
-    return <DashboardListSkeleton loadingMessage="북마크를 불러오는 중입니다." />;
-  }
-
-  if (query.isError && !query.data) {
-    return (
-      <DashboardListError tab="bookmarks" onRetry={query.refetch} isRetrying={query.isFetching} />
-    );
-  }
-
-  const bookmarks = query.data.pages.flatMap(page =>
+  const bookmarks = query.data?.pages.flatMap(page =>
     page.data.filter(project => project.isBookmarked !== false || retainedProjectIds.has(project.projectId)),
-  );
+  ) ?? [];
   const today = getKoreaDate();
 
   return (
-    <>
+    <DashboardProjectList
+      query={query}
+      tab="bookmarks"
+      loadingMessage="북마크를 불러오는 중입니다."
+      nextLoadingMessage="다음 북마크를 불러오는 중입니다."
+      nextErrorMessage="다음 북마크 목록을 불러오지 못했습니다"
+      hasItems={bookmarks.length > 0}
+      paginationPaused={isUpdatingBookmarks}
+      isPaginationBlocked={isPaginationBlocked}
+    >
       {bookmarks.length ? bookmarks.map((project) => (
         <BookmarkCard
           key={project.projectId}
@@ -253,27 +200,6 @@ function BookmarkList({ children, userId }) {
           retainProject={retainProject}
         />
       )) : children}
-      {query.hasNextPage && (
-        <>
-          {query.isFetchingNextPage && (
-            <DashboardListSkeleton loadingMessage="다음 북마크를 불러오는 중입니다." />
-          )}
-          <div ref={listEndRef} className={styles.listEnd} aria-hidden="true" />
-          {query.isFetchNextPageError && (
-            <div className={styles.listFeedback}>
-              <p role="alert">다음 북마크 목록을 불러오지 못했습니다.</p>
-              <button
-                className={styles.secondaryButton}
-                type="button"
-                disabled={query.isFetching || isUpdatingBookmarks}
-                onClick={() => query.fetchNextPage({ cancelRefetch: false })}
-              >
-                다시 시도
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </>
+    </DashboardProjectList>
   );
 }
