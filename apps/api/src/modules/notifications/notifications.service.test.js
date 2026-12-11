@@ -24,7 +24,7 @@ test('목록에는 본인의 만료되지 않은 알림만 반환한다', async 
 });
 test('같은 이벤트의 중복 알림은 한 번만 생성한다', async () => {
   const service = createNotificationService(database());
-  const event = { recipientId: 'u1', actorId: null, type: 'SCHEDULE_CHANGED', targetType: 'SCHEDULE', targetId: 's1', dedupeKey: 'event-1', message: '일정이 변경되었습니다.', targetUrl: '/dashboard' };
+  const event = { recipientId: 'u1', actorId: null, type: 'APPLICATION_APPROVED', targetType: 'APPLICATION', targetId: 'a1', dedupeKey: 'event-1', message: '지원이 승인되었습니다.', targetUrl: '/dashboard' };
   assert.equal(await service.create(event), true);
   assert.equal(await service.create(event), false);
   await assert.rejects(service.create({ ...event, dedupeKey: '' }), { code: 'VALIDATION_FAILED' });

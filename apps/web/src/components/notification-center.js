@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../lib/collaboration-api.js';
 import styles from './notification-center.module.css';
 
-const labels = { APPLICATION_RECEIVED: '새 지원', APPLICATION_CANCELLED: '지원 취소', APPLICATION_APPROVED: '지원 승인', APPLICATION_REJECTED: '지원 결과', SCHEDULE_CHANGED: '일정 변경' };
+const labels = { APPLICATION_RECEIVED: '새 지원', APPLICATION_CANCELLED: '지원 취소', APPLICATION_APPROVED: '지원 승인', APPLICATION_REJECTED: '지원 결과' };
 const filters = [{ key: 'all', label: '전체' }, { key: 'unread', label: '읽지 않음' }, { key: 'read', label: '읽음' }];
 const emptyCounts = { all: 0, unread: 0, read: 0 };
 
