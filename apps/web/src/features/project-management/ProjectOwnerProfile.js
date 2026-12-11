@@ -1,18 +1,18 @@
 import Image from "next/image";
 import styles from "./project-management.module.css";
 
-export default function ProjectOwnerProfile({ profile }) {
+export default function ProjectOwnerProfile({ profile, roleLabel = "프로젝트 소유자" }) {
   return (
     <article className={styles.memberProfile}>
       <div className={styles.memberProfileHeader}>
         {profile.avatarUrl ? (
           <Image className={styles.memberAvatar} src={profile.avatarUrl} width={44} height={44} alt="" unoptimized />
         ) : (
-          <span className={styles.memberAvatar} aria-hidden="true">{[...profile.nickname][0]}</span>
+          <span className={styles.memberAvatar} aria-hidden="true">{[...(profile.nickname ?? "")][0] ?? "P"}</span>
         )}
         <div>
           <h3>{profile.nickname}</h3>
-          <p className={styles.muted}>프로젝트 소유자</p>
+          <p className={styles.muted}>{roleLabel}</p>
         </div>
       </div>
       {profile.bio && <p className={styles.memberBio}>{profile.bio}</p>}

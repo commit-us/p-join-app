@@ -72,8 +72,8 @@ export function ProjectListToolbar({ query, resetVersion, onSearchPendingChange,
       <input
         className={styles.search}
         type="search"
-        aria-label="프로젝트명 검색"
-        placeholder="프로젝트명 검색"
+        aria-label="프로젝트명 또는 기술 스택 검색"
+        placeholder="프로젝트명 또는 기술 스택 검색"
         name="q"
         ref={searchInput}
         defaultValue={query}

@@ -1,3 +1,7 @@
-export default function Page() {
-  return <main className="page"><h1>내 대시보드</h1></main>;
+import DashboardView from "../../../features/dashboard/DashboardView";
+
+export default async function Page({ searchParams }) {
+  const { tab } = await searchParams;
+  const tabFromUrl = Array.isArray(tab) ? tab[0] : tab;
+  return <DashboardView tabFromUrl={tabFromUrl} />;
 }
