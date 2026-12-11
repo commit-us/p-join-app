@@ -23,7 +23,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
   return (
     <header className={styles.header}>
       <div className={styles.headerInner}>
-        <Link className={styles.logo} href="/" aria-label="P Join 홈">
+        <Link className={styles.logo} href="/project" onNavigate={notifyProjectListReentry} aria-label="P Join 홈">
           <Image src="/pjoin-logo.png" width={120} height={40} alt="P Join" priority />
         </Link>
         <nav className={styles.navigation} aria-label="주요 메뉴">

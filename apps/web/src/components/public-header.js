@@ -7,7 +7,7 @@ export default function PublicHeader({ showLogin = false }) {
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
-        <Link className={styles.logoLink} href="/" aria-label="P Join 홈">
+        <Link className={styles.logoLink} href="/project" onNavigate={notifyProjectListReentry} aria-label="P Join 홈">
           <Image src="/pjoin-logo.png" width={120} height={40} alt="P Join" priority />
         </Link>
         <nav className={styles.navigation} aria-label="주요 메뉴">
