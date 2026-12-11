@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { avatarImageSrc } from "../lib/profile/avatar-url.js";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MY_PROJECTS_PATH } from "../features/project-management/project-api";
@@ -63,7 +64,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
             aria-current={accountActive ? "page" : undefined}
           >
             {avatarUrl
-              ? <Image src={avatarUrl} width={40} height={40} unoptimized alt="" />
+              ? <Image src={avatarImageSrc(avatarUrl)} width={40} height={40} unoptimized alt="" />
               : profileInitial(nickname)}
           </Link>
           <button
