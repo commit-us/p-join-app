@@ -136,7 +136,9 @@ function ProjectDateInput({ field, label, value, error, disabled, onChange }) {
   );
 }
 
-function ProjectPeriods({ projectId, values, error, pending, update, recruitmentTarget, onCloseRecruitment }) {
+function ProjectPeriods({
+  projectId, values, error, pending, update, recruitmentTarget, onCloseRecruitment, recruitmentClosed, recruitmentClosedAt,
+}) {
   const today = seoulDate.format(new Date());
   return (
     <section className={styles.recruitmentSettings} id="recruitment">
@@ -182,8 +184,18 @@ function ProjectPeriods({ projectId, values, error, pending, update, recruitment
             onChange={update}
           />
         </div>
+        {recruitmentClosedAt && (
+          <p className={styles.muted}>
+            실제 마감일 {seoulDate.format(new Date(recruitmentClosedAt)).replaceAll("-", ". ")}.
+          </p>
+        )}
       </div>
-      <button className={`${styles.button} ${styles.primary} ${styles.closeRecruitment}`} type="button" disabled={pending} onClick={onCloseRecruitment}>
+      <button
+        className={`${styles.button} ${styles.primary} ${styles.closeRecruitment}`}
+        type="button"
+        disabled={pending || recruitmentClosed}
+        onClick={onCloseRecruitment}
+      >
         지금 마감하기
       </button>
       <Link className={styles.button} href={applicantsPath(projectId)}>지원자 보러가기</Link>
@@ -199,24 +211,31 @@ export default function ProjectEditor({ project }) {
   const draftKey = `pjoin:project-draft:${user.id}:${project?.id ?? "new"}`;
   const [baseline, setBaseline] = useState(() => editorValues(project));
   const [draftValues, setValues] = useState(() => readDraft(draftKey, baseline));
+  const [savedRecruitmentClosedAt, setSavedRecruitmentClosedAt] = useState(null);
+  const [recruitmentRejectedAsClosed, setRecruitmentRejectedAsClosed] = useState(false);
+  const recruitmentClosedAt = project?.recruitmentClosedAt ?? savedRecruitmentClosedAt;
+  const today = seoulDate.format(new Date());
+  const recruitmentEndAt = project?.recruitmentEndAt === undefined ? baseline.recruitmentEndAt : project.recruitmentEndAt;
   const recruitmentClosed = Boolean(project && (
-    project.lifecycleStatus !== "active" ||
-    (baseline.recruitmentEndAt && baseline.recruitmentEndAt < seoulDate.format(new Date()))
+    project.lifecycleStatus !== "active" || recruitmentClosedAt || recruitmentRejectedAsClosed ||
+    (recruitmentEndAt && recruitmentEndAt < today)
   ));
-  const values = recruitmentClosed
-    ? { ...draftValues, recruitmentTarget: baseline.recruitmentTarget }
-    : draftValues;
+  const savedRecruitmentTarget = project?.recruitmentTarget === undefined
+    ? baseline.recruitmentTarget : project.recruitmentTarget?.toString() ?? "";
+  const values = recruitmentClosed ? { ...draftValues, recruitmentTarget: savedRecruitmentTarget } : draftValues;
+  const savedValues = recruitmentClosed ? { ...baseline, recruitmentTarget: savedRecruitmentTarget } : baseline;
   const [touched, setTouched] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [pending, setPending] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const submitting = useRef(false);
-  const dirty = JSON.stringify(values) !== JSON.stringify(baseline);
+  const dirty = JSON.stringify(values) !== JSON.stringify(savedValues);
   const navigation = useDiscardNavigation(Boolean(project) && dirty, "pjoinProjectEdit");
   const errors = inputErrors(values, project ? baseline : undefined);
 
   function update(field, value) {
+    if (field === "recruitmentTarget" && recruitmentClosed) return;
     const next = { ...values, [field]: value };
     setValues(next);
     setSubmitError(null);
@@ -230,7 +249,7 @@ export default function ProjectEditor({ project }) {
   async function submit(recruitmentOnly = false) {
     if (submitting.current) return;
     if (recruitmentOnly) {
-      if (!project) return;
+      if (!project || recruitmentClosed) return;
     } else {
       setTouched({ title: true, description: true, submitted: true });
       if (Object.keys(errors).length || (project && !dirty)) return;
@@ -259,20 +278,14 @@ export default function ProjectEditor({ project }) {
       }
       if (values.title === baseline.title) delete payload.title;
       if (values.description === baseline.description) delete payload[descriptionField];
-      if (values.recruitmentTarget === baseline.recruitmentTarget) delete payload.recruitmentTarget;
+      if (recruitmentClosed || values.recruitmentTarget === baseline.recruitmentTarget) delete payload.recruitmentTarget;
       if (JSON.stringify(values.techStacks) === JSON.stringify(baseline.techStacks)) delete payload.techStackIds;
     }
 
     try {
-      if (recruitmentOnly) {
-        // Recruitment stays open through its end date, so immediate closure uses the previous day.
-        const previousDay = new Date(seoulDate.format(new Date()));
-        previousDay.setUTCDate(previousDay.getUTCDate() - 1);
-        payload.recruitmentEndAt = previousDay.toISOString().slice(0, 10);
-      }
-      const saved = await saveProject(project?.id, recruitmentOnly
-        ? { recruitmentEndAt: payload.recruitmentEndAt }
-        : payload);
+      const saved = await saveProject(project?.id, recruitmentOnly ? { closeRecruitment: true } : payload);
+      setSavedRecruitmentClosedAt(saved.recruitmentClosedAt ?? null);
+      setRecruitmentRejectedAsClosed(false);
       const next = editorValues(saved);
       if (recruitmentOnly) {
         const nextBaseline = { ...baseline, recruitmentEndAt: next.recruitmentEndAt };
@@ -296,6 +309,10 @@ export default function ProjectEditor({ project }) {
         router.replace(myProjectPath(saved.id));
       }
     } catch (error) {
+      if (error.code === "RECRUITMENT_CLOSED") {
+        setRecruitmentRejectedAsClosed(true);
+        void queryClient.invalidateQueries({ queryKey: ["project-settings", user.id, project.id] });
+      }
       setSubmitError(error);
     } finally {
       submitting.current = false;
@@ -431,6 +448,8 @@ export default function ProjectEditor({ project }) {
                 update={update}
                 recruitmentTarget={recruitmentTargetField}
                 onCloseRecruitment={() => submit(true)}
+                recruitmentClosed={recruitmentClosed}
+                recruitmentClosedAt={recruitmentClosedAt}
               />
             )}
             {submitError && !techStackError && <p className={styles.error} role="alert">{submitError.message}</p>}

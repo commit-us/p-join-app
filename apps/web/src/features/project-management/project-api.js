@@ -18,14 +18,15 @@ export function applicantsPath(projectId) {
   return `/admin/applicants/${encodeURIComponent(projectId)}`;
 }
 
-export function participatingProjectsQuery(userId) {
+export function participatingProjectsQuery(userId, { includeOwned = false } = {}) {
   return {
-    queryKey: ["participating-projects", userId],
+    queryKey: ["participating-projects", userId, includeOwned],
     initialPageParam: null,
     staleTime: 0,
     queryFn: async ({ pageParam, signal }) => {
       const query = new URLSearchParams({ limit: "6" });
       if (pageParam) query.set("cursor", pageParam);
+      if (includeOwned) query.set("includeOwned", "true");
       const { data } = await apiRequest(`/api/me/projects?${query}`, { cache: "no-store", signal });
       return data;
     },

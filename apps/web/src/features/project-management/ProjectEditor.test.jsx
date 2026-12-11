@@ -24,7 +24,12 @@ afterEach(() => {
 
 test("S09 fixes recruitment start to today and saves a selected end date separately from immediate closure", async () => {
   const project = { id: "project-1", title: "테스트 프로젝트", lifecycleStatus: "active", description: "테스트 프로젝트의 상세 설명입니다." };
-  saveProject.mockImplementation(async (_id, fields) => ({ ...project, ...fields }));
+  saveProject.mockImplementation(async (_id, fields) => ({
+    ...project,
+    ...(fields.closeRecruitment
+      ? { recruitmentEndAt: "2099-12-31", recruitmentClosedAt: new Date().toISOString() }
+      : fields),
+  }));
   render(<QueryClientProvider client={new QueryClient()}><ProjectEditor project={project} /></QueryClientProvider>);
 
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" }).format(new Date());
@@ -47,12 +52,34 @@ test("S09 fixes recruitment start to today and saves a selected end date separat
   expect(target.disabled).toBe(false);
   fireEvent.change(target, { target: { value: "6" } });
   fireEvent.click(close);
-  const previousDay = new Date(today);
-  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
-  await waitFor(() => expect(saveProject).toHaveBeenLastCalledWith(project.id, {
-    recruitmentEndAt: previousDay.toISOString().slice(0, 10),
-  }));
-  await waitFor(() => expect(target.disabled).toBe(true));
+  await waitFor(() => expect(saveProject).toHaveBeenLastCalledWith(project.id, { closeRecruitment: true }));
+  await screen.findByText(`실제 마감일 ${today.replaceAll("-", ". ")}.`);
+  expect(end.value).toBe("2099-12-31");
+  expect(close.disabled).toBe(true);
+  expect(target.disabled).toBe(true);
   expect(target.value).toBe("");
   expect(screen.getByText("모집 마감 후에는 인원을 수정할 수 없습니다.")).toBeTruthy();
+});
+
+test("S09 locks recruitment target when refreshed project data reports closure", () => {
+  const project = {
+    id: "project-refreshed",
+    title: "테스트 프로젝트",
+    description: "테스트 프로젝트의 상세 설명입니다.",
+    lifecycleStatus: "active",
+    recruitmentEndAt: "2099-12-31",
+    recruitmentTarget: 5,
+  };
+  const client = new QueryClient();
+  const editor = (value) => <QueryClientProvider client={client}><ProjectEditor project={value} /></QueryClientProvider>;
+  const { rerender } = render(editor(project));
+  const target = screen.getByRole("textbox", { name: "모집 예정 인원" });
+  expect(target.disabled).toBe(false);
+  fireEvent.change(target, { target: { value: "7" } });
+
+  rerender(editor({ ...project, recruitmentClosedAt: new Date().toISOString(), recruitmentTarget: 6 }));
+
+  expect(target.disabled).toBe(true);
+  expect(target.value).toBe("6");
+  expect(screen.getByRole("button", { name: "변경사항 저장" }).disabled).toBe(true);
 });

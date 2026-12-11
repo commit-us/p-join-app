@@ -41,6 +41,7 @@ test.each([true, false])("S08 shows management links only for an owner (%s)", as
   });
   mount(<MyProjects />);
   await screen.findByRole("heading", { name: project.title });
+  expect(participatingProjectsQuery).toHaveBeenCalledWith("viewer", { includeOwned: true });
   for (const name of ["프로젝트 설정", "지원자 관리", "모집 설정"]) {
     expect(Boolean(screen.queryByRole("link", { name }))).toBe(isOwner);
   }

@@ -544,6 +544,12 @@
   padding-inline-end: 38px;
 }
 
+.memberTargetInput .control:disabled {
+  background: var(--color-subtle-background);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+}
+
 .memberTargetInput span {
   position: absolute;
   inset-inline-end: 14px;

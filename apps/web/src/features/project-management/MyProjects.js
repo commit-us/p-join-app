@@ -25,7 +25,7 @@ function dateLabel(value) {
 function Overview({ project, viewerId }) {
   const settings = projectSettingsPath(project.id);
   const isOwner = project.isOwner;
-  const recruitmentStatus = project.lifecycleStatus !== "active" ||
+  const recruitmentStatus = project.lifecycleStatus !== "active" || project.recruitmentClosedAt ||
     (project.recruitmentEndAt && project.recruitmentEndAt < seoulDate.format(new Date())) ? "마감" : "모집 중";
   const [membersOpen, setMembersOpen] = useState(false);
   return (
@@ -79,9 +79,11 @@ function Overview({ project, viewerId }) {
             <div>
               <dt>모집 기간 <span className={styles.status}>{recruitmentStatus}</span></dt>
               <dd>
-                {!project.recruitmentEndAt && recruitmentStatus === "모집 중" && "상시 모집"}
-                {project.recruitmentEndAt && project.recruitmentStartAt && dateLabel(project.recruitmentStartAt)}
-                {project.recruitmentEndAt && `${project.recruitmentStartAt ? " – " : "~ "}${dateLabel(project.recruitmentEndAt)}`}
+                {project.recruitmentClosedAt
+                  ? `${dateLabel(project.recruitmentClosedAt)} 마감`
+                  : project.recruitmentEndAt
+                    ? `~ ${dateLabel(project.recruitmentEndAt)}`
+                    : recruitmentStatus === "모집 중" && "상시 모집"}
               </dd>
             </div>
           </dl>
@@ -103,7 +105,7 @@ export default function MyProjects() {
   const router = useRouter();
   const selectedId = useSearchParams().get("projectId");
   const { user } = useAuthSession();
-  const list = useInfiniteQuery(participatingProjectsQuery(user.id));
+  const list = useInfiniteQuery(participatingProjectsQuery(user.id, { includeOwned: true }));
   const projects = list.data?.pages.flatMap(({ items }) => items) ?? [];
   const projectId = selectedId || projects[0]?.projectId;
   const selected = useQuery({

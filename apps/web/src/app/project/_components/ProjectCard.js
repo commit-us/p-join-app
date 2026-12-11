@@ -18,7 +18,7 @@ function ProjectTechnology({ officialLogoUrl, name }) {
 const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 
 export default function ProjectCard({ project, onReaction, pending, motion }) {
-  const { id, title, description, lifecycleStatus, recruitmentEndAt, owner, updatedAt,
+  const { id, title, description, lifecycleStatus, recruitmentEndAt, recruitmentClosedAt, owner, updatedAt,
     likeCount, isLiked: liked, isBookmarked: bookmarked, techStacks } = project;
   const hiddenTechStackCount = techStacks.length - VISIBLE_TECH_STACK_LIMIT;
   const now = new Date();
@@ -26,7 +26,7 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
   const remaining = recruitmentEndAt
     ? (Date.parse(recruitmentEndAt) - Date.parse(today)) / 86_400_000
     : null;
-  const open = lifecycleStatus === "active" && (remaining === null || remaining >= 0);
+  const open = lifecycleStatus === "active" && !recruitmentClosedAt && (remaining === null || remaining >= 0);
   const status = open ? (remaining === null ? "상시 모집" : "모집 중") : "마감";
   const deadline = open && remaining !== null
     ? (remaining === 0 ? "오늘 마감" : `D-${remaining}`)
