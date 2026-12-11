@@ -7,6 +7,7 @@ async function request(path, options) {
   return result.data;
 }
 const page = (before) => before ? `?before=${encodeURIComponent(before)}` : "";
+const attachments = (chat) => messages(chat).replace(/\/messages$/, "/attachments");
 function messages(chat) {
   if (typeof chat === "string" || !chat?.kind || chat.kind === "application") {
     const id = typeof chat === "string" ? chat : chat.applicationId;
@@ -27,4 +28,18 @@ export const chatClient = {
   send: (chat, body) => mutation(messages(chat), "POST", body),
   read: (chat, lastReadMessageId) => mutation(`${messages(chat)}/read`, "PATCH", { lastReadMessageId }),
   unread: () => request("/api/me/chats/unread-count"),
+  attachmentUrl: (chat, id) => `${attachments(chat)}/${encodeURIComponent(id)}`,
+  pendingAttachments: (chat) => request(attachments(chat)),
+  async uploadAttachment(chat, file) {
+    const { csrfToken } = await request("/api/auth/csrf-token");
+    const body = new FormData();
+    body.append("file", file);
+    return request(attachments(chat), { method: "POST", headers: { "X-CSRF-Token": csrfToken }, body });
+  },
+  async removeAttachment(chat, id) {
+    const { csrfToken } = await request("/api/auth/csrf-token");
+    return apiRequest(`${attachments(chat)}/${encodeURIComponent(id)}`, {
+      method: "DELETE", headers: { "X-CSRF-Token": csrfToken },
+    }, { notifyOnUnauthenticated: false });
+  },
 };

@@ -33,6 +33,7 @@ model User {
   applicationsOwnedAtSubmission Application[] @relation("ApplicationOwnerParticipant")
   applicationsHandled            Application[] @relation("ApplicationHandler")
   sentApplicationMessages ApplicationMessage[]
+  chatAttachments ChatAttachment[]
   applicationChatReads ApplicationChatRead[]
   requestedProjectInquiryChats ProjectInquiryChat[] @relation("ProjectInquiryRequester")
   receivedProjectInquiryChats ProjectInquiryChat[] @relation("ProjectInquiryParticipant")

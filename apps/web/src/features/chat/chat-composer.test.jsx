@@ -5,6 +5,19 @@ import ChatComposer from "./chat-composer.jsx";
 
 afterEach(cleanup);
 
+test("Enter sends once, while Shift+Enter and Korean IME composition do not submit", () => {
+  const send = vi.fn();
+  render(<ChatComposer draft="hello" onChange={() => {}} onSend={send} onFiles={() => {}} />);
+  const input = screen.getByLabelText("메시지");
+  fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "사진·파일 첨부" }).disabled).toBe(false);
+});
+
 test("emoji replaces the selected text without submitting and Escape dismisses a menu", () => {
   const send = vi.fn();
   function Harness() {

@@ -1,12 +1,52 @@
 import { json, Router } from "express";
 import { requireAuthentication } from "../../auth/middleware.js";
+import { createAttachmentStorage } from "./attachment-storage.js";
 
 // Uses the application chat and pre-application project inquiry contracts. The
 // application owns the Prisma repository and optional common transactional Outbox adapter.
-export function createChatRouter({ service, context, requireCsrf, afterMutation }) {
+export function createChatRouter({ service, context, requireCsrf, afterMutation, attachmentStorage = createAttachmentStorage() }) {
   if (!service || !Array.isArray(context) || typeof requireCsrf !== "function" ||
       typeof afterMutation !== "function") throw new TypeError("Chat dependencies required");
   const router = Router();
+  for (const [base, scopeKey] of [["/applications/:applicationId/attachments", "applicationId"],
+    ["/inquiry-chats/:inquiryChatId/attachments", "inquiryChatId"]]) {
+    router.options([base, `${base}/:attachmentId`], context);
+    router.use(base, context, requireAuthentication, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
+    router.get(base, async (req, res) => {
+      res.json({ data: await service.pendingAttachments(req.auth.userId, { [scopeKey]: req.params[scopeKey] }) });
+    });
+    router.post(base, requireCsrf, async (req, res) => {
+      const target = { [scopeKey]: req.params[scopeKey] };
+      await service.authorizeAttachment(req.auth.userId, target);
+      let persisted = false;
+      try {
+        await attachmentStorage.receive(req, res);
+        const metadata = await attachmentStorage.inspect(req.file);
+        const attachment = await service.saveAttachment(req.auth.userId, target, metadata);
+        persisted = true;
+        await afterMutation(req.auth.sessionId);
+        res.status(201).json({ data: attachment });
+      } catch (error) {
+        if (!persisted && req.file?.filename) await attachmentStorage.remove(req.file.filename).catch(() => {
+          console.error("Chat temporary file cleanup failed");
+        });
+        throw error;
+      }
+    });
+    router.get(`${base}/:attachmentId`, async (req, res, next) => {
+      const file = await service.getAttachment(req.auth.userId, { [scopeKey]: req.params[scopeKey] }, req.params.attachmentId);
+      res.download(attachmentStorage.pathFor(file.storageKey), file.originalName, { headers: {
+        "Content-Type": file.mediaType, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Cache-Control": "private, no-store",
+      } }, (error) => { if (error) next(error); });
+    });
+    router.delete(`${base}/:attachmentId`, requireCsrf, async (req, res) => {
+      const key = await service.removeAttachment(req.auth.userId, { [scopeKey]: req.params[scopeKey] }, req.params.attachmentId);
+      await attachmentStorage.remove(key);
+      await afterMutation(req.auth.sessionId);
+      res.sendStatus(204);
+    });
+  }
   for (const path of ["/me/chats", "/me/chats/unread-count", "/applications/:applicationId/messages",
     "/applications/:applicationId/messages/read", "/projects/:projectId/inquiry-chats",
     "/inquiry-chats/:inquiryChatId/messages", "/inquiry-chats/:inquiryChatId/messages/read"]) router.options(path, context);

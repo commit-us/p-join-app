@@ -8,6 +8,7 @@ model ApplicationMessage {
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   sender User @relation(fields: [senderId], references: [id], onDelete: Restrict)
   readPointers ApplicationChatRead[]
+  attachments ChatAttachment[]
   @@unique([applicationId, senderId, clientMessageId])
   @@unique([applicationId, id])
   @@index([applicationId, createdAt, id])

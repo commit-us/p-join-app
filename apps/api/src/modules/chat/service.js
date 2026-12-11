@@ -68,22 +68,103 @@ async function publicUser(tx, userId) {
 async function messageResult(tx, message) {
   return { id: message.id, applicationId: message.applicationId, senderId: message.senderId,
     clientMessageId: message.clientMessageId, body: message.body, createdAt: message.createdAt,
-    sender: await publicUser(tx, message.senderId) };
+    sender: await publicUser(tx, message.senderId), attachments: (message.attachments ?? []).map(attachmentResult) };
 }
 async function inquiryMessageResult(tx, message) {
   return { id: message.id, conversationType: "inquiry", inquiryChatId: message.inquiryChatId,
     senderId: message.senderId, clientMessageId: message.clientMessageId, body: message.body,
-    createdAt: message.createdAt, sender: await publicUser(tx, message.senderId) };
+    createdAt: message.createdAt, sender: await publicUser(tx, message.senderId), attachments: (message.attachments ?? []).map(attachmentResult) };
 }
 function identity(actorId) {
   if (!actorId) fail(401, "UNAUTHENTICATED", "로그인이 필요합니다.");
   return id(actorId);
 }
 
+function delivery(message, actor, readPosition) {
+  if (message.senderId !== actor) return message;
+  const read = Boolean(readPosition && comparePosition(message, readPosition) <= 0);
+  return { ...message, deliveryState: read ? "read" : "sent", recipientCount: 1, unreadCount: read ? 0 : 1 };
+}
+
+function attachmentResult(file) {
+  return { id: file.id, name: file.originalName, mediaType: file.mediaType, sizeBytes: file.sizeBytes };
+}
+function attachmentIds(input) {
+  const ids = input.attachmentIds ?? [];
+  if (!Array.isArray(ids) || ids.length > 5 || new Set(ids).size !== ids.length) invalid();
+  return ids.map(id);
+}
+async function withAttachments(tx, rows, kind) {
+  const files = await tx.messageAttachments(kind, rows.map((row) => row.id));
+  const field = kind === "inquiry" ? "inquiryMessageId" : "applicationMessageId";
+  return rows.map((row) => ({ ...row, attachments: files.filter((file) => file[field] === row.id) }));
+}
+async function pendingAttachments(tx, ids, actor, scope) {
+  if (!ids.length) return [];
+  const files = await tx.getAttachments(ids);
+  if (files.length !== ids.length || files.some((file) => file.uploaderId !== actor ||
+    (scope.applicationId ? file.applicationId !== scope.applicationId : file.inquiryChatId !== scope.inquiryChatId) ||
+    file.applicationMessageId || file.inquiryMessageId)) invalid();
+  return files;
+}
+async function attachmentConversation(tx, actor, scope, write = false) {
+  const chat = scope.applicationId ? await conversation(tx, scope.applicationId, actor)
+    : await inquiryConversation(tx, scope.inquiryChatId, actor);
+  if (write && (chat.projectStatus !== "active" || (scope.applicationId && !["pending", "approved"].includes(chat.applicationStatus)))) {
+    fail(409, "CHAT_READ_ONLY", "현재 대화는 읽기 전용입니다.");
+  }
+  return chat;
+}
+function attachmentScope(target) {
+  fields(target, ["applicationId", "inquiryChatId"]);
+  if (Boolean(target.applicationId) === Boolean(target.inquiryChatId)) invalid();
+  return target.applicationId ? { applicationId: id(target.applicationId) } : { inquiryChatId: id(target.inquiryChatId) };
+}
+
 // See repository.md. All callbacks run in one consistent transaction.
 export function createChatService(repository, { now = () => new Date(), newId = randomUUID } = {}) {
   if (typeof repository?.transaction !== "function") throw new TypeError("Chat repository required");
   return {
+    async pendingAttachments(actorId, target) {
+      const actor = identity(actorId), scope = attachmentScope(target);
+      return repository.transaction(async (tx) => {
+        await attachmentConversation(tx, actor, scope);
+        return { items: (await tx.pendingAttachments(scope, actor)).map(attachmentResult) };
+      });
+    },
+    async authorizeAttachment(actorId, target) {
+      const actor = identity(actorId), scope = attachmentScope(target);
+      return repository.transaction((tx) => attachmentConversation(tx, actor, scope, true));
+    },
+    async saveAttachment(actorId, target, metadata) {
+      const actor = identity(actorId), scope = attachmentScope(target);
+      return repository.transaction(async (tx) => {
+        await attachmentConversation(tx, actor, scope, true);
+        if ((await tx.countPendingAttachments(scope, actor)) >= 5) fail(409, "ATTACHMENT_LIMIT", "대화별 미전송 첨부는 최대 5개입니다.");
+        return attachmentResult(await tx.insertAttachment({ id: newId(), uploaderId: actor, ...scope, ...metadata, createdAt: now() }));
+      }, scope);
+    },
+    async getAttachment(actorId, target, attachmentId) {
+      const actor = identity(actorId), scope = attachmentScope(target), fileId = id(attachmentId);
+      return repository.transaction(async (tx) => {
+        await attachmentConversation(tx, actor, scope);
+        const file = (await tx.getAttachments([fileId]))[0];
+        if (!file || (scope.applicationId ? file.applicationId !== scope.applicationId : file.inquiryChatId !== scope.inquiryChatId) ||
+          (!file.applicationMessageId && !file.inquiryMessageId && file.uploaderId !== actor)) fail(404, "NOT_FOUND", "첨부파일을 찾을 수 없습니다.");
+        return file;
+      });
+    },
+    async removeAttachment(actorId, target, attachmentId) {
+      const actor = identity(actorId), scope = attachmentScope(target), fileId = id(attachmentId);
+      return repository.transaction(async (tx) => {
+        await attachmentConversation(tx, actor, scope);
+        const file = (await tx.getAttachments([fileId]))[0];
+        if (!file || file.uploaderId !== actor || (scope.applicationId ? file.applicationId !== scope.applicationId : file.inquiryChatId !== scope.inquiryChatId)) fail(404, "NOT_FOUND", "첨부파일을 찾을 수 없습니다.");
+        if (file.applicationMessageId || file.inquiryMessageId) fail(409, "ATTACHMENT_ALREADY_SENT", "전송한 첨부는 여기서 삭제할 수 없습니다.");
+        await tx.deleteAttachment(fileId);
+        return file.storageKey;
+      }, scope);
+    },
     async listChats(actorId, query = {}) {
       const actor = identity(actorId);
       const scope = `chats:${actor}`;
@@ -127,10 +208,12 @@ export function createChatService(repository, { now = () => new Date(), newId = 
       const actor = identity(actorId), app = id(applicationId);
       const page = pagination(query, app);
       return repository.transaction(async (tx) => {
-        await conversation(tx, app, actor);
+        const chat = await conversation(tx, app, actor);
+        const peer = chat.applicantId === actor ? chat.ownerParticipantId : chat.applicantId;
+        const read = await tx.getReadPosition(app, peer);
         const rows = await tx.listMessages(app, { ...page, take: page.limit + 1 });
-        const selected = rows.slice(0, page.limit);
-        return { items: await Promise.all([...selected].reverse().map((row) => messageResult(tx, row))),
+        const selected = await withAttachments(tx, rows.slice(0, page.limit), "application");
+        return { attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await messageResult(tx, row), actor, read))),
           nextCursor: rows.length > page.limit ? cursor(app, selected.at(-1)) : null };
       });
     },
@@ -139,16 +222,20 @@ export function createChatService(repository, { now = () => new Date(), newId = 
       const scope = `inquiry:${chatId}`;
       const page = pagination(query, scope);
       return repository.transaction(async (tx) => {
-        await inquiryConversation(tx, chatId, actor);
+        const chat = await inquiryConversation(tx, chatId, actor);
+        const peer = chat.requesterId === actor ? chat.participantId : chat.requesterId;
+        const read = await tx.getInquiryReadPosition(chatId, peer);
         const rows = await tx.listInquiryMessages(chatId, { ...page, take: page.limit + 1 });
-        const selected = rows.slice(0, page.limit);
-        return { items: await Promise.all([...selected].reverse().map((row) => inquiryMessageResult(tx, row))),
+        const selected = await withAttachments(tx, rows.slice(0, page.limit), "inquiry");
+        return { attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await inquiryMessageResult(tx, row), actor, read))),
           nextCursor: rows.length > page.limit ? cursor(scope, selected.at(-1)) : null };
       });
     },
     async sendMessage(actorId, applicationId, input) {
       const actor = identity(actorId), app = id(applicationId);
-      fields(input, ["clientMessageId", "body"]);
+      fields(input, ["clientMessageId", "body", "attachmentIds"]);
+      const ids = attachmentIds(input);
+      if (ids.length && typeof input.body === "string" && !input.body.trim()) input = { ...input, body: "첨부파일" };
       const clientMessageId = id(input.clientMessageId);
       if (typeof input.body !== "string" || !input.body.trim()) invalid();
       return repository.transaction(async (tx) => {
@@ -156,7 +243,9 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         const existing = await tx.findRetry(app, actor, clientMessageId);
         if (existing) {
           if (existing.body !== input.body) fail(409, "IDEMPOTENCY_CONFLICT", "같은 재시도 키의 본문이 다릅니다.");
-          return { created: false, message: await messageResult(tx, existing) };
+          const message = (await withAttachments(tx, [existing], "application"))[0];
+          if (JSON.stringify(message.attachments.map((file) => file.id).sort()) !== JSON.stringify([...ids].sort())) fail(409, "IDEMPOTENCY_CONFLICT", "재시도 첨부가 다릅니다.");
+          return { created: false, message: await messageResult(tx, message) };
         }
         if (!["pending", "approved"].includes(chat.applicationStatus) || chat.projectStatus !== "active") {
           fail(409, "CHAT_READ_ONLY", "현재 대화에서는 메시지를 보낼 수 없습니다.");
@@ -165,8 +254,11 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         if ((await tx.getUser(peer))?.status === "WITHDRAWN") {
           fail(503, "CHAT_DEPENDENCY_UNAVAILABLE", "탈퇴 후 전송 정책 확인이 필요합니다.");
         }
+        const files = await pendingAttachments(tx, ids, actor, { applicationId: app });
         const message = await tx.insertMessage({ id: newId(), applicationId: app, senderId: actor,
           clientMessageId, body: input.body, createdAt: now().toISOString() });
+        await tx.bindAttachments(ids, "application", message.id);
+        message.attachments = files;
         // A configured common Outbox adapter writes in this transaction. Without
         // that contract the DB message is saved, with no event delivery claim.
         if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "chat.message.created.v1", key: app,
@@ -177,7 +269,9 @@ export function createChatService(repository, { now = () => new Date(), newId = 
     },
     async sendInquiryMessage(actorId, inquiryChatId, input) {
       const actor = identity(actorId), chatId = id(inquiryChatId);
-      fields(input, ["clientMessageId", "body"]);
+      fields(input, ["clientMessageId", "body", "attachmentIds"]);
+      const ids = attachmentIds(input);
+      if (ids.length && typeof input.body === "string" && !input.body.trim()) input = { ...input, body: "첨부파일" };
       const clientMessageId = id(input.clientMessageId);
       if (typeof input.body !== "string" || !input.body.trim()) invalid();
       return repository.transaction(async (tx) => {
@@ -185,15 +279,20 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         const existing = await tx.findInquiryRetry(chatId, actor, clientMessageId);
         if (existing) {
           if (existing.body !== input.body) fail(409, "IDEMPOTENCY_CONFLICT", "같은 재시도 키의 본문이 다릅니다.");
-          return { created: false, message: await inquiryMessageResult(tx, existing) };
+          const message = (await withAttachments(tx, [existing], "inquiry"))[0];
+          if (JSON.stringify(message.attachments.map((file) => file.id).sort()) !== JSON.stringify([...ids].sort())) fail(409, "IDEMPOTENCY_CONFLICT", "재시도 첨부가 다릅니다.");
+          return { created: false, message: await inquiryMessageResult(tx, message) };
         }
         if (chat.projectStatus !== "active") fail(409, "CHAT_READ_ONLY", "모집이 종료되어 메시지를 보낼 수 없습니다.");
         const peer = chat.requesterId === actor ? chat.participantId : chat.requesterId;
         if ((await tx.getUser(peer))?.status === "WITHDRAWN") {
           fail(503, "CHAT_DEPENDENCY_UNAVAILABLE", "탈퇴 후 전송 정책 확인이 필요합니다.");
         }
+        const files = await pendingAttachments(tx, ids, actor, { inquiryChatId: chatId });
         const message = await tx.insertInquiryMessage({ id: newId(), inquiryChatId: chatId,
           senderId: actor, clientMessageId, body: input.body, createdAt: now().toISOString() });
+        await tx.bindAttachments(ids, "inquiry", message.id);
+        message.attachments = files;
         if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "project.inquiry.message.created.v1",
           key: chatId, messageId: message.id, inquiryChatId: chatId, senderId: actor,
           createdAt: message.createdAt, schemaVersion: 1 });

@@ -21,6 +21,66 @@ function fixture(status = "pending", projectStatus = "active") {
 const input = (n, body = "hello") => ({ clientMessageId: key(n), body });
 const error = (code) => (e) => e.code === code;
 
+test("a sender's own read position cannot mark their message read by the peer", async () => {
+  const { service } = fixture();
+  const { message } = await service.sendMessage(applicant, app, input(20));
+  await service.markRead(applicant, app, { lastReadMessageId: message.id });
+  assert.equal((await service.listMessages(applicant, app)).items[0].deliveryState, "sent");
+  await service.markRead(owner, app, { lastReadMessageId: message.id });
+  assert.equal((await service.listMessages(applicant, app)).items[0].deliveryState, "read");
+});
+
+test("receiver sees inquiry history, and only their read position marks outgoing messages read", async () => {
+  const { service } = fixture();
+  const inquiry = await service.openProjectInquiryChat(applicant, key(6), owner);
+  const first = (await service.sendInquiryMessage(applicant, inquiry.inquiryChatId, input(20))).message;
+  const second = (await service.sendInquiryMessage(applicant, inquiry.inquiryChatId, input(21))).message;
+  assert.equal((await service.listInquiryMessages(owner, inquiry.inquiryChatId)).items.length, 2);
+  await service.markInquiryRead(owner, inquiry.inquiryChatId, { lastReadMessageId: first.id });
+  const page = await service.listInquiryMessages(applicant, inquiry.inquiryChatId);
+  assert.deepEqual(page.items.map((m) => m.deliveryState), ["read", "sent"]);
+  await service.markInquiryRead(owner, inquiry.inquiryChatId, { lastReadMessageId: second.id });
+  assert.equal((await service.listInquiryMessages(applicant, inquiry.inquiryChatId)).items[1].deliveryState, "read");
+});
+
+test("attachments are private before sending, bind atomically to a message, and participate in retry identity", async () => {
+  const { service, repository } = fixture();
+  const scope = { applicationId: app };
+  const file = await service.saveAttachment(applicant, scope, { originalName: "code.js", mediaType: "text/plain", sizeBytes: 12, storageKey: key(50) });
+  await assert.rejects(service.getAttachment(owner, scope, file.id), error("NOT_FOUND"));
+  await assert.rejects(service.getAttachment(outsider, scope, file.id), error("FORBIDDEN"));
+  assert.equal((await service.pendingAttachments(applicant, scope)).items.length, 1);
+  await assert.rejects(service.sendMessage(applicant, otherApp, { ...input(20), attachmentIds: [file.id] }), error("INVALID_INPUT"));
+  const payload = { ...input(21, ""), attachmentIds: [file.id] };
+  const sent = await service.sendMessage(applicant, app, payload);
+  assert.equal(sent.message.attachments[0].name, "code.js");
+  assert.equal(Object.hasOwn(sent.message.attachments[0], "storageKey"), false);
+  assert.equal((await service.sendMessage(applicant, app, payload)).created, false);
+  await assert.rejects(service.sendMessage(applicant, app, { ...payload, attachmentIds: [] }), error("INVALID_INPUT"));
+  await assert.rejects(service.sendMessage(applicant, app, { ...payload, body: "첨부파일", attachmentIds: [] }), error("IDEMPOTENCY_CONFLICT"));
+  assert.equal((await service.getAttachment(owner, scope, file.id)).storageKey, key(50));
+  await assert.rejects(service.removeAttachment(applicant, scope, file.id), error("ATTACHMENT_ALREADY_SENT"));
+  assert.equal((await service.listMessages(owner, app)).items[0].attachments[0].id, file.id);
+  assert.equal(repository.snapshot().messages.length, 1);
+});
+
+test("inquiry attachment limits, cancellation, and read-only checks are enforced server-side", async () => {
+  const { service } = fixture();
+  const inquiry = await service.openProjectInquiryChat(applicant, key(6), owner);
+  const scope = { inquiryChatId: inquiry.inquiryChatId };
+  const files = [];
+  for (let index = 0; index < 5; index++) files.push(await service.saveAttachment(applicant, scope,
+    { originalName: `${index}.txt`, mediaType: "text/plain", sizeBytes: 1, storageKey: key(50 + index) }));
+  await assert.rejects(service.saveAttachment(applicant, scope, {}), error("ATTACHMENT_LIMIT"));
+  await service.removeAttachment(applicant, scope, files[0].id);
+  assert.equal((await service.pendingAttachments(applicant, scope)).items.length, 4);
+  const sent = await service.sendInquiryMessage(applicant, inquiry.inquiryChatId, { ...input(20), attachmentIds: [files[1].id] });
+  assert.equal((await service.listInquiryMessages(owner, inquiry.inquiryChatId)).items[0].attachments[0].id, files[1].id);
+  assert.equal((await service.sendInquiryMessage(applicant, inquiry.inquiryChatId, { ...input(20), attachmentIds: [files[1].id] })).message.id, sent.message.id);
+  const closed = fixture("rejected");
+  await assert.rejects(closed.service.authorizeAttachment(applicant, { applicationId: app }), error("CHAT_READ_ONLY"));
+});
+
 test("participants only, authenticated identity, and no sender spoofing", async () => {
   const { service } = fixture();
   await assert.rejects(service.listMessages(null, app), error("UNAUTHENTICATED"));

@@ -27,6 +27,7 @@ model Application {
   ownerParticipant User    @relation("ApplicationOwnerParticipant", fields: [ownerParticipantId], references: [id], onDelete: Restrict)
   handledBy        User?   @relation("ApplicationHandler", fields: [handledById], references: [id], onDelete: SetNull)
   messages ApplicationMessage[]
+  attachments ChatAttachment[]
   chatReads ApplicationChatRead[]
 
   @@unique([projectId, applicantId])

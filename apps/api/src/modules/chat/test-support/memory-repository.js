@@ -3,7 +3,7 @@ import { comparePosition } from "../service.js";
 // Test-only adapter: serialized transactions and rollback, never imported by app.js.
 export function createMemoryRepository(seed) {
   let state = structuredClone({ messages: [], reads: [], inquiryChats: [], inquiryMessages: [],
-    inquiryReads: [], events: [], ...seed });
+    inquiryReads: [], events: [], attachments: [], ...seed });
   let queue = Promise.resolve();
   const participant = (chat, actor) => [chat.applicantId, chat.ownerParticipantId].includes(actor);
   return {
@@ -24,6 +24,29 @@ export function createMemoryRepository(seed) {
             (!target || comparePosition(m, target) > 0)).length;
         };
         const tx = {
+          attachmentsAvailable: async () => true,
+          messageAttachments: async (kind, ids) => draft.attachments.filter((file) =>
+            ids.includes(file[kind === "inquiry" ? "inquiryMessageId" : "applicationMessageId"])),
+          getAttachments: async (ids) => draft.attachments.filter((file) => ids.includes(file.id)),
+          pendingAttachments: async (scope, actor) => draft.attachments.filter((file) => file.uploaderId === actor &&
+            (!scope.applicationId || file.applicationId === scope.applicationId) && (!scope.inquiryChatId || file.inquiryChatId === scope.inquiryChatId) &&
+            !file.applicationMessageId && !file.inquiryMessageId).slice(0, 5),
+          countPendingAttachments: async (scope, actor) => draft.attachments.filter((file) => file.uploaderId === actor &&
+            (!scope.applicationId || file.applicationId === scope.applicationId) && (!scope.inquiryChatId || file.inquiryChatId === scope.inquiryChatId) &&
+            !file.applicationMessageId && !file.inquiryMessageId).length,
+          insertAttachment: async (data) => { draft.attachments.push(data); return data; },
+          bindAttachments: async (ids, kind, messageId) => {
+            for (const file of draft.attachments.filter((item) => ids.includes(item.id))) file[kind === "inquiry" ? "inquiryMessageId" : "applicationMessageId"] = messageId;
+          },
+          deleteAttachment: async (fileId) => { draft.attachments = draft.attachments.filter((file) => file.id !== fileId); },
+          getReadPosition: async (app, actor) => {
+            const read = draft.reads.find((r) => r.applicationId === app && r.userId === actor);
+            return draft.messages.find((m) => m.applicationId === app && m.id === read?.lastReadMessageId) ?? null;
+          },
+          getInquiryReadPosition: async (chatId, actor) => {
+            const read = draft.inquiryReads.find((r) => r.inquiryChatId === chatId && r.userId === actor);
+            return draft.inquiryMessages.find((m) => m.inquiryChatId === chatId && m.id === read?.lastReadMessageId) ?? null;
+          },
           getConversation: async (app) => draft.conversations.find((c) => c.id === app),
           getInquiryConversation: async (chatId) => {
             const chat = draft.inquiryChats.find((c) => c.id === chatId);

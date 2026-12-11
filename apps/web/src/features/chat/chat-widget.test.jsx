@@ -126,3 +126,37 @@ test("page chat button rechecks authentication and never loads messages for a lo
   expect(api.listChats).not.toHaveBeenCalled();
   expect(api.listMessages).not.toHaveBeenCalled();
 });
+
+test("real bubbles render inline code and fenced blocks alongside the sender's profile photo", async () => {
+  const api = client();
+  api.listMessages.mockResolvedValue({ items: [{ id: "formatted", senderId: "other",
+    sender: { nickname: "상대", avatarUrl: "/uploads/test.webp" },
+    body: "Use `npm.cmd`\n```js\nconst text = '<script>safe</script>';\n```", createdAt: "2026-12-07T00:00:00.000Z" }], nextCursor: null });
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
+  expect(await screen.findByText("npm.cmd")).toHaveProperty("tagName", "CODE");
+  expect(document.querySelector("pre code").textContent).toContain("<script>safe</script>");
+  expect(document.querySelector("script")).toBeNull();
+  expect(document.querySelector('img[src="/uploads/test.webp"]')).toBeTruthy();
+});
+
+test("attachment-only message retries reuse uploaded IDs and render private download links", async () => {
+  const api = client();
+  const file = { id: "attachment", name: "hello.txt", sizeBytes: 5, mediaType: "text/plain" };
+  api.uploadAttachment = vi.fn().mockResolvedValue(file);
+  api.removeAttachment = vi.fn();
+  api.attachmentUrl = (_chat, id) => `/api/applications/${app}/attachments/${id}`;
+  api.send.mockRejectedValueOnce({ message: "temporary network failure" }).mockResolvedValueOnce({
+    id: "with-file", senderId: "me", sender: { nickname: "나" }, body: "첨부파일", attachments: [file], createdAt: "2026-12-07T00:01:00.000Z",
+  });
+  await openChat(api);
+  fireEvent.change(screen.getByLabelText("첨부파일 선택"), { target: { files: [new File(["hello"], "hello.txt", { type: "text/plain" })] } });
+  await screen.findByRole("button", { name: "hello.txt 첨부 취소" });
+  fireEvent.click(screen.getByRole("button", { name: "보내기" }));
+  fireEvent.click(await screen.findByRole("button", { name: "같은 메시지 재시도" }));
+  await screen.findByRole("link", { name: /hello.txt/ });
+  expect(api.uploadAttachment).toHaveBeenCalledTimes(1);
+  expect(api.send.mock.calls[0][1]).toEqual(api.send.mock.calls[1][1]);
+  expect(api.send.mock.calls[0][1].attachmentIds).toEqual(["attachment"]);
+});

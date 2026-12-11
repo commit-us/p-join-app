@@ -9,6 +9,7 @@ model ProjectInquiryChat {
   requester  User    @relation("ProjectInquiryRequester", fields: [requesterId], references: [id], onDelete: Restrict)
   participant User   @relation("ProjectInquiryParticipant", fields: [participantId], references: [id], onDelete: Restrict)
   messages   ProjectInquiryMessage[]
+  attachments ChatAttachment[]
   chatReads  ProjectInquiryChatRead[]
 
   @@unique([projectId, requesterId, participantId])
@@ -29,6 +30,7 @@ model ProjectInquiryMessage {
   inquiryChat ProjectInquiryChat @relation(fields: [inquiryChatId], references: [id], onDelete: Cascade)
   sender      User               @relation(fields: [senderId], references: [id], onDelete: Restrict)
   readPointers ProjectInquiryChatRead[]
+  attachments ChatAttachment[]
 
   @@unique([inquiryChatId, senderId, clientMessageId])
   @@unique([inquiryChatId, id])

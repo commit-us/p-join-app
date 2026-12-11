@@ -3,6 +3,33 @@ import assert from "node:assert/strict";
 import { createChatService } from "./service.js";
 import { createChatRepository } from "./repository.js";
 
+test("receiver history remains readable when attachment Prisma support is not yet generated", async () => {
+  const chatId = "10000000-0000-4000-8000-000000000001";
+  const actor = "10000000-0000-4000-8000-000000000002";
+  const peer = "10000000-0000-4000-8000-000000000003";
+  const db = { application: {}, applicationMessage: {}, applicationChatRead: {},
+    projectInquiryChat: { findUnique: async () => ({ id: chatId, requesterId: peer, participantId: actor,
+      projectId: chatId, createdAt: new Date(), project: { title: "Project", lifecycleStatus: "active" } }) },
+    projectInquiryChatRead: { findUnique: async () => null },
+    user: { findUnique: async () => ({ id: peer, nickname: "Sender", status: "ACTIVE" }) },
+    $queryRaw: async () => [{ id: chatId, inquiryChatId: chatId, senderId: peer, clientMessageId: chatId, body: "Existing history", createdAt: new Date() }] };
+  const service = createChatService(createChatRepository({ $transaction: (fn) => fn(db) }));
+  const result = await service.listInquiryMessages(actor, chatId);
+  assert.equal(result.items[0].body, "Existing history");
+  assert.equal(result.attachmentsAvailable, false);
+});
+
+test("real inquiry repository returns 409 for a closed project without an unknown error code", async () => {
+  for (const lifecycleStatus of ["completed", "stopped"]) {
+    const db = { application: {}, applicationMessage: {}, applicationChatRead: {},
+      project: { findUnique: async () => ({ id: "project", lifecycleStatus }) } };
+    const repository = createChatRepository({ $transaction: (operation) => operation(db) });
+    await assert.rejects(repository.transaction((tx) => tx.openProjectInquiryChat({
+      id: "inquiry", projectId: "project", requesterId: "requester", participantId: "owner",
+    })), { status: 409, code: "CHAT_READ_ONLY" });
+  }
+});
+
 test("writes acquire project/application locks before the callback with fresh statement snapshots", async () => {
   const trace = [];
   const db = { application: {}, applicationChatRead: {},

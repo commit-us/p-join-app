@@ -68,6 +68,16 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
           await db.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR SHARE`;
         }
         const users = new Map();
+        let attachmentReady;
+        const attachmentsAvailable = async () => {
+          if (!db.chatAttachment) return false;
+          attachmentReady ??= db.$queryRaw`SELECT to_regclass('public.chat_attachments')::text AS table_name`
+            .then((rows) => Boolean(rows[0]?.table_name));
+          return attachmentReady;
+        };
+        const requireAttachments = async () => {
+          if (!await attachmentsAvailable()) throw new ApiError(503, "SERVICE_UNAVAILABLE", "첨부 Prisma Client 생성과 마이그레이션 적용이 필요합니다. 기존 대화는 계속 확인할 수 있습니다.");
+        };
         const requireWriteScope = (app) => {
           if (!applicationId || app !== applicationId) throw new TypeError("Chat write requires its application transaction scope");
         };
@@ -88,6 +98,50 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             ...afterWhere(pointer?.message) } });
         };
         const adapter = {
+          attachmentsAvailable,
+          async messageAttachments(kind, ids) {
+            if (!ids.length || !await attachmentsAvailable()) return [];
+            return db.chatAttachment.findMany({ where: {
+              [kind === "inquiry" ? "inquiryMessageId" : "applicationMessageId"]: { in: ids },
+            }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+          },
+          async getAttachments(ids) {
+            await requireAttachments();
+            return db.chatAttachment.findMany({ where: { id: { in: ids } } });
+          },
+          async countPendingAttachments(scope, actor) {
+            await requireAttachments();
+            return db.chatAttachment.count({ where: { ...scope, uploaderId: actor, applicationMessageId: null, inquiryMessageId: null } });
+          },
+          async pendingAttachments(scope, actor) {
+            if (!await attachmentsAvailable()) return [];
+            return db.chatAttachment.findMany({ where: { ...scope, uploaderId: actor, applicationMessageId: null, inquiryMessageId: null },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 5 });
+          },
+          async insertAttachment(data) {
+            await requireAttachments();
+            return db.chatAttachment.create({ data });
+          },
+          async bindAttachments(ids, kind, messageId) {
+            if (!ids.length) return;
+            await db.chatAttachment.updateMany({ where: { id: { in: ids } },
+              data: { [kind === "inquiry" ? "inquiryMessageId" : "applicationMessageId"]: messageId } });
+          },
+          async deleteAttachment(attachmentId) { return db.chatAttachment.delete({ where: { id: attachmentId } }); },
+          async getReadPosition(app, actor) {
+            const read = await db.applicationChatRead.findUnique({
+              where: { applicationId_userId: { applicationId: app, userId: actor } },
+              include: { message: { select: { id: true, createdAt: true } } },
+            });
+            return position(read?.message);
+          },
+          async getInquiryReadPosition(chatId, actor) {
+            const read = await db.projectInquiryChatRead.findUnique({
+              where: { inquiryChatId_userId: { inquiryChatId: chatId, userId: actor } },
+              include: { message: { select: { id: true, createdAt: true } } },
+            });
+            return position(read?.message);
+          },
           async getConversation(app) {
             const row = await db.application.findUnique({ where: { id: app },
               select: { id: true, applicantId: true, ownerParticipantId: true, projectId: true, status: true, createdAt: true,
@@ -109,7 +163,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               select: { id: true, title: true, ownerId: true, lifecycleStatus: true } });
             if (!project) throw ApiError.fromCode("PROJECT_NOT_FOUND");
             if (project.lifecycleStatus !== "active") {
-              throw ApiError.fromCode("CHAT_READ_ONLY", "종료된 프로젝트에는 새 문의를 시작할 수 없습니다.");
+              throw new ApiError(409, "CHAT_READ_ONLY", "종료된 프로젝트에는 새 문의를 시작할 수 없습니다.");
             }
             const isOwner = project.ownerId === participantId;
             const member = isOwner || Boolean(await db.projectMember.findUnique({
