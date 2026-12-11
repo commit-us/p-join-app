@@ -1,70 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1048" viewBox="0 0 1480 1048" role="img" aria-label="S07 · 프로젝트 생성 /new-project">
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="823" viewBox="0 0 1480 823" role="img" aria-labelledby="chart-title">
+<title id="chart-title">S07 · 프로젝트 생성 /new-project</title>
 <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#59718e"/></marker></defs>
-<rect width="1480" height="1048" fill="#f4f7fb"/>
+<rect width="1480" height="823" fill="#f4f7fb"/>
 <g font-family="Arial, Apple SD Gothic Neo, Malgun Gothic, sans-serif">
-<text x="56" y="62" font-size="32" font-weight="bold" fill="#142744">S07 · 프로젝트 생성 /new-project</text>
-<text x="57" y="92" font-size="16" fill="#52677e">P Join · 로컬 API 명세 및 화면 설계 기준</text>
-<path d="M948 150 H1022" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="985.0" y="142" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">미인증</text>
-<path d="M740 183 V208.0 H740 V233" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="740.0" y="201.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">인증됨</text>
-<path d="M532 266 H458" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="495.0" y="258" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">검색</text>
-<path d="M948 266 H1022" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="985.0" y="258" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">연결</text>
-<path d="M1230 299 V324.0 H1230 V349" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="1230.0" y="317.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">권한 확인</text>
-<path d="M740 299 V324.0 H740 V349" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="740.0" y="317.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">제출</text>
-<path d="M740 415 V440.0 H740 V465" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<path d="M948 498 H1022" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="985.0" y="490" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">유효하지 않음</text>
-<path d="M740 531 V556.0 H740 V581" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="740.0" y="549.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">통과</text>
-<path d="M740 647 V672.0 H740 V697" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<path d="M740 763 V788.0 H250 V813" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="495.0" y="781.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">없음</text>
-<path d="M740 763 V788.0 H740 V813" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="740.0" y="781.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">있음</text>
-<path d="M948 846 H1022" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="985.0" y="838" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">실패</text>
-<path d="M740 879 V904.0 H740 V929" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
-<text x="740.0" y="897.0" text-anchor="middle" font-size="13" fill="#344e68" stroke="#f4f7fb" stroke-width="5" paint-order="stroke">성공</text>
-<rect x="532" y="117" width="416" height="66" rx="12" fill="#fff4d9" stroke="#b18c39"/>
-<text text-anchor="middle" x="740" y="156.0" font-size="17" fill="#142744">P Join 로그인 여부</text>
-<rect x="1022" y="117" width="416" height="66" rx="12" fill="#faecec" stroke="#ba7272"/>
-<text text-anchor="middle" x="1230" y="156.0" font-size="17" fill="#142744">로그인으로 이동</text>
-<rect x="42" y="233" width="416" height="66" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
-<text text-anchor="middle" x="250" y="261.5" font-size="17" fill="#142744">기술 스택 검색</text>
-<text text-anchor="middle" x="250" y="282.5" font-size="14" fill="#142744">GET /api/tech-stacks?search=…</text>
-<rect x="532" y="233" width="416" height="66" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
-<text text-anchor="middle" x="740" y="272.0" font-size="17" fill="#142744">프로젝트 정보 입력</text>
-<rect x="1022" y="233" width="416" height="66" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
-<text text-anchor="middle" x="1230" y="272.0" font-size="17" fill="#142744">GitHub 권한 확인 · 필요 시 외부 승인</text>
-<rect x="532" y="349" width="416" height="66" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
-<text text-anchor="middle" x="740" y="377.5" font-size="17" fill="#142744">생성 제출</text>
-<text text-anchor="middle" x="740" y="398.5" font-size="14" fill="#142744">POST /api/projects</text>
-<rect x="1022" y="349" width="416" height="66" rx="12" fill="#eaf0fc" stroke="#7e95c2"/>
-<text text-anchor="middle" x="1230" y="377.5" font-size="17" fill="#142744">M18 저장소 임시 선택</text>
-<text text-anchor="middle" x="1230" y="398.5" font-size="14" fill="#142744">생성 전 후보 조회 API 미정 · 취소 시 입력 유지</text>
-<rect x="532" y="465" width="416" height="66" rx="12" fill="#fff4d9" stroke="#b18c39"/>
-<text text-anchor="middle" x="740" y="504.0" font-size="17" fill="#142744">제목·설명·모집 기간·기술 스택 검증</text>
-<rect x="1022" y="465" width="416" height="66" rx="12" fill="#faecec" stroke="#ba7272"/>
-<text text-anchor="middle" x="1230" y="504.0" font-size="17" fill="#142744">400 필드 오류 표시 · 입력 유지</text>
-<rect x="532" y="581" width="416" height="66" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
-<text text-anchor="middle" x="740" y="609.5" font-size="17" fill="#142744">프로젝트 저장</text>
-<text text-anchor="middle" x="740" y="630.5" font-size="14" fill="#142744">tech_stack_ids에 선택 순서 반영</text>
-<rect x="532" y="697" width="416" height="66" rx="12" fill="#fff4d9" stroke="#b18c39"/>
-<text text-anchor="middle" x="740" y="725.5" font-size="17" fill="#142744">201 · projectId 발급</text>
-<text text-anchor="middle" x="740" y="746.5" font-size="14" fill="#142744">임시 선택한 저장소가 있나?</text>
-<rect x="42" y="813" width="416" height="66" rx="12" fill="#e5f5ec" stroke="#579279"/>
-<text text-anchor="middle" x="250" y="852.0" font-size="17" fill="#142744">S08 또는 새 프로젝트 대시보드</text>
-<rect x="532" y="813" width="416" height="66" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
-<text text-anchor="middle" x="740" y="841.5" font-size="17" fill="#142744">저장소 연결</text>
-<text text-anchor="middle" x="740" y="862.5" font-size="14" fill="#142744">PUT /api/v1/projects/{projectId}/github/repository</text>
-<rect x="1022" y="813" width="416" height="66" rx="12" fill="#faecec" stroke="#ba7272"/>
-<text text-anchor="middle" x="1230" y="841.5" font-size="17" fill="#142744">프로젝트 생성 완료</text>
-<text text-anchor="middle" x="1230" y="862.5" font-size="14" fill="#142744">저장소 연결 실패 후 처리 미정</text>
-<rect x="532" y="929" width="416" height="66" rx="12" fill="#e5f5ec" stroke="#579279"/>
-<text text-anchor="middle" x="740" y="968.0" font-size="17" fill="#142744">201 · 동기화 시작 후 S08 또는 대시보드</text>
-</g></svg>
+<text x="56" y="60" font-size="32" font-weight="bold" fill="#142744">S07 · 프로젝트 생성 /new-project</text>
+<text x="57" y="90" font-size="16" fill="#52677e">P Join · 프로젝트 관리 API 흐름</text>
+<rect x="495" y="115" width="490" height="76" rx="12" fill="#fff4d9" stroke="#b18c39"/>
+<text x="740" y="148" text-anchor="middle" font-size="17" fill="#142744">로그인 상태 확인</text>
+<text x="740" y="167" text-anchor="middle" font-size="14" fill="#142744">세션이 유효하면 생성 화면 진입</text>
+<path d="M985 153 H1035" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="1035" y="115" width="390" height="76" rx="12" fill="#faecec" stroke="#ba7272"/>
+<text x="1230" y="148" text-anchor="middle" font-size="17" fill="#142744">미인증</text>
+<text x="1230" y="167" text-anchor="middle" font-size="14" fill="#142744">로그인 화면으로 이동</text>
+<path d="M740 191 V231" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="231" width="490" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="740" y="264" text-anchor="middle" font-size="17" fill="#142744">프로젝트 기본 정보 입력</text>
+<text x="740" y="283" text-anchor="middle" font-size="14" fill="#142744">제목·상세 설명·기술 스택·모집 정보</text>
+<path d="M495 269 H445" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="55" y="231" width="390" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="250" y="264" text-anchor="middle" font-size="17" fill="#142744">기술 스택 이름·별칭 검색</text>
+<text x="250" y="283" text-anchor="middle" font-size="14" fill="#142744">GET /api/tech-stacks?search=…</text>
+<path d="M740 307 V347" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="347" width="490" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="740" y="370" text-anchor="middle" font-size="17" fill="#142744">생성 요청 제출</text>
+<text x="740" y="389" text-anchor="middle" font-size="14" fill="#142744">GET /api/auth/csrf-token → POST /api/projects</text>
+<text x="740" y="408" text-anchor="middle" font-size="14" fill="#142744">JSON과 X-CSRF-Token 헤더 전송</text>
+<path d="M740 423 V463" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="463" width="490" height="76" rx="12" fill="#fff4d9" stroke="#b18c39"/>
+<text x="740" y="496" text-anchor="middle" font-size="17" fill="#142744">서버에서 세션·CSRF·요청 검증</text>
+<text x="740" y="515" text-anchor="middle" font-size="14" fill="#142744">인증과 CSRF 확인 후 JSON 본문 검증</text>
+<path d="M495 501 H445" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="55" y="463" width="390" height="76" rx="12" fill="#faecec" stroke="#ba7272"/>
+<text x="250" y="496" text-anchor="middle" font-size="17" fill="#142744">401 또는 403</text>
+<text x="250" y="515" text-anchor="middle" font-size="14" fill="#142744">UNAUTHENTICATED / INVALID_CSRF_TOKEN</text>
+<path d="M985 501 H1035" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="1035" y="463" width="390" height="76" rx="12" fill="#faecec" stroke="#ba7272"/>
+<text x="1230" y="486" text-anchor="middle" font-size="17" fill="#142744">400 · 요청 입력 오류</text>
+<text x="1230" y="505" text-anchor="middle" font-size="14" fill="#142744">INVALID_PROJECT_INPUT / INVALID_TECH_STACK</text>
+<text x="1230" y="524" text-anchor="middle" font-size="14" fill="#142744">입력값을 유지하고 오류 안내</text>
+<path d="M740 539 V579" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="579" width="490" height="76" rx="12" fill="#ffffff" stroke="#9ab0ca"/>
+<text x="740" y="612" text-anchor="middle" font-size="17" fill="#142744">한 트랜잭션에서 프로젝트 저장</text>
+<text x="740" y="631" text-anchor="middle" font-size="14" fill="#142744">기술 연결의 displayOrder와 소유자 멤버십 기록</text>
+<path d="M740 655 V695" fill="none" stroke="#59718e" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="495" y="695" width="490" height="76" rx="12" fill="#e5f5ec" stroke="#579279"/>
+<text x="740" y="728" text-anchor="middle" font-size="17" fill="#142744">201 Created · data.id 반환</text>
+<text x="740" y="747" text-anchor="middle" font-size="14" fill="#142744">S08 /admin/project?projectId={id}로 이동</text>
+</g>
+</svg>
