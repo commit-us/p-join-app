@@ -49,15 +49,20 @@ describe("AuthenticatedHeader", () => {
     expect(dashboardLink.getAttribute("href")).toBe("/dashboard");
     expect(dashboardLink.getAttribute("aria-current")).toBe("page");
     expect(dashboardLink.classList.contains(styles.active)).toBe(true);
+    expect(screen.getByRole("link", { name: "내 프로젝트" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("link", { name: "프로젝트 탐색" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("link", { name: "내 프로필" }).getAttribute("aria-current")).toBeNull();
   });
 
-  test("does not highlight the dashboard on the managed project list", () => {
+  test("links to the managed project list and highlights it instead of the dashboard", () => {
     mocks.pathname = "/admin/project";
     render(<AuthenticatedHeader />);
 
     const dashboardLink = screen.getByRole("link", { name: "대시보드" });
+    const myProjectsLink = screen.getByRole("link", { name: "내 프로젝트" });
+    expect(myProjectsLink.getAttribute("href")).toBe("/admin/project");
+    expect(myProjectsLink.getAttribute("aria-current")).toBe("page");
+    expect(myProjectsLink.classList.contains(styles.active)).toBe(true);
     expect(dashboardLink.getAttribute("aria-current")).toBeNull();
     expect(dashboardLink.classList.contains(styles.active)).toBe(false);
   });

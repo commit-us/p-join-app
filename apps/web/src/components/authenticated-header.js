@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { MY_PROJECTS_PATH } from "../features/project-management/project-api";
 import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
 
@@ -20,6 +21,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
   const dashboardActive = pathname === DASHBOARD_PATH;
+  const myProjectsActive = isPathActive(pathname, MY_PROJECTS_PATH);
   const accountActive = pathname === "/account";
 
   return (
@@ -43,6 +45,13 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
             aria-current={dashboardActive ? "page" : undefined}
           >
             대시보드
+          </Link>
+          <Link
+            className={myProjectsActive ? styles.active : undefined}
+            href={MY_PROJECTS_PATH}
+            aria-current={myProjectsActive ? "page" : undefined}
+          >
+            내 프로젝트
           </Link>
           <span className={styles.notification} aria-label="읽지 않은 알림 0개">
             <Image src="/notification-bell.svg" width={24} height={24} alt="" />
