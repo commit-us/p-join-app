@@ -17,10 +17,10 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
 
 function getRecruitment({ lifecycleStatus, recruitmentEndAt }) {
   if (lifecycleStatus === "completed") {
-    return { label: "프로젝트 완료", blocked: true };
+    return { label: "프로젝트 완료", blockedReason: "completed" };
   }
   if (lifecycleStatus === "stopped") {
-    return { label: "프로젝트 중단", blocked: true };
+    return { label: "프로젝트 중단", blockedReason: "stopped" };
   }
   if (!recruitmentEndAt) return { label: "상시 모집" };
 
@@ -29,7 +29,7 @@ function getRecruitment({ lifecycleStatus, recruitmentEndAt }) {
   const daysLeft = (Date.parse(recruitmentEndAt) - Date.parse(today)) / 86_400_000;
 
   if (daysLeft < 0) {
-    return { label: "모집 마감", blocked: true };
+    return { label: "모집 마감", blockedReason: "closed" };
   }
   return { label: daysLeft === 0 ? "모집 중 · 오늘 마감" : `모집 중 · D-${daysLeft}` };
 }
@@ -52,7 +52,7 @@ export default async function Page({ params }) {
             <h1 className={styles.title} id="project-title">{project.title}</h1>
             <div className={styles.badges}>
               <span
-                className={recruitment.blocked ? `${styles.recruitmentBadge} ${styles.recruitmentBadgeMuted}` : styles.recruitmentBadge}
+                className={recruitment.blockedReason ? `${styles.recruitmentBadge} ${styles.recruitmentBadgeMuted}` : styles.recruitmentBadge}
                 title={recruitmentEndAt ? `모집 마감일 ${recruitmentEndAt}` : "모집 마감일 없음"}
               >
                 {recruitment.label}
@@ -122,7 +122,7 @@ export default async function Page({ params }) {
           projectId={project.id}
           projectTitle={project.title}
           ownerId={owner?.userId}
-          recruitmentBlocked={recruitment.blocked}
+          recruitmentBlockedReason={recruitment.blockedReason}
         />
       </aside>
     </main>

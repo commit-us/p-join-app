@@ -7,12 +7,24 @@ import Dialog from "../../../../components/overlay/Dialog";
 import { buildLoginHref } from "../../../../lib/auth/navigation";
 import styles from "../ProjectDetail.module.css";
 
-export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitmentBlocked }) {
+const blockedLabels = {
+  closed: "모집이 마감됐어요",
+  stopped: "중단된 프로젝트예요",
+  completed: "완료된 프로젝트예요",
+};
+
+export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitmentBlockedReason }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const { status, user, expired, retry } = useAuthSession();
 
-  const blocked = recruitmentBlocked || !ownerId || (status === "authenticated" && user.id === ownerId);
+  const userId = user?.userId ?? user?.id;
+  const isOwner = status === "authenticated" && userId === ownerId && Boolean(ownerId);
+  const blockedLabel = isOwner
+    ? "내 프로젝트"
+    : blockedLabels[recruitmentBlockedReason] ?? (!ownerId ? "지원할 수 없어요" : undefined);
+  const blocked = Boolean(blockedLabel);
+  const buttonLabel = blockedLabel ?? (status === "unavailable" ? "로그인 상태 다시 확인" : "지원하기");
   const canOpen = !blocked && status === "authenticated";
 
   useEffect(() => {
@@ -50,7 +62,7 @@ export default function ApplyDialog({ projectId, projectTitle, ownerId, recruitm
         disabled={blocked || status === "checking"}
         onClick={handleApply}
       >
-        {!blocked && status === "unavailable" ? "로그인 상태 다시 확인" : "지원하기"}
+        {buttonLabel}
       </button>
 
       <Dialog

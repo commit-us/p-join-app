@@ -163,6 +163,7 @@
 }
 
 .ownerChatButton {
+  cursor: pointer;
   display: grid;
   flex: 0 0 40px;
   place-items: center;
