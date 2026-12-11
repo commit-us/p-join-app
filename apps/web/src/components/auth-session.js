@@ -66,9 +66,9 @@ export function AuthSessionCacheBridge() {
   return null;
 }
 
-export function useAuthSession({ select } = {}) {
+export function useAuthSession({ select, refetchOnMount } = {}) {
   const queryClient = useQueryClient();
-  const query = useQuery({ ...authSessionQueryOptions(), select });
+  const query = useQuery({ ...authSessionQueryOptions(), select, refetchOnMount });
   const previousUserId = useRef();
 
   const setAuthenticatedUser = useCallback(async (user) => {
@@ -118,6 +118,7 @@ export function useAuthSession({ select } = {}) {
   return {
     expired: query.data?.expired ?? false,
     signedOut: query.data?.signedOut ?? false,
+    isRefreshing: query.fetchStatus !== "idle",
     retry: query.refetch,
     setAuthenticatedUser,
     setUnauthenticated,

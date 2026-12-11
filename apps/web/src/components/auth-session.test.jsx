@@ -127,6 +127,39 @@ describe("useAuthSession", () => {
     expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
   });
 
+  test("an opted-in page rechecks a fresh cached session when reopened", async () => {
+    const client = createQueryClient();
+    client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: { id: "user-a" }, expired: false });
+    mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } });
+    let rejectSession;
+    mocks.getCurrentUser.mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectSession = reject;
+    }));
+
+    function RecheckingPage() {
+      const { status, isRefreshing } = useAuthSession({ refetchOnMount: "always" });
+      return <p>{isRefreshing ? "rechecking" : status}</p>;
+    }
+
+    const view = (showPage) => (
+      <QueryProvider client={client}>
+        <SessionHarness />
+        {showPage && <RecheckingPage />}
+      </QueryProvider>
+    );
+    const { rerender } = render(view(true));
+    expect(await screen.findByText("authenticated")).toBeTruthy();
+
+    rerender(view(false));
+    rerender(view(true));
+
+    expect(screen.getByText("rechecking")).toBeTruthy();
+    expect(screen.queryByText("authenticated")).toBeNull();
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
+    await act(async () => rejectSession(new Error("Session request blocked")));
+    expect(await screen.findByText("unavailable")).toBeTruthy();
+  });
+
   test("a stale session request cannot overwrite a newly authenticated user", async () => {
     const user = userEvent.setup();
     let resolveSession;

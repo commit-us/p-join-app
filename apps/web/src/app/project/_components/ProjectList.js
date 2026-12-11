@@ -68,8 +68,11 @@ export default function ProjectList() {
   const params = useSearchParams();
   const previewError = process.env.NODE_ENV === "development" ? params.get("previewError") : null;
   const queryClient = useQueryClient();
-  const { status, user, retry: retrySession } = useAuthSession();
+  const { status, user, retry: retrySession, isRefreshing: isSessionRefreshing } = useAuthSession({
+    refetchOnMount: "always",
+  });
   const loginRequired = status === "unauthenticated" || status === "unavailable" || previewError === "session";
+  const canUsePersonalReactions = status === "authenticated" && !isSessionRefreshing && !loginRequired;
   const showToast = useToast();
   const [reactionMotion, setReactionMotion] = useState(null);
 
@@ -267,7 +270,7 @@ export default function ProjectList() {
   const bookmarkIntent = params.get(BOOKMARK_INTENT_PARAM);
 
   useEffect(() => {
-    if (status !== "authenticated" || !bookmarkIntent || reactionPending) return;
+    if (!canUsePersonalReactions || !bookmarkIntent || reactionPending) return;
 
     const url = new URL(window.location.href);
     if (url.searchParams.get(BOOKMARK_INTENT_PARAM) !== bookmarkIntent) return;
@@ -293,12 +296,12 @@ export default function ProjectList() {
       active: true,
       scope: { status, userId },
     });
-  }, [bookmarkIntent, reactionPending, status, submitReaction, userId]);
+  }, [bookmarkIntent, canUsePersonalReactions, reactionPending, status, submitReaction, userId]);
 
   function registerProject() {
     const destination = "/new-project";
     if (loginRequired) router.push(buildLoginHref(destination));
-    else if (status === "authenticated") router.push(destination);
+    else if (canUsePersonalReactions) router.push(destination);
   }
 
   function closeLoginPrompt() {
@@ -340,7 +343,7 @@ export default function ProjectList() {
       setLoginPrompt({ kind, projectId: project.id, returnTo: pathname + search });
       return;
     }
-    if (status !== "authenticated") return;
+    if (!canUsePersonalReactions) return;
     if (kind === "bookmark" && queryClient.isMutating(bookmarkMutationFilters(userId, project.id))) return;
     reaction.mutate({
       id: project.id,
@@ -366,9 +369,10 @@ export default function ProjectList() {
     reaction.variables.scope.userId === userId ? reaction.variables : null;
   const showItems = !searchPending && projects.data && queryEnabled && !error;
   const items = showItems ? projectItems : undefined;
-  const visibleItems = items && pendingReaction
-    ? items.map(project => applyPendingReaction(project, pendingReaction))
-    : items;
+  const visibleItems = items?.map(project => {
+    if (!canUsePersonalReactions) return { ...project, isLiked: false, isBookmarked: false };
+    return applyPendingReaction(project, pendingReaction);
+  });
   const isLoading = !error && !unavailableSelection && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
   const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
   const isEmpty = !error && !isLoading && items?.length === 0;
@@ -472,7 +476,7 @@ export default function ProjectList() {
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
               {visibleItems?.map(project => (
                 <li key={project.id}>
-                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking"} />
+                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || (!loginRequired && !canUsePersonalReactions)} />
                 </li>
               ))}
               {Array.from({ length: skeletonCount }, (_, index) => (
