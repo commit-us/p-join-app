@@ -68,7 +68,8 @@ test("enables the detail buttons after each save and applies list updates in ord
   const likeButton = screen.getByRole("button", { name: /좋아요/ });
   fireEvent.click(likeButton);
   await waitFor(() => {
-    expect(saveReaction).toHaveBeenCalledWith(expect.objectContaining({ active: true }));
+    expect(saveReaction).toHaveBeenCalledTimes(1);
+    expect(saveReaction.mock.calls[0][0]).toEqual(expect.objectContaining({ active: true }));
     expect(likeButton.disabled).toBe(true);
   });
 
@@ -78,7 +79,8 @@ test("enables the detail buttons after each save and applies list updates in ord
 
   fireEvent.click(likeButton);
   await waitFor(() => {
-    expect(saveReaction).toHaveBeenNthCalledWith(2, expect.objectContaining({ active: false }));
+    expect(saveReaction).toHaveBeenCalledTimes(2);
+    expect(saveReaction.mock.calls[1][0]).toEqual(expect.objectContaining({ active: false }));
     expect(likeButton.disabled).toBe(false);
   });
 
@@ -143,7 +145,8 @@ test.each([
 
   await act(async () => { finishStateRead({ isLiked: false, isBookmarked: false }); });
   await waitFor(() => {
-    expect(saveReaction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(saveReaction).toHaveBeenCalledTimes(1);
+    expect(saveReaction.mock.calls[0][0]).toEqual(expect.objectContaining({
       id: "project-1", reaction: kind, active: true,
     }));
     expect(screen.getByRole("button", { name: label }).getAttribute("aria-pressed")).toBe("true");
