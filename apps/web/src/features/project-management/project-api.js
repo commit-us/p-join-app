@@ -18,6 +18,29 @@ export function applicantsPath(projectId) {
   return `/admin/applicants/${encodeURIComponent(projectId)}`;
 }
 
+export function participatingProjectsQuery(userId) {
+  return {
+    queryKey: ["participating-projects", userId],
+    initialPageParam: null,
+    staleTime: 0,
+    queryFn: async ({ pageParam, signal }) => {
+      const query = new URLSearchParams({ limit: "6" });
+      if (pageParam) query.set("cursor", pageParam);
+      const { data } = await apiRequest(`/api/me/projects?${query}`, { cache: "no-store", signal });
+      return data;
+    },
+    getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+  };
+}
+
+export async function getProjectOverview(projectId, signal) {
+  const { data } = await apiRequest(`${PROJECTS}/${encodeURIComponent(projectId)}/overview`, {
+    cache: "no-store",
+    signal,
+  });
+  return data;
+}
+
 export async function getOwnedProjects(page, signal, projectId) {
   const query = new URLSearchParams({ page: String(page), size: projectId ? "1" : "100" });
   if (projectId) query.set("projectId", projectId);
@@ -41,20 +64,42 @@ export async function getProject(projectId, signal) {
   return data;
 }
 
+export async function getProjectMembers(projectId, page, signal) {
+  const { data } = await apiRequest(`${PROJECTS}/${encodeURIComponent(projectId)}/members?page=${page}`, {
+    cache: "no-store",
+    signal,
+  });
+  return data;
+}
+
 export async function searchTechStacks(keyword, signal) {
   const { data } = await apiRequest(`/api/tech-stacks?search=${encodeURIComponent(keyword)}`, { signal });
   return data.items;
 }
 
-export async function saveProject(projectId, values) {
+async function getProjectCsrfToken() {
   const { data } = await apiRequest(API_PATHS.csrfToken, { cache: "no-store" });
   if (typeof data?.csrfToken !== "string" || !data.csrfToken) {
     throw new ApiClientError(0, "INVALID_RESPONSE", "CSRF 토큰 응답이 올바르지 않습니다.");
   }
+  return data.csrfToken;
+}
+
+export async function saveProject(projectId, values) {
+  const csrfToken = await getProjectCsrfToken();
   const response = await apiRequest(projectId ? `${PROJECTS}/${encodeURIComponent(projectId)}` : PROJECTS, {
     method: projectId ? "PATCH" : "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": data.csrfToken },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
     body: JSON.stringify(values),
   });
   return response.data;
+}
+
+
+export async function deleteProject(projectId) {
+  const csrfToken = await getProjectCsrfToken();
+  await apiRequest(`${PROJECTS}/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+    headers: { "X-CSRF-Token": csrfToken },
+  });
 }

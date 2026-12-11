@@ -484,6 +484,36 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.ok(membership);
   assert.equal(project.body.data.recruitmentTarget, null);
   const projectPath = `/api/projects/${project.body.data.id}`;
+  const overviewPath = `${projectPath}/overview`;
+  const member = await register({
+    ...original, loginId: `m_${tag}`, email: `m_${tag}@example.test`, nickname: `Member${tag}`,
+  });
+  assert.equal(member.status, 201);
+  const memberSession = cookiePair(member.headers["set-cookie"], "pjoin_session");
+  assert.equal((await request(app).get(overviewPath)).status, 401);
+  assert.equal((await request(app).get("/api/me/projects")).status, 401);
+  assert.equal((await request(app).get(overviewPath).set("Cookie", memberSession)).status, 403);
+  const ownerOverview = await request(app).get(overviewPath).set("Cookie", nextSession);
+  assert.equal(ownerOverview.status, 200);
+  assert.equal(ownerOverview.body.data.isOwner, true);
+  const memberKey = { projectId: project.body.data.id, userId: member.body.data.id };
+  await prisma.projectMember.create({ data: { ...memberKey, joinedAt: new Date() } });
+  const memberOverview = await request(app).get(overviewPath).set("Cookie", memberSession);
+  assert.equal(memberOverview.status, 200);
+  assert.match(memberOverview.headers["cache-control"], /private, no-store/);
+  assert.equal(memberOverview.body.data.isOwner, false);
+  assert.equal(memberOverview.body.data.memberCount, 2);
+  const memberList = await request(app).get(`${projectPath}/members`).set("Cookie", memberSession);
+  assert.equal(memberList.status, 200);
+  assert.deepEqual(memberList.body.data.items.map(({ role }) => role), ["OWNER", "MEMBER"]);
+  assert.equal(memberList.body.data.items[1].email, undefined);
+  const participating = await request(app).get("/api/me/projects").set("Cookie", memberSession);
+  assert.equal(participating.status, 200);
+  assert.deepEqual(participating.body.data.items.map(({ projectId }) => projectId), [project.body.data.id]);
+  assert.equal(participating.body.data.nextCursor, null);
+  assert.equal((await request(app).get("/api/projects/me").set("Cookie", memberSession)).body.data.items.length, 0);
+  await prisma.projectMember.delete({ where: { projectId_userId: memberKey } });
+  assert.equal((await request(app).get(overviewPath).set("Cookie", memberSession)).status, 403);
   function updateProjectFields(fields) {
     return request(app).patch(projectPath)
       .set("Origin", ORIGIN)
@@ -491,6 +521,17 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
       .set("X-CSRF-Token", cookieValue(nextCsrf))
       .send(fields);
   }
+  const coverImageUrl = "https://example.test/cover.png";
+  const rejectedCoverUpdate = await updateProjectFields({ coverImageUrl });
+  assert.equal(rejectedCoverUpdate.status, 400);
+  assert.equal(rejectedCoverUpdate.body.error.code, "INVALID_PROJECT_INPUT");
+  const rejectedCoverCreate = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: "대표 이미지 등록 테스트", description: "대표 이미지가 포함된 프로젝트는 등록할 수 없습니다.", coverImageUrl });
+  assert.equal(rejectedCoverCreate.status, 400);
+  assert.equal(rejectedCoverCreate.body.error.code, "INVALID_PROJECT_INPUT");
   for (const invalid of [-1, 1.5, "3", 2_147_483_648]) {
     assert.equal((await updateProjectFields({ recruitmentTarget: invalid })).body.error.code, "INVALID_PROJECT_INPUT");
   }

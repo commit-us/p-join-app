@@ -292,6 +292,137 @@ export async function getPublicProject(prisma, projectId, storage) {
   return publicProjectResult(project, owner, storage);
 }
 
+export async function getProjectOverview(prisma, actorId, projectId) {
+  const userId = requireActor(actorId);
+  if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
+  const project = await prisma.project.findUnique({
+    where: { id: projectId.toLowerCase() },
+    select: {
+      ...OWNED_PROJECT_FIELDS,
+      ownerId: true,
+      projectMembers: { where: { userId }, select: { userId: true }, take: 1 },
+      _count: { select: { projectMembers: true } },
+    },
+  });
+  if (!project) fail("PROJECT_NOT_FOUND");
+  const { ownerId, projectMembers, _count, ...fields } = project;
+  const isOwner = ownerId === userId;
+  if (!isOwner && !projectMembers.length) fail("FORBIDDEN");
+  return { ...projectResult(fields), isOwner, memberCount: _count.projectMembers };
+}
+
+export async function listParticipatingProjects(prisma, actorId, { limit = "6", cursor }) {
+  const userId = requireActor(actorId);
+  if (typeof limit !== "string" || !/^\d{1,2}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50) {
+    fail("INVALID_LIMIT", "limit은 1 이상 50 이하의 정수여야 합니다.");
+  }
+  let after;
+  if (cursor !== undefined) {
+    try {
+      if (typeof cursor !== "string" || cursor.length > 180 || !/^[\w-]+$/.test(cursor)) throw new Error();
+      const bytes = Buffer.from(cursor, "base64url");
+      const { joinedAt, projectId } = JSON.parse(bytes.toString("utf8"));
+      const date = new Date(joinedAt);
+      if (bytes.toString("base64url") !== cursor || !isUuid(projectId) || date.toISOString() !== joinedAt) throw new Error();
+      after = { joinedAt: date, projectId };
+    } catch {
+      fail("INVALID_CURSOR", "유효하지 않은 커서입니다.");
+    }
+  }
+
+  const size = Number(limit);
+  const memberships = await prisma.projectMember.findMany({
+    where: {
+      userId,
+      ...(after && { OR: [
+        { joinedAt: { lt: after.joinedAt } },
+        { joinedAt: after.joinedAt, projectId: { lt: after.projectId } },
+      ] }),
+    },
+    orderBy: [{ joinedAt: "desc" }, { projectId: "desc" }],
+    take: size + 1,
+    select: {
+      projectId: true,
+      joinedAt: true,
+      project: { select: { title: true, description: true, lifecycleStatus: true, recruitmentEndDate: true } },
+    },
+  });
+  const page = memberships.slice(0, size);
+  const last = page.at(-1);
+  return {
+    items: page.map(({ projectId, project: { recruitmentEndDate, ...project } }) => ({
+      projectId, ...project, recruitmentEndAt: recruitmentEndDate?.toISOString().slice(0, 10) ?? null,
+    })),
+    nextCursor: memberships.length > size
+      ? Buffer.from(JSON.stringify({ projectId: last.projectId, joinedAt: last.joinedAt })).toString("base64url")
+      : null,
+  };
+}
+
+export async function listProjectMembers(prisma, actorId, projectId, query, storage) {
+  const userId = requireActor(actorId);
+  if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
+  const id = projectId.toLowerCase();
+  const page = parsePageValue(query.page, 1);
+  const size = parsePageValue(query.size, 20);
+  const skip = (page - 1) * size;
+  if (size > 100 || skip > 2_147_483_647) fail("INVALID_PAGINATION");
+
+  return prisma.$transaction(async (tx) => {
+    const project = await tx.project.findUnique({
+      where: { id },
+      select: {
+        ownerId: true,
+        projectMembers: { where: { userId }, select: { userId: true }, take: 1 },
+      },
+    });
+    if (!project) fail("PROJECT_NOT_FOUND");
+    if (project.ownerId !== userId && !project.projectMembers.length) fail("FORBIDDEN");
+
+    const where = { projectId: id };
+    const members = await tx.projectMember.findMany({
+      where,
+      skip,
+      take: size,
+      orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+      select: {
+        userId: true,
+        joinedAt: true,
+        user: {
+          select: {
+            nickname: true, profileImageKey: true, status: true, bio: true, portfolioUrl: true,
+            externalAccounts: featuredProfileSelect,
+          },
+        },
+      },
+    });
+    const total = await tx.projectMember.count({ where });
+
+    return {
+      items: members.map(({ userId: memberId, joinedAt, user }) => {
+        const withdrawn = user.status === "WITHDRAWN";
+        return {
+          userId: memberId,
+          nickname: withdrawn ? "탈퇴한 사용자" : user.nickname,
+          profileImageUrl: !withdrawn && user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
+          bio: withdrawn ? null : user.bio,
+          websiteUrl: withdrawn ? null : user.portfolioUrl,
+          role: memberId === project.ownerId ? "OWNER" : "MEMBER",
+          ...(memberId === project.ownerId && !withdrawn && {
+            githubUrl: featuredProfileGitHubUrl(user),
+            featuredRepositories: featuredProfileCards(user),
+          }),
+          joinedAt,
+        };
+      }),
+      page,
+      size,
+      total,
+      totalPages: Math.ceil(total / size),
+    };
+  }, { isolationLevel: "RepeatableRead" });
+}
+
 // actorId must come from the caller's verified authentication context.
 export async function listOwnedProjects(prisma, actorId, query = {}) {
   const ownerId = requireActor(actorId);
@@ -341,17 +472,10 @@ function parseOptionalDate(value) {
   return date;
 }
 
-function parseOptionalDetail(field, value) {
+function parseOptionalDetail(value) {
   if (value === null) return null;
   if (typeof value !== "string" || !value.trim()) fail("INVALID_PROJECT_INPUT");
-  const text = value.trim();
-  if (field === "coverImageUrl") {
-    const url = URL.parse(text);
-    if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-      fail("INVALID_PROJECT_INPUT");
-    }
-  }
-  return text;
+  return value.trim();
 }
 
 function parseCollaborationLinks(value) {
@@ -399,8 +523,8 @@ function parseProjectChanges(input) {
       const length = [...text].length;
       if (length < min || length > max) fail("INVALID_PROJECT_INPUT");
       data[field] = text;
-    } else if (["detailTitle", "detailDescription", "coverImageUrl"].includes(field)) {
-      data[field] = parseOptionalDetail(field, value);
+    } else if (["detailTitle", "detailDescription"].includes(field)) {
+      data[field] = parseOptionalDetail(value);
     } else {
       fail("INVALID_PROJECT_INPUT");
     }
