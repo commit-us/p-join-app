@@ -6,7 +6,9 @@ import { meBookmarksQueryKey, updateBookmarkListCache } from "../lib/api/bookmar
 import { updateProjectReactionCache } from "../lib/api/project-reaction-cache";
 import { projectListQueryKey } from "../lib/api/project-list-query-keys";
 import { AUTH_EXPIRED_EVENT } from "../lib/auth/navigation";
+import { ApiClientError } from "../lib/api/client";
 import { AUTH_SESSION_QUERY_KEY } from "../lib/auth/queries";
+import { AUTH_SESSION_CHANGE_KEY } from "../lib/auth/session-sync";
 import { currentProfileQueryKey } from "../lib/profile/queries";
 import QueryProvider, { createQueryClient } from "../providers/QueryProvider";
 
@@ -48,6 +50,39 @@ afterEach(() => {
 });
 
 describe("useAuthSession", () => {
+  test("a Google callback broadcasts the account change and preserves the destination", async () => {
+    window.localStorage.removeItem(AUTH_SESSION_CHANGE_KEY);
+    window.history.replaceState({}, "", "/dashboard?view=mine&pjoinGoogleSignedIn=1#projects");
+    render(<QueryProvider><AuthSessionCacheBridge /></QueryProvider>);
+    expect(window.localStorage.getItem(AUTH_SESSION_CHANGE_KEY)).toMatch(/^signed-in:/);
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/dashboard?view=mine#projects");
+    window.history.replaceState({}, "", "/");
+  });
+
+  test.each([
+    ["history navigation", () => new PopStateEvent("popstate")],
+    ["restoring a cached document", () => new PageTransitionEvent("pageshow", { persisted: true })],
+  ])("rechecks a recently cached session after %s", async (_label, event) => {
+    mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } });
+    const client = createQueryClient();
+    const bookmarkKey = meBookmarksQueryKey("user-a");
+    client.setQueryData(bookmarkKey, { pages: [], pageParams: [] });
+    render(
+      <QueryProvider client={client}>
+        <AuthSessionCacheBridge />
+        <SessionHarness />
+      </QueryProvider>,
+    );
+    expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
+
+    mocks.getCurrentUser.mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "expired"));
+    act(() => window.dispatchEvent(event()));
+
+    expect(await screen.findByText("unauthenticated:none")).toBeTruthy();
+    await vi.waitFor(() => expect(client.getQueryData(bookmarkKey)).toBeUndefined());
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
+  });
+
   test("selected session data ignores profile edits and updates when the account changes", async () => {
     const client = createQueryClient();
     client.setQueryData(AUTH_SESSION_QUERY_KEY, {
@@ -91,6 +126,7 @@ describe("useAuthSession", () => {
 
     expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
   });
+
   test("a stale session request cannot overwrite a newly authenticated user", async () => {
     const user = userEvent.setup();
     let resolveSession;
@@ -142,11 +178,38 @@ describe("useAuthSession", () => {
     );
     expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
 
+    mocks.wasAuthenticated.mockReturnValue(true);
+    mocks.getCurrentUser.mockRejectedValue(new ApiClientError(401, "UNAUTHENTICATED", "expired"));
     act(() => window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT)));
 
     expect(await screen.findByText("unauthenticated:none")).toBeTruthy();
     expect(client.getQueryData(bookmarkKey)).toBeUndefined();
     expect(client.getQueryData(AUTH_SESSION_QUERY_KEY)?.expired).toBe(true);
+  });
+
+  test("a late unauthenticated response preserves a newer valid login", async () => {
+    const user = userEvent.setup();
+    mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } });
+    const client = createQueryClient();
+    render(
+      <QueryProvider client={client}>
+        <AuthSessionCacheBridge />
+        <SessionHarness />
+      </QueryProvider>,
+    );
+    expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "login B" }));
+    expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
+
+    const bookmarkKey = meBookmarksQueryKey("user-b");
+    const bookmarks = { pages: [], pageParams: [] };
+    client.setQueryData(bookmarkKey, bookmarks);
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-b" } });
+    await act(async () => window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT)));
+
+    expect(client.getQueryData(AUTH_SESSION_QUERY_KEY)).toEqual({ user: { id: "user-b" }, expired: false });
+    expect(client.getQueryData(bookmarkKey)).toEqual(bookmarks);
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
   });
 
   test("removes the previous user's private cache when the authenticated account changes", async () => {
@@ -170,6 +233,30 @@ describe("useAuthSession", () => {
     await vi.waitFor(() => expect(client.getQueryData(previousProfileQueryKey)).toBeUndefined());
     expect(client.getQueryData(previousBookmarkKey)).toBeUndefined();
     expect(client.getQueryData(currentBookmarkKey)).toEqual(currentBookmarks);
+  });
+
+  test("rechecks a fresh session and drops the old account cache after a change in another tab", async () => {
+    mocks.getCurrentUser.mockResolvedValueOnce({ data: { id: "user-a" } })
+      .mockResolvedValueOnce({ data: { id: "user-b" } });
+    const client = createQueryClient();
+    const previousProfile = currentProfileQueryKey("user-a");
+    client.setQueryData(previousProfile, { id: "user-a" });
+    render(
+      <QueryProvider client={client}>
+        <AuthSessionCacheBridge />
+        <SessionHarness />
+      </QueryProvider>,
+    );
+    expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
+
+    act(() => window.dispatchEvent(new StorageEvent("storage", {
+      key: AUTH_SESSION_CHANGE_KEY,
+      newValue: "signed-in:another-tab",
+    })));
+
+    expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
+    await vi.waitFor(() => expect(client.getQueryData(previousProfile)).toBeUndefined());
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
   });
 
   test("same-account relogin discards earlier project and bookmark reads and reaction responses", async () => {

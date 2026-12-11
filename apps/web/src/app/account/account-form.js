@@ -90,10 +90,16 @@ function clearProfileDraft() {
 }
 
 export default function AccountForm({ githubResult }) {
+  const session = useAuthSession();
+  return <AccountEditor key={session.user?.id} session={session} githubResult={githubResult} />;
+}
+
+function AccountEditor({ githubResult, session }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { setUnauthenticated, updateAuthenticatedUser, user: authenticatedUser } = useAuthSession();
+  const { setUnauthenticated, updateAuthenticatedUser, user: authenticatedUser } = session;
   const fileInput = useRef(null);
+  const editorMounted = useRef(false);
   const avatarSelectionVersion = useRef(0);
   const mutationInFlight = useRef(false);
   const profileLoadVersion = useRef(0);
@@ -112,6 +118,11 @@ export default function AccountForm({ githubResult }) {
   const [passwordVisible, setPasswordVisible] = useState({ currentPassword: false, newPassword: false, confirmPassword: false });
   const [passwordErrors, setPasswordErrors] = useState({});
   const [changingPassword, setChangingPassword] = useState(false);
+
+  useEffect(() => {
+    editorMounted.current = true;
+    return () => { editorMounted.current = false; };
+  }, []);
 
   const loadProfile = useCallback(async () => {
     const loadVersion = ++profileLoadVersion.current;
@@ -133,7 +144,7 @@ export default function AccountForm({ githubResult }) {
       setSavedValues(serverValues);
       if (draft) setSaveMessage("저장되지 않은 입력을 복원했습니다. 확인 후 다시 저장해 주세요.");
       setAvatarUrl(profile?.avatarUrl ?? null);
-      updateAuthenticatedUser({ avatarUrl: profile?.avatarUrl ?? null, nickname: profile?.nickname ?? "" });
+      updateAuthenticatedUser({ avatarUrl: profile?.avatarUrl ?? null, nickname: profile?.nickname ?? "" }, profile.id);
     } catch (error) {
       if (profileLoadVersion.current === loadVersion) setLoadError(error);
     } finally {
@@ -228,6 +239,7 @@ export default function AccountForm({ githubResult }) {
     saveProfileDraft(userId, { ...textValues, ...(techStacksDirty && { techStacks }) });
     try {
       const session = await queryClient.fetchQuery({ ...authSessionQueryOptions(), staleTime: 0 });
+      if (!editorMounted.current) return;
       if (session?.user?.id !== userId) {
         setErrors((current) => ({
           ...current,
@@ -270,7 +282,7 @@ export default function AccountForm({ githubResult }) {
       profileConfirmedByPatch = techStacksDirty && !textFieldsDirty && !hadAvatarFile && hasSavedTechStacks;
       if (profileConfirmedByPatch) {
         setAvatarUrl(savedProfile.avatarUrl ?? null);
-        updateAuthenticatedUser({ avatarUrl: savedProfile.avatarUrl ?? null, nickname: savedProfile.nickname });
+        updateAuthenticatedUser({ avatarUrl: savedProfile.avatarUrl ?? null, nickname: savedProfile.nickname }, userId);
       }
       profileSaved = true;
       clearProfileDraft();
@@ -284,6 +296,7 @@ export default function AccountForm({ githubResult }) {
       }
     }
 
+    if (!editorMounted.current) return;
     if (avatarFile) {
       try {
         const payload = await uploadProfileAvatar(avatarFile);
@@ -320,7 +333,7 @@ export default function AccountForm({ githubResult }) {
           setSavedValues(saved);
         }
         setAvatarUrl(profile.avatarUrl ?? null);
-        updateAuthenticatedUser({ avatarUrl: profile.avatarUrl ?? null, nickname: profile.nickname });
+        updateAuthenticatedUser({ avatarUrl: profile.avatarUrl ?? null, nickname: profile.nickname }, userId);
       } catch {
         verificationFailed = true;
       }

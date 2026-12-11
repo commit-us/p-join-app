@@ -41,7 +41,7 @@ export function createApp({ prisma, storage, publicUploads, github = createGitHu
   app.options("/api/tech-stacks", context);
   app.get("/api/tech-stacks", context, searchTechStacks);
 
-  app.use("/api/auth", createAuthRouter(prisma, csrf, context));
+  app.use("/api/auth", createAuthRouter(prisma, csrf, context, storage));
   app.use("/api/users/me/github", createGitHubRouter(prisma, github, csrf.requireCsrf, context));
   app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
