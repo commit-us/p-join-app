@@ -4,6 +4,7 @@ import { getPublicProject } from "../../../features/projects/public-project";
 import ApplyDialog from "./_components/ApplyDialog";
 import OwnerProfile from "./_components/OwnerProfile";
 import ProjectLinkCopy from "./_components/ProjectLinkCopy";
+import ProjectReactionState from "./_components/ProjectReactionState";
 import styles from "./ProjectDetail.module.css";
 
 const PROJECT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -42,7 +43,6 @@ export default async function Page({ params }) {
 
   const { owner, projectStartAt, projectEndAt, recruitmentEndAt, techStacks } = project;
   const recruitment = getRecruitment(project);
-  const likeCount = project.likeCount.toLocaleString("ko-KR");
 
   return (
     <main className={styles.layout}>
@@ -87,13 +87,7 @@ export default async function Page({ params }) {
           </div>
 
           <div className={styles.reactions}>
-            <button className={styles.reactionButton} type="button" aria-label={`좋아요 ${likeCount}개`} disabled>
-              <Image src="/ic-heart-outline.svg" width={24} height={24} alt="" unoptimized />
-              {likeCount}
-            </button>
-            <button className={styles.reactionButton} type="button" aria-label="북마크" disabled>
-              <Image src="/ic-bookmark-outline.svg" width={24} height={24} alt="" unoptimized />
-            </button>
+            <ProjectReactionState key={project.id} projectId={project.id} likeCount={project.likeCount} />
             <ProjectLinkCopy projectId={project.id} />
           </div>
         </header>
