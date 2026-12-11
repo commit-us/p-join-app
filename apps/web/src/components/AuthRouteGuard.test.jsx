@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../lib/api/client.js";
 import { AUTH_EXPIRED_EVENT } from "../lib/auth/navigation.js";
+import { AUTH_SESSION_CHANGE_KEY } from "../lib/auth/session-sync.js";
 
 const mocks = vi.hoisted(() => ({
   clearAuthenticated: vi.fn(),
@@ -87,6 +88,21 @@ describe("AuthRouteGuard", () => {
     expect(await screen.findByText("일시적으로 세션을 확인할 수 없습니다")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByText("private content")).toBeTruthy();
+  });
+
+  test("returns to the home page after another tab signs out", async () => {
+    mocks.getCurrentUser
+      .mockResolvedValueOnce({ data: { id: "user-1" } })
+      .mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
+    renderGuard();
+    expect(await screen.findByText("private content")).toBeTruthy();
+
+    window.dispatchEvent(new StorageEvent("storage", {
+      key: AUTH_SESSION_CHANGE_KEY, newValue: "signed-out:another-tab",
+    }));
+
+    await vi.waitFor(() => expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/"));
+    expect(screen.queryByText("private content")).toBeNull();
   });
 
   test("redirects when another authenticated request reports an expired session", async () => {

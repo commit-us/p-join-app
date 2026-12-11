@@ -11,15 +11,19 @@ export default function AuthRouteGuard({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { expired, retry, status } = useAuthSession();
+  const { expired, retry, signedOut, status } = useAuthSession();
 
   useEffect(() => {
     if (status !== "unauthenticated") return;
+    if (signedOut) {
+      router.replace("/");
+      return;
+    }
     const query = searchParams.toString();
     const hash = window.location.hash;
     const returnTo = `${query ? `${pathname}?${query}` : pathname}${hash}`;
     router.replace(buildLoginHref(returnTo, { expired }));
-  }, [expired, pathname, router, searchParams, status]);
+  }, [expired, pathname, router, searchParams, signedOut, status]);
 
   if (status === "authenticated") return children;
   if (status === "unavailable") {

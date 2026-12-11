@@ -22,7 +22,7 @@ export default function AppHeader() {
     setLoggingOut(true);
     try {
       await logout();
-      await setUnauthenticated();
+      await setUnauthenticated({ signedOut: true });
       router.replace("/");
       router.refresh();
     } catch {

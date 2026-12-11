@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import ConfirmDialog from "../../../../components/overlay/ConfirmDialog";
-import { getMembershipSettings, updateMembership } from "../../../../lib/auth/client.js";
-import { buildLoginHref } from "../../../../lib/auth/navigation.js";
+import ConfirmDialog from "../../../../../components/overlay/ConfirmDialog";
+import { getMembershipSettings, updateMembership } from "../../../../../lib/auth/client.js";
+import { buildLoginHref } from "../../../../../lib/auth/navigation.js";
 
 function MembershipSettings({ id }) {
   const router = useRouter();

@@ -9,13 +9,13 @@ import { AUTH_SESSION_QUERY_KEY, authSessionQueryOptions } from "../lib/auth/que
 import { clearAuthenticated, markAuthenticated } from "../lib/auth/session-state";
 import { AUTH_SESSION_CHANGE_KEY, notifyOtherTabsOfSessionChange } from "../lib/auth/session-sync";
 
-async function commitUnauthenticated(queryClient, { expired = false } = {}) {
+async function commitUnauthenticated(queryClient, { expired = false, signedOut = false } = {}) {
   await Promise.all([
     queryClient.cancelQueries({ queryKey: AUTH_SESSION_QUERY_KEY }),
     clearPrivateQueries(queryClient),
   ]);
   if (!expired) clearAuthenticated();
-  queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, { user: null, expired });
+  queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, { user: null, expired, signedOut });
   if (!expired) notifyOtherTabsOfSessionChange("signed-out");
 }
 
@@ -36,10 +36,14 @@ export function AuthSessionCacheBridge() {
     };
     const handleSessionChange = (event) => {
       if (event.key !== AUTH_SESSION_CHANGE_KEY || !event.newValue) return;
-      if (event.newValue.startsWith("signed-out:")) clearAuthenticated();
+      const signedOut = event.newValue.startsWith("signed-out:");
+      if (signedOut) clearAuthenticated();
       // A pending check may have been sent with the cookie from before the change.
-      void queryClient.cancelQueries(filters).then(() =>
-        queryClient.invalidateQueries({ ...filters, refetchType: "all" }));
+      void queryClient.cancelQueries(filters).then(() => queryClient.fetchQuery({
+        ...authSessionQueryOptions({ signedOut }), staleTime: 0,
+      })).catch(() => {
+        // The session query exposes service failures to its observers.
+      });
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleSessionExpired);
     window.addEventListener("storage", handleSessionChange);
@@ -103,6 +107,7 @@ export function useAuthSession() {
 
   return {
     expired: query.data?.expired ?? false,
+    signedOut: query.data?.signedOut ?? false,
     retry: query.refetch,
     setAuthenticatedUser,
     setUnauthenticated,
