@@ -283,16 +283,24 @@ export async function listPublicProjects(prisma, query, storage, actorId) {
 
 export async function getPublicProject(prisma, projectId, storage) {
   if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
-  const project = await prisma.project.findUnique({
-    where: { id: projectId.toLowerCase() },
-    select: PUBLIC_PROJECT_FIELDS,
-  });
-  if (!project) fail("PROJECT_NOT_FOUND");
-  const owner = await prisma.user.findUnique({
-    where: { id: project.ownerId },
-    select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
-  });
-  return publicProjectResult(project, owner, storage);
+  const id = projectId.toLowerCase();
+  return prisma.$transaction(async (tx) => {
+    const project = await tx.project.findUnique({
+      where: { id },
+      select: { ...PUBLIC_PROJECT_FIELDS, recruitmentTarget: true },
+    });
+    if (!project) fail("PROJECT_NOT_FOUND");
+    const [owner, currentRecruitmentCount] = await Promise.all([
+      tx.user.findUnique({
+        where: { id: project.ownerId },
+        select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
+      }),
+      tx.projectMember.count({
+        where: { projectId: id, userId: { not: project.ownerId }, user: { status: "ACTIVE" } },
+      }),
+    ]);
+    return { ...publicProjectResult(project, owner, storage), currentRecruitmentCount };
+  }, { isolationLevel: "RepeatableRead" });
 }
 
 export async function getProjectOverview(prisma, actorId, projectId) {

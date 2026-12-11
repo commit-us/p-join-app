@@ -545,6 +545,10 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     assert.equal(owned.status, 200);
     assert.equal(owned.body.data.items[0].memberCount, 1);
     assert.equal(owned.body.data.items[0].recruitmentTarget, target);
+    const detail = await request(app).get(projectPath);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.currentRecruitmentCount, 0);
+    assert.equal(detail.body.data.recruitmentTarget, target);
   }
   assert.deepEqual(project.body.data.collaborationLinks, []);
   const links = [
@@ -599,6 +603,30 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(publicDetail.body.data.techStacks[0].officialLogoUrl, logoUrl);
   const signedInDetail = await request(app).get(projectPath).set("Cookie", nextSession);
   assert.deepEqual(signedInDetail.body, publicDetail.body);
+  const recruited = await register({
+    ...original, loginId: `r_${tag}`, email: `r_${tag}@example.test`, nickname: `Crew${tag}`,
+  });
+  assert.equal(recruited.status, 201);
+  const recruitedMembership = { projectId: project.body.data.id, userId: recruited.body.data.id };
+  await prisma.projectMember.create({ data: { ...recruitedMembership, joinedAt: new Date() } });
+  const recruitedDetail = await request(app).get(projectPath);
+  assert.equal(recruitedDetail.status, 200);
+  assert.equal(recruitedDetail.body.data.currentRecruitmentCount, 1);
+  await prisma.user.update({
+    where: { id: recruitedMembership.userId },
+    data: { status: "WITHDRAWN" },
+  });
+  const withdrawnMemberDetail = await request(app).get(projectPath);
+  assert.equal(withdrawnMemberDetail.status, 200);
+  assert.equal(withdrawnMemberDetail.body.data.currentRecruitmentCount, 0);
+  await prisma.user.update({
+    where: { id: recruitedMembership.userId },
+    data: { status: "ACTIVE" },
+  });
+  await prisma.projectMember.delete({ where: { projectId_userId: recruitedMembership } });
+  const formerMemberDetail = await request(app).get(projectPath);
+  assert.equal(formerMemberDetail.status, 200);
+  assert.equal(formerMemberDetail.body.data.currentRecruitmentCount, 0);
   assert.equal((await request(app).get("/api/projects/me")).status, 401);
   assert.equal((await request(app).get("/api/projects/invalid")).body.error.code, "INVALID_PROJECT_ID");
   assert.equal((await request(app).get("/api/projects").query({ limit: 0 })).body.error.code, "INVALID_QUERY");
