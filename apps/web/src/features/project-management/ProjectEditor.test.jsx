@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 test("S09 fixes recruitment start to today and saves a selected end date separately from immediate closure", async () => {
-  const project = { id: "project-1", title: "테스트 프로젝트", description: "테스트 프로젝트의 상세 설명입니다." };
+  const project = { id: "project-1", title: "테스트 프로젝트", lifecycleStatus: "active", description: "테스트 프로젝트의 상세 설명입니다." };
   saveProject.mockImplementation(async (_id, fields) => ({ ...project, ...fields }));
   render(<QueryClientProvider client={new QueryClient()}><ProjectEditor project={project} /></QueryClientProvider>);
 
@@ -43,10 +43,16 @@ test("S09 fixes recruitment start to today and saves a selected end date separat
 
   const close = screen.getByRole("button", { name: "지금 마감하기" });
   await waitFor(() => expect(close.disabled).toBe(false));
+  const target = screen.getByRole("textbox", { name: "모집 예정 인원" });
+  expect(target.disabled).toBe(false);
+  fireEvent.change(target, { target: { value: "6" } });
   fireEvent.click(close);
   const previousDay = new Date(today);
   previousDay.setUTCDate(previousDay.getUTCDate() - 1);
   await waitFor(() => expect(saveProject).toHaveBeenLastCalledWith(project.id, {
     recruitmentEndAt: previousDay.toISOString().slice(0, 10),
   }));
+  await waitFor(() => expect(target.disabled).toBe(true));
+  expect(target.value).toBe("");
+  expect(screen.getByText("모집 마감 후에는 인원을 수정할 수 없습니다.")).toBeTruthy();
 });

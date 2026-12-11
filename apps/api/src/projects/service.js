@@ -584,10 +584,21 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
       return await prisma.$transaction(async (tx) => {
         const current = await tx.project.findUnique({
           where: { id },
-          select: { ownerId: true, projectStartDate: true, projectEndDate: true },
+          select: {
+            ownerId: true, projectStartDate: true, projectEndDate: true,
+            lifecycleStatus: true, recruitmentEndDate: true, recruitmentTarget: true,
+          },
         });
         if (!current) fail("PROJECT_NOT_FOUND");
         if (current.ownerId !== ownerId) fail("FORBIDDEN", "프로젝트를 관리할 권한이 없습니다.");
+
+        if (data.recruitmentTarget !== undefined && data.recruitmentTarget !== current.recruitmentTarget) {
+          const today = new Date(KOREA_DATE.format(new Date()));
+          if (current.lifecycleStatus !== "active" ||
+              (current.recruitmentEndDate && current.recruitmentEndDate < today)) {
+            throw new ApiError(409, "RECRUITMENT_CLOSED", "모집이 마감된 프로젝트는 모집 예정 인원을 수정할 수 없습니다.");
+          }
+        }
 
         const start = data.projectStartDate === undefined
           ? current.projectStartDate : data.projectStartDate;

@@ -713,6 +713,12 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   await prisma.project.update({
     where: { id: project.body.data.id }, data: { recruitmentEndDate: yesterday },
   });
+  const closedTargetUpdate = await updateProjectFields({ recruitmentTarget: 6 });
+  assert.equal(closedTargetUpdate.status, 409);
+  assert.equal(closedTargetUpdate.body.error.code, "RECRUITMENT_CLOSED");
+  const otherClosedUpdate = await updateProjectFields({ detailDescription: "마감 후에도 상세 설명을 수정할 수 있습니다." });
+  assert.equal(otherClosedUpdate.status, 200);
+  assert.equal(otherClosedUpdate.body.data.recruitmentTarget, null);
   const closedYesterday = await request(app).get("/api/projects")
     .query({ ...likesQuery, limit: 2, recruitmentStatus: "closed" });
   assert.deepEqual(closedYesterday.body.data.items.map(({ id }) => id), [project.body.data.id, secondProject.id]);

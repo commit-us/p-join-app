@@ -198,7 +198,14 @@ export default function ProjectEditor({ project }) {
   const { user } = useAuthSession();
   const draftKey = `pjoin:project-draft:${user.id}:${project?.id ?? "new"}`;
   const [baseline, setBaseline] = useState(() => editorValues(project));
-  const [values, setValues] = useState(() => readDraft(draftKey, baseline));
+  const [draftValues, setValues] = useState(() => readDraft(draftKey, baseline));
+  const recruitmentClosed = Boolean(project && (
+    project.lifecycleStatus !== "active" ||
+    (baseline.recruitmentEndAt && baseline.recruitmentEndAt < seoulDate.format(new Date()))
+  ));
+  const values = recruitmentClosed
+    ? { ...draftValues, recruitmentTarget: baseline.recruitmentTarget }
+    : draftValues;
   const [touched, setTouched] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [pending, setPending] = useState(false);
@@ -269,7 +276,7 @@ export default function ProjectEditor({ project }) {
       const next = editorValues(saved);
       if (recruitmentOnly) {
         const nextBaseline = { ...baseline, recruitmentEndAt: next.recruitmentEndAt };
-        const nextValues = { ...values, recruitmentEndAt: next.recruitmentEndAt };
+        const nextValues = { ...values, recruitmentEndAt: next.recruitmentEndAt, recruitmentTarget: next.recruitmentTarget };
         setBaseline(nextBaseline);
         setValues(nextValues);
         writeDraft(draftKey, JSON.stringify(nextValues) === JSON.stringify(nextBaseline) ? null : nextValues);
@@ -337,13 +344,17 @@ export default function ProjectEditor({ project }) {
           inputMode="numeric"
           value={values.recruitmentTarget}
           placeholder="선택 입력"
-          disabled={pending}
+          disabled={pending || recruitmentClosed}
           aria-invalid={Boolean(errors.recruitmentTarget)}
-          aria-describedby={errors.recruitmentTarget ? "project-recruitment-target-error" : undefined}
+          aria-describedby={recruitmentClosed ? "project-recruitment-target-closed" :
+            errors.recruitmentTarget ? "project-recruitment-target-error" : undefined}
           onChange={(event) => update("recruitmentTarget", event.target.value)}
         />
         <span aria-hidden="true">명</span>
       </div>
+      {recruitmentClosed && (
+        <p id="project-recruitment-target-closed" className={styles.muted}>모집 마감 후에는 인원을 수정할 수 없습니다.</p>
+      )}
       {errors.recruitmentTarget && (
         <p id="project-recruitment-target-error" className={styles.error} role="alert">
           {errors.recruitmentTarget}
