@@ -571,6 +571,17 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   const recruitedDetail = await request(app).get(projectPath);
   assert.equal(recruitedDetail.status, 200);
   assert.equal(recruitedDetail.body.data.currentRecruitmentCount, 1);
+  await prisma.user.update({
+    where: { id: recruitedMembership.userId },
+    data: { status: "WITHDRAWN" },
+  });
+  const withdrawnMemberDetail = await request(app).get(projectPath);
+  assert.equal(withdrawnMemberDetail.status, 200);
+  assert.equal(withdrawnMemberDetail.body.data.currentRecruitmentCount, 0);
+  await prisma.user.update({
+    where: { id: recruitedMembership.userId },
+    data: { status: "ACTIVE" },
+  });
   await prisma.projectMember.delete({ where: { projectId_userId: recruitedMembership } });
   const formerMemberDetail = await request(app).get(projectPath);
   assert.equal(formerMemberDetail.status, 200);
