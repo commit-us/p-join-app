@@ -139,9 +139,10 @@ async function seedTechStacks(tx) {
   });
   let updated = 0;
   for (const { id, name, searchKeywords, logoUrl } of entries) {
+    // Preserve internal whitespace so duplicate checks match the search predicate.
     // Older seed runs stored one-word aliases with spaces and no commas.
     const existing = (searchKeywords ?? "").toLowerCase().split(",")
-      .map((group) => ` ${group.trim().replace(/\s+/gu, " ")} `);
+      .map((group) => ` ${group.trim()} `);
     const missing = (aliases.get(name) ?? []).filter((alias) =>
       !existing.some((group) => group.includes(` ${alias.toLowerCase()} `)),
     );
