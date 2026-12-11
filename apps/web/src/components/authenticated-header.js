@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
 
+const DASHBOARD_PATH = "/dashboard";
+
 function profileInitial(nickname = "") {
   return [...nickname.trim()][0] ?? "P";
 }
@@ -17,7 +19,7 @@ function isPathActive(pathname, prefix) {
 export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", loggingOut, onLogout }) {
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
-  const dashboardActive = pathname === "/dashboard";
+  const dashboardActive = pathname === DASHBOARD_PATH;
   const accountActive = pathname === "/account";
 
   return (
@@ -37,7 +39,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
           </Link>
           <Link
             className={dashboardActive ? styles.active : undefined}
-            href="/dashboard"
+            href={DASHBOARD_PATH}
             aria-current={dashboardActive ? "page" : undefined}
           >
             대시보드
