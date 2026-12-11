@@ -8,9 +8,10 @@ export const AUTH_SESSION_QUERY_KEY = ["auth", "session"];
 export function authSessionQueryOptions() {
   return queryOptions({
     queryKey: AUTH_SESSION_QUERY_KEY,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       try {
-        const payload = await getCurrentUser({ notifyOnUnauthenticated: false });
+        const payload = await getCurrentUser({ notifyOnUnauthenticated: false, signal });
+        signal.throwIfAborted();
         markAuthenticated();
         return { user: payload?.data ?? null, expired: false };
       } catch (error) {
@@ -21,5 +22,6 @@ export function authSessionQueryOptions() {
       }
     },
     staleTime: 30_000,
+    refetchOnWindowFocus: "always",
   });
 }

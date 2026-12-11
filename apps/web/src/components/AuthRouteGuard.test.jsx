@@ -90,7 +90,9 @@ describe("AuthRouteGuard", () => {
   });
 
   test("redirects when another authenticated request reports an expired session", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1" } });
+    mocks.getCurrentUser
+      .mockResolvedValueOnce({ data: { id: "user-1" } })
+      .mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
     renderGuard();
     expect(await screen.findByText("private content")).toBeTruthy();
 

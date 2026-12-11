@@ -87,6 +87,14 @@ export async function login(prisma, input, previousSessionId) {
     }
   }
   const session = await createSession(prisma, user, new Date(), previousSessionId);
+  const current = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { status: true, authVersion: true },
+  });
+  if (current?.status !== "ACTIVE" || current.authVersion !== session.authVersion) {
+    await destroySession(prisma, session.id);
+    throw ApiError.fromCode("INVALID_CREDENTIALS");
+  }
   return { user, session };
 }
 

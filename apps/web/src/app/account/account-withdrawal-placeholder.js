@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAuthSession } from "../../components/auth-session";
 import Dialog from "../../components/overlay/Dialog";
 import { getWithdrawalStatus, withdrawAccount } from "../../lib/auth/client.js";
-import { clearAuthenticated } from "../../lib/auth/session-state.js";
 import styles from "./account.module.css";
 
 export default function AccountWithdrawalPlaceholder() {
+  const { setUnauthenticated } = useAuthSession();
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [blockers, setBlockers] = useState(null);
@@ -63,7 +64,7 @@ export default function AccountWithdrawalPlaceholder() {
     setNotice("");
     try {
       await withdrawAccount(blockers.filter(({ action }) => action === "delete").map(({ id }) => id));
-      clearAuthenticated();
+      await setUnauthenticated();
       window.location.replace("/login");
     } catch (error) {
       setNotice(error.message);

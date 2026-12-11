@@ -1,7 +1,8 @@
 import { json, Router } from "express";
+import { GOOGLE_SESSION_CHANGE_PARAM } from "@pjoin/auth-contract";
 import {
-  clearCsrfCookie, clearGoogleOauthCookie, clearSessionCookie, googleOauthCookieName,
-  parseCookies, setGoogleOauthCookie, setSessionCookie,
+  clearGoogleOauthCookie, googleOauthCookieName,
+  parseCookies, SESSION_COOKIE_NAME, setGoogleOauthCookie, setSessionCookie,
 } from "./cookies.js";
 import { requireAuthentication } from "./middleware.js";
 import {
@@ -9,11 +10,13 @@ import {
   redirectUriForOrigin, requestOrigin, safeFrontendOrigin, safeReturnTo,
 } from "./Google.js";
 import { authenticationResult, googleLogin, login, logout, signup } from "./service.js";
+import { loadSession } from "./session.js";
 
 import { withdrawalBlockers, withdraw } from "./withdrawal.js";
 
 export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, requireCsrf }, context, storage) {
   const router = Router();
+  const [checkOrigin] = context;
 
   for (const path of ["/csrf-token", "/signup", "/login", "/logout", "/withdrawal", "/me", "/google", "/google/callback"]) {
     router.options(path, context);
@@ -24,7 +27,7 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
     response.json({ data: { csrfToken: getCsrfToken(request, response) } });
   });
 
-  router.get("/google", context, (request, response) => {
+  router.get("/google", checkOrigin, (request, response) => {
     const requestedOrigin = requestOrigin(request);
     const responseOrigin = safeFrontendOrigin(requestedOrigin);
     response.set("Cache-Control", "private, no-store");
@@ -42,11 +45,12 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
     }
   });
 
-  router.get("/google/callback", context, async (request, response) => {
+  router.get("/google/callback", checkOrigin, async (request, response) => {
     response.set("Cache-Control", "private, no-store");
     const state = typeof request.query.state === "string" ? request.query.state : "";
     const cookieName = googleOauthCookieName(state);
-    const contextCookie = cookieName ? parseCookies(request.get("cookie"))[cookieName] : undefined;
+    const cookies = parseCookies(request.get("cookie"));
+    const contextCookie = cookieName ? cookies[cookieName] : undefined;
     clearGoogleOauthCookie(request, response, state);
     let returnTo = "/dashboard";
     let frontendOrigin = safeFrontendOrigin(requestOrigin(request));
@@ -61,15 +65,17 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
           returnTo,
         }, frontendOrigin));
       }
+      stage = "session-lookup";
+      const previousSession = await loadSession(prisma, cookies[SESSION_COOKIE_NAME]);
       stage = "token-exchange";
       const identity = await exchangeGoogleCode(
         request.query.code, oauthContext.nonce, oauthContext.codeVerifier, oauthContext.redirectUri,
       );
       stage = "account-session";
-      const { session } = await googleLogin(prisma, identity, request.auth?.sessionId);
+      const { session } = await googleLogin(prisma, identity, previousSession?.id);
       setSessionCookie(request, response, session.id, session.expiresAt);
       issueCsrfToken(request, response, session.id);
-      return response.redirect(302, frontendUrl(returnTo, {}, frontendOrigin));
+      return response.redirect(302, frontendUrl(returnTo, { [GOOGLE_SESSION_CHANGE_PARAM]: "1" }, frontendOrigin));
     } catch (error) {
       const reasons = {
         GOOGLE_AUTH_INVALID: "google-invalid",
@@ -104,8 +110,7 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
 
   router.post("/logout", context, requireAuthentication, requireCsrf, async (request, response) => {
     await logout(prisma, request.auth.sessionId);
-    clearSessionCookie(request, response);
-    clearCsrfCookie(request, response);
+    // A delayed response could clear cookies issued by a newer login in another tab.
     response.status(204).end();
   });
 
@@ -122,8 +127,6 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
         data: { blockers },
       });
     }
-    clearSessionCookie(request, response);
-    clearCsrfCookie(request, response);
     response.status(204).end();
   });
 
