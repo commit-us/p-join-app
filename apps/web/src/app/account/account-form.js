@@ -434,7 +434,7 @@ export default function AccountForm({ githubResult }) {
                 error={errors.techStackIds}
               />
             </div>
-            <div className={`${styles.settingsColumn} ${styles.securityColumn}`}>
+            <div className={styles.settingsColumn}>
               <AccountSecurityCard
                 changingPassword={changingPassword}
                 mutationPending={mutationPending}
@@ -446,8 +446,8 @@ export default function AccountForm({ githubResult }) {
                 passwordVisible={passwordVisible}
               />
               {userId && <GitHubSettings key={userId} userId={userId} callbackResult={githubResult} />}
+              <AccountWithdrawalPlaceholder />
             </div>
-            <AccountWithdrawalPlaceholder />
           </div>
         </div>
       </main>}

@@ -144,7 +144,11 @@
   font: inherit;
 }
 
-.search:focus-within,
+.search:focus-within {
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 1px var(--color-text);
+}
+
 .control:focus-visible,
 .button:focus-visible,
 .chips button:focus-visible,
@@ -214,6 +218,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-block-start: 4px;
 }
 
 .chips button,

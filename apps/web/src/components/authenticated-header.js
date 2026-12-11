@@ -54,7 +54,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
             내 프로젝트
           </Link>
           <span className={styles.notification} aria-label="읽지 않은 알림 0개">
-            <Image src="/notification-bell.svg" width={24} height={24} alt="" />
+            <Image src="/notification-bell.svg" width={20} height={20} alt="" />
           </span>
           <Link
             className={styles.headerAvatar}
@@ -73,7 +73,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
             disabled={loggingOut}
             onClick={onLogout}
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M10 17v3H4V4h6v3m5 1 4 4-4 4m4-4H8" />
             </svg>
