@@ -12,6 +12,7 @@ import { createApp } from "./app.js";
 import { hashPassword } from "./auth/password.js";
 import { calculateSessionExpiresAt, SESSION_IDLE_TIMEOUT_MS } from "./auth/session-policy.js";
 import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage } from "./storage/local.js";
+import { syncFeaturedRepositories } from "./github/repositories.js";
 import { MemoryObjectStorage } from "./storage/memory.js";
 
 const ORIGIN = "http://localhost:3000";
@@ -554,7 +555,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(publicDetail.status, 200);
   assert.deepEqual(publicDetail.body.data.owner, {
     userId: signup.body.data.id, nickname: original.nickname, avatarUrl: null, bio: "공개 소개글",
-    websiteUrl: "https://example.test/portfolio",
+    websiteUrl: "https://example.test/portfolio", githubUrl: null, featuredRepositories: [],
   });
   assert.equal(publicDetail.body.data.likeCount, 0);
   assert.equal(publicDetail.body.data.techStacks[0].techStackId, techStack.id);
@@ -595,6 +596,20 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
 
   const anotherTechStack = await prisma.techStack.create({ data: { name: `Docker ${tag}` } });
   createdTechStackIds.push(anotherTechStack.id);
+  const profilePath = "/api/users/me";
+  const profileStackIds = [anotherTechStack.id, techStack.id];
+  for (const techStackIds of [profileStackIds, [techStack.id], []]) {
+    const saved = await request(app).patch(profilePath)
+      .set("Origin", ORIGIN)
+      .set("Cookie", `${nextSession}; ${nextCsrf}`)
+      .set("X-CSRF-Token", cookieValue(nextCsrf))
+      .send({ techStackIds });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.data.techStacks.map(({ techStackId }) => techStackId), techStackIds);
+    const reloaded = await request(app).get(profilePath).set("Cookie", nextSession);
+    assert.equal(reloaded.status, 200);
+    assert.deepEqual(reloaded.body.data.techStacks, saved.body.data.techStacks);
+  }
   const secondProject = await prisma.project.create({ data: {
     ownerId: signup.body.data.id,
     title: "프로젝트 생성 테스트 두 번째",
@@ -695,7 +710,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   await prisma.project.update({ where: { id: secondProject.id }, data: { ownerId: withdrawn.id } });
   const withdrawnDetail = await request(app).get(`/api/projects/${secondProject.id}`);
   assert.deepEqual(withdrawnDetail.body.data.owner, {
-    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null, websiteUrl: null,
+    userId: withdrawn.id, nickname: "탈퇴한 사용자", avatarUrl: null, bio: null, websiteUrl: null, githubUrl: null, featuredRepositories: [],
   });
   assert.equal(Object.hasOwn(withdrawnDetail.body.data, "isLiked"), false);
   const withdrawnList = await request(app).get("/api/projects").query({ techStackIds: anotherTechStack.id });
@@ -745,6 +760,226 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   });
   assert.ok(saved.profileImageKey);
   assert.deepEqual([...storage.objects.keys()], [saved.profileImageKey]);
+});
+
+test("GitHub OAuth, selection, public visibility, and disconnect share one lifecycle", {
+  skip: !process.env.PJOIN_TEST_DATABASE_URL && "Set PJOIN_TEST_DATABASE_URL to a migrated test database",
+}, async (context) => {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.PJOIN_TEST_DATABASE_URL }),
+  });
+  const tag = randomBytes(6).toString("hex");
+  const ownerId = String(parseInt(tag, 16));
+  const users = [];
+  const config = {
+    FRONTEND_ORIGINS: `${ORIGIN},http://localhost:3001`,
+    GITHUB_CLIENT_ID: "test-client",
+    GITHUB_CLIENT_SECRET: "test-secret",
+    GITHUB_REDIRECT_URI: `${ORIGIN}/api/users/me/github/callback`,
+  };
+  const original = Object.fromEntries(Object.keys(config).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, config);
+  context.mock.method(console, "error", () => {});
+  context.after(async () => {
+    try {
+      await prisma.userExternalAccount.deleteMany({ where: { userId: { in: users } } });
+      await prisma.user.deleteMany({ where: { id: { in: users } } });
+    } finally {
+      await prisma.$disconnect();
+      for (const [key, value] of Object.entries(original)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+  const one = {
+    repositoryId: "1", name: "first-repo", url: "https://github.com/test/first-repo",
+    description: null, language: "JavaScript",
+  };
+  const two = { ...one, repositoryId: "2", name: "second-repo", url: "https://github.com/test/second-repo" };
+  const repos = new Map([["1", one], ["2", two]]);
+  let githubUnavailable = false;
+  let slowRepository;
+  const github = {
+    async exchangeIdentity({ code, codeVerifier }) {
+      assert.equal(code, "test-code");
+      assert.match(codeVerifier, /^[\w-]{43}$/);
+      return { id: ownerId, login: "test" };
+    },
+    async listRepositories(id, page) {
+      assert.equal(id, ownerId);
+      return { repositories: page === 1 ? [one] : [two], nextPage: page === 1 ? 2 : null };
+    },
+    async getRepository(id, owner) {
+      assert.equal(owner, ownerId);
+      if (id === "1" && slowRepository) {
+        const { started, release } = slowRepository;
+        started.resolve();
+        await release.promise;
+      }
+      if (githubUnavailable) throw Object.assign(new Error("upstream timeout"), { code: "SERVICE_UNAVAILABLE" });
+      return repos.get(id) ?? null;
+    },
+  };
+  const app = createApp({ prisma, github, storage: new MemoryObjectStorage() });
+  const path = "/api/users/me/github";
+  const csrf = await request(app).get("/api/auth/csrf-token");
+  const token = csrf.body.data.csrfToken;
+  const csrfCookie = cookiePair(csrf.headers["set-cookie"], "pjoin_csrf");
+
+  async function signUp(suffix) {
+    const result = await request(app).post("/api/auth/signup").set("Origin", ORIGIN)
+      .set("Cookie", csrfCookie).set("X-CSRF-Token", token).send({
+        loginId: `g${tag}${suffix}`, email: `${tag}${suffix}@example.test`,
+        nickname: `Git${tag}${suffix}`, password: "database-test-password",
+      });
+    assert.equal(result.status, 201);
+    users.push(result.body.data.id);
+    const cookies = result.headers["set-cookie"];
+    const session = cookiePair(cookies, "pjoin_session");
+    const csrfPair = cookiePair(cookies, "pjoin_csrf");
+    return {
+      id: result.body.data.id,
+      session,
+      mutate(method, target, body) {
+        const req = request(app)[method](target).set("Origin", ORIGIN)
+          .set("Cookie", [session, csrfPair]).set("X-CSRF-Token", cookieValue(csrfPair));
+        return body === undefined ? req : req.send(body);
+      },
+    };
+  }
+
+  async function start(user) {
+    const response = await user.mutate("post", `${path}/connect`);
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    const authorization = new URL(response.body.data.authorizationUrl);
+    assert.equal(authorization.origin, "https://github.com");
+    assert.equal(authorization.searchParams.get("scope"), "");
+    assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
+    return authorization.searchParams.get("state");
+  }
+
+  function callback(user, state) {
+    return request(app).get(`${path}/callback`).query({ state, code: "test-code" }).set("Cookie", user.session);
+  }
+
+  const user = await signUp("a");
+  const other = await signUp("b");
+  assert.equal((await request(app).get(path)).status, 401);
+  const wrongOrigin = await user.mutate("post", `${path}/connect`).set("Origin", "http://localhost:3001");
+  assert.equal(wrongOrigin.status, 403);
+  assert.equal(wrongOrigin.body.error.code, "INVALID_ORIGIN");
+  const state = await start(user);
+  assert.match((await callback(other, state)).headers.location, /github=failed$/);
+  assert.match((await callback(user, state)).headers.location, /github=connected$/);
+  assert.match((await callback(user, state)).headers.location, /github=failed$/);
+  assert.match((await callback(other, await start(other))).headers.location, /github=conflict$/);
+
+  const secondPage = await request(app).get(`${path}/repositories?page=2`).set("Cookie", user.session);
+  assert.deepEqual(secondPage.body.data, { repositories: [two], nextPage: null });
+
+  const savePath = `${path}/featured-repositories`;
+  assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2", "1"] })).status, 200);
+  for (const repositoryIds of [["2", "2"], ["2", "1", "3", "4"], ["3"]]) {
+    assert.equal((await user.mutate("put", savePath, { repositoryIds })).status, 400);
+  }
+  async function cards() {
+    const profile = await request(app).get(`/api/users/${user.id}`);
+    assert.equal(profile.status, 200);
+    return profile.body.data.featuredRepositories;
+  }
+  assert.deepEqual((await cards()).map(({ name }) => name), [two.name, one.name]);
+  assert.equal(Object.hasOwn((await cards())[0], "repositoryId"), false);
+
+  slowRepository = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+  const slowSave = user.mutate("put", savePath, { repositoryIds: ["1", "2"] }).then((response) => response);
+  await slowRepository.started.promise;
+  const newerSave = await user.mutate("put", savePath, { repositoryIds: ["2"] });
+  slowRepository.release.resolve();
+  assert.equal(newerSave.status, 200);
+  const staleSave = await slowSave;
+  assert.equal(staleSave.status, 409);
+  assert.equal(staleSave.body.error.code, "GITHUB_SELECTION_CONFLICT");
+  assert.deepEqual((await cards()).map(({ name }) => name), [two.name]);
+  slowRepository = null;
+  assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2", "1"] })).status, 200);
+
+  const now = Date.now();
+  const accountWhere = { account: { userId: user.id } };
+  assert.equal((await request(app).get(`/api/users/${user.id}`)).body.data.githubUrl, "https://github.com/test");
+  await prisma.gitHubRepository.updateMany({
+    where: { ...accountWhere, repositoryId: "2" }, data: { nextCheckAt: new Date(now - 1000) },
+  });
+  const pendingVerification = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+  slowRepository = pendingVerification;
+  const reorder = user.mutate("put", savePath, { repositoryIds: ["2", "1"] }).then((response) => response);
+  await pendingVerification.started.promise;
+  try {
+    await syncFeaturedRepositories(prisma, { ...github, getRepository: async () => null });
+  } finally {
+    pendingVerification.release.resolve();
+    slowRepository = null;
+  }
+  assert.equal((await reorder).status, 409);
+  assert.deepEqual((await cards()).map(({ name }) => name), [one.name]);
+  assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2", "1"] })).status, 200);
+
+  githubUnavailable = true;
+  await prisma.gitHubRepository.updateMany({
+    where: accountWhere, data: { nextCheckAt: new Date(now - 1000) },
+  });
+  await syncFeaturedRepositories(prisma, github);
+  assert.equal((await cards()).length, 2);
+
+  await prisma.gitHubRepository.updateMany({
+    where: accountWhere,
+    data: { lastVerifiedAt: new Date(now - 24 * 60 * 60_000), nextCheckAt: new Date(now - 1000) },
+  });
+  assert.deepEqual(await cards(), []);
+  await syncFeaturedRepositories(prisma, github);
+  assert.deepEqual(await cards(), []);
+  githubUnavailable = false;
+  repos.delete("2");
+  repos.set("1", { ...one, name: "first-repo-renamed", url: "https://github.com/new-owner-name/first-repo-renamed", ownerLogin: "new-owner-name" });
+  await syncFeaturedRepositories(prisma, github, { now: () => now + 61 * 60_000 });
+  assert.deepEqual((await cards()).map(({ name }) => name), ["first-repo-renamed"]);
+  const settings = await request(app).get(path).set("Cookie", user.session);
+  assert.deepEqual(settings.body.data.selections.map(({ unavailable }) => unavailable), [true, false]);
+  assert.equal(settings.body.data.login, "new-owner-name");
+  assert.equal((await request(app).get(`/api/users/${user.id}`)).body.data.githubUrl, "https://github.com/new-owner-name");
+
+  repos.set("2", two);
+  await syncFeaturedRepositories(prisma, github);
+  assert.equal((await cards()).length, 1);
+  assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2"] })).status, 200);
+  assert.deepEqual((await cards()).map(({ name }) => name), [two.name]);
+
+  await prisma.gitHubRepository.updateMany({
+    where: accountWhere, data: { nextCheckAt: new Date(Date.now() - 1000) },
+  });
+  const syncResponse = Promise.withResolvers();
+  const syncStarted = Promise.withResolvers();
+  const saveFirst = syncFeaturedRepositories(prisma, {
+    ...github,
+    async getRepository() {
+      syncStarted.resolve();
+      return syncResponse.promise;
+    },
+  });
+  await syncStarted.promise;
+  try {
+    assert.equal((await user.mutate("put", savePath, { repositoryIds: ["2"] })).status, 200);
+  } finally {
+    syncResponse.resolve(null);
+  }
+  await saveFirst;
+  assert.deepEqual(await cards(), []);
+
+  assert.equal((await user.mutate("delete", path)).status, 204);
+  assert.deepEqual(await cards(), []);
+  assert.match((await callback(other, await start(other))).headers.location, /github=connected$/);
+  const newSettings = await request(app).get(path).set("Cookie", other.session);
+  assert.deepEqual(newSettings.body.data.selections, []);
 });
 
 test("withdrawal blocks active members and releases identifiers only after cleanup", {

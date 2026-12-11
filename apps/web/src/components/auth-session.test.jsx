@@ -2,6 +2,8 @@ import React from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { updateProjectReactionCache } from "../app/project/_components/project-list-cache";
+import { projectListQueryKey } from "../lib/api/project-list-query-keys";
 import { AUTH_SESSION_QUERY_KEY } from "../lib/auth/queries";
 import { currentProfileQueryKey } from "../lib/profile/queries";
 import QueryProvider, { createQueryClient } from "../providers/QueryProvider";
@@ -27,6 +29,7 @@ function SessionHarness() {
   return (
     <>
       <p>{status}:{user?.id ?? "none"}</p>
+      <button type="button" onClick={() => setAuthenticatedUser({ id: "user-a" })}>login A</button>
       <button type="button" onClick={() => setAuthenticatedUser({ id: "user-b" })}>login B</button>
       <button type="button" onClick={() => setUnauthenticated()}>logout</button>
     </>
@@ -92,5 +95,58 @@ describe("useAuthSession", () => {
 
     expect(await screen.findByText("authenticated:user-b")).toBeTruthy();
     await vi.waitFor(() => expect(client.getQueryData(previousProfileQueryKey)).toBeUndefined());
+  });
+
+  test("same-account relogin discards earlier project reads and reaction responses", async () => {
+    const user = userEvent.setup();
+    const client = createQueryClient();
+    const scope = { status: "authenticated", userId: "user-a" };
+    const conditions = { q: "", sort: "createdAt_desc", recruitmentStatus: "all" };
+    const privateListKey = projectListQueryKey(scope, conditions, []);
+    const publicListKey = projectListQueryKey({ status: "unauthenticated", userId: null }, conditions, []);
+    const technologiesKey = ["project-tech-stacks", ""];
+    const latestPage = { pages: [{ items: [{ id: "project-1", isBookmarked: false }] }], pageParams: [null] };
+    const oldPage = { pages: [{ items: [{ id: "project-1", isBookmarked: true }] }], pageParams: [null] };
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-a" } });
+    client.setQueryData(privateListKey, oldPage);
+    client.setQueryData(publicListKey, latestPage);
+    client.setQueryData(technologiesKey, []);
+    render(<QueryProvider client={client}><SessionHarness /></QueryProvider>);
+    expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
+
+    const previousUser = client.getQueryData(AUTH_SESSION_QUERY_KEY).user;
+    let finishOldRead;
+    let oldReadSignal;
+    const oldRead = client.fetchQuery({
+      queryKey: privateListKey,
+      queryFn: ({ signal }) => {
+        oldReadSignal = signal;
+        return new Promise(resolve => { finishOldRead = resolve; });
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "logout" }));
+    expect(await screen.findByText("unauthenticated:none")).toBeTruthy();
+    await oldRead;
+    expect(oldReadSignal.aborted).toBe(true);
+    expect(client.getQueryData(privateListKey)).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: "login A" }));
+    expect(await screen.findByText("authenticated:user-a")).toBeTruthy();
+    expect(client.getQueryData(privateListKey)).toBeUndefined();
+    client.setQueryData(privateListKey, latestPage);
+
+    await act(async () => {
+      finishOldRead(oldPage);
+      await updateProjectReactionCache(
+        client,
+        { id: "project-1", reaction: "bookmark", scope },
+        { isBookmarked: true },
+        previousUser,
+      );
+    });
+    expect(client.getQueryData(privateListKey)).toEqual(latestPage);
+    expect(client.getQueryData(publicListKey)).toEqual(latestPage);
+    expect(client.getQueryData(technologiesKey)).toEqual([]);
   });
 });

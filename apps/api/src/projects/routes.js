@@ -39,7 +39,10 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
     (db, actorId, request) => listOwnedProjects(db, actorId, request.query),
   ));
 
-  router.get("/:projectId", publicContext, projectRoute(prisma,
+  router.get("/:projectId", publicContext, (_request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    next();
+  }, projectRoute(prisma,
     (db, _actorId, request) => getPublicProject(db, request.params.projectId, storage),
   ));
   router.post("/", context, requireAuthentication, requireCsrf, json(), projectRoute(prisma,

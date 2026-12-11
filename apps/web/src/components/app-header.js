@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { logout } from "../lib/auth/client";
+import { requestDiscardNavigation } from "../lib/use-discard-navigation";
 import { isAuthEntryPath } from "../lib/auth/navigation";
 import AuthenticatedHeader from "./authenticated-header";
 import { useAuthSession } from "./auth-session";
@@ -37,10 +38,10 @@ export default function AppHeader() {
         avatarUrl={user?.avatarUrl ?? null}
         nickname={user?.nickname ?? ""}
         loggingOut={loggingOut}
-        onLogout={handleLogout}
+        onLogout={() => requestDiscardNavigation(handleLogout)}
       />
     );
   }
 
-  return <PublicHeader showLogin={status === "unauthenticated" && !isAuthEntryPath(pathname)} />;
+  return <PublicHeader showLogin={status !== "checking" && !isAuthEntryPath(pathname)} />;
 }

@@ -1,5 +1,6 @@
 enum ExternalAccountProvider {
   GOOGLE @map("google")
+  GITHUB @map("github")
 
   @@map("external_account_provider")
 }
@@ -17,11 +18,15 @@ model UserExternalAccount {
   userId         String                  @map("user_id") @db.Uuid
   provider       ExternalAccountProvider
   providerUserId String                  @map("provider_user_id")
+  selectionVersion Int                   @default(0) @map("selection_version")
+  providerLogin  String?                 @map("provider_login")
   status         ExternalAccountStatus   @default(CONNECTED)
   connectedAt    DateTime                @default(now()) @map("connected_at")
   disconnectedAt DateTime?               @map("disconnected_at")
   createdAt      DateTime                @default(now()) @map("created_at")
   updatedAt      DateTime                @updatedAt @map("updated_at")
+
+  githubRepositories GitHubRepository[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 

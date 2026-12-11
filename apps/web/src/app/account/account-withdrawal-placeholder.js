@@ -76,13 +76,9 @@ export default function AccountWithdrawalPlaceholder() {
 
   return (
     <>
-      <section className={`${styles.card} ${styles.accountManagementCard}`} aria-labelledby="account-management-title">
-        <div>
-          <h2 id="account-management-title">계정 관리</h2>
-          <p>계정 탈퇴 후에는 이 계정으로 다시 로그인할 수 없습니다.</p>
-        </div>
+      <div className={styles.withdrawalFooter}>
         <button ref={entryButton} className={styles.withdrawalEntryButton} type="button" onClick={() => { setOpen(true); void checkEligibility(); }}>회원 탈퇴</button>
-      </section>
+      </div>
 
       <Dialog
         open={open}

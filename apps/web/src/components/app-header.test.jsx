@@ -37,6 +37,7 @@ vi.mock("../lib/auth/session-state", () => ({
 }));
 
 import AppHeader from "./app-header";
+import { useDiscardNavigation } from "../lib/use-discard-navigation";
 import { ToastProvider } from "./toast/ToastProvider";
 import QueryProvider from "../providers/QueryProvider";
 
@@ -97,6 +98,30 @@ describe("AppHeader", () => {
     expect(mocks.clearAuthenticated).toHaveBeenCalledOnce();
     expect(mocks.router.replace).toHaveBeenCalledWith("/");
     expect(mocks.router.refresh).toHaveBeenCalledOnce();
+  });
+
+  test("waits for the editor's discard confirmation before signing out", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });
+    mocks.logout.mockResolvedValue(null);
+    function DirtyEditor() {
+      const navigation = useDiscardNavigation(true, "testLogoutGuard");
+      return navigation.destination && <>
+        <button onClick={navigation.dismiss}>계속 편집</button>
+        <button onClick={navigation.leave}>변경사항 버리기</button>
+      </>;
+    }
+    const user = userEvent.setup();
+    render(<QueryProvider><ToastProvider><AppHeader /><DirtyEditor /></ToastProvider></QueryProvider>);
+
+    const logoutButton = await screen.findByRole("button", { name: "로그아웃" });
+    await user.click(logoutButton);
+    await user.click(screen.getByRole("button", { name: "계속 편집" }));
+    expect(mocks.logout).not.toHaveBeenCalled();
+
+    await user.click(logoutButton);
+    await user.click(screen.getByRole("button", { name: "변경사항 버리기" }));
+    await screen.findByRole("link", { name: "로그인" });
+    expect(mocks.logout).toHaveBeenCalledOnce();
   });
 
   test("keeps the profile and allows retry when logout fails", async () => {

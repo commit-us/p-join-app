@@ -15,11 +15,16 @@ const mocks = vi.hoisted(() => ({
   markAuthenticated: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
+  searchTechStacks: vi.fn(),
   setUnauthenticated: vi.fn(),
   updateAuthenticatedUser: vi.fn(),
   updateProfile: vi.fn(),
   uploadProfileAvatar: vi.fn(),
   wasAuthenticated: vi.fn(),
+}));
+
+vi.mock("../../features/project-management/project-api", () => ({
+  searchTechStacks: mocks.searchTechStacks,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -98,7 +103,7 @@ afterEach(() => {
   delete HTMLDialogElement.prototype.showModal;
   delete HTMLDialogElement.prototype.close;
   vi.useRealTimers();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -110,8 +115,82 @@ describe("AccountForm", () => {
     expect(screen.getByDisplayValue("소개글입니다!")).toBeTruthy();
     expect(screen.getByDisplayValue("https://example.com")).toBeTruthy();
     expect(document.querySelector(`img[src="/profile-camera.svg"]`)).toBeTruthy();
-    expect(screen.getByText("준비 중")).toBeTruthy();
-    expect(screen.getByLabelText("기술 스택 검색").disabled).toBe(true);
+    expect(screen.getByRole("searchbox", { name: "기술 스택 검색" }).disabled).toBe(false);
+  });
+
+  test("searches, edits, and reloads profile technology stacks after saving", async () => {
+    const user = userEvent.setup();
+    const react = { techStackId: "react", name: "React" };
+    const typescript = { techStackId: "typescript", name: "TypeScript" };
+    const updated = { ...profile, techStacks: [{ ...typescript, name: "TypeScript (공식)" }] };
+    mocks.getProfile.mockResolvedValueOnce({ data: { ...profile, techStacks: [react] } });
+    mocks.searchTechStacks
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("검색 실패"))
+      .mockResolvedValueOnce([react, typescript]);
+    mocks.updateProfile
+      .mockRejectedValueOnce(new ApiClientError(400, "INVALID_TECH_STACK", "선택한 기술 스택을 확인해 주세요.", "techStackIds"))
+      .mockResolvedValueOnce({ data: updated });
+
+    const view = renderAccount();
+    const search = await screen.findByRole("searchbox", { name: "기술 스택 검색" });
+    fireEvent.change(search, { target: { value: "no-results" } });
+    expect(await screen.findByText("검색 결과가 없습니다.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "js" } });
+    expect(await screen.findByText("기술 스택을 불러오지 못했습니다.")).toBeTruthy();
+    const stackCard = screen.getByRole("region", { name: "기술 스택" });
+    await user.click(within(stackCard).getByRole("button", { name: "다시 시도" }));
+    expect(mocks.searchTechStacks).toHaveBeenLastCalledWith("js", expect.any(AbortSignal));
+    expect((await screen.findByRole("button", { name: /^React.*선택됨$/ })).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "TypeScript" }));
+    await user.click(screen.getByRole("button", { name: "React 제거" }));
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+    expect(await screen.findByText("선택한 기술 스택을 확인해 주세요.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript 제거" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "프로필 저장" }));
+    expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript (공식) 제거" })).toBeTruthy();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(1);
+    expect(mocks.updateProfile).toHaveBeenLastCalledWith({
+      nickname: profile.nickname,
+      bio: profile.bio,
+      websiteUrl: profile.websiteUrl,
+      techStackIds: ["typescript"],
+    });
+
+    view.unmount();
+    mocks.getProfile.mockResolvedValueOnce({ data: updated });
+    renderAccount();
+    expect(await screen.findByRole("button", { name: "TypeScript (공식) 제거" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "React 제거" })).toBeNull();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
+  });
+
+  test("restoring a text-only draft preserves newer technology stacks", async () => {
+    const react = { techStackId: "react", name: "React" };
+    const updated = { ...profile, techStacks: [{ techStackId: "typescript", name: "TypeScript" }] };
+    mocks.getProfile.mockResolvedValueOnce({ data: { ...profile, techStacks: [react] } });
+    mocks.getCurrentUser.mockRejectedValueOnce(new Error("세션 확인 실패"));
+    const view = renderAccount();
+    fireEvent.change(await screen.findByLabelText("닉네임"), { target: { value: "복원닉네임" } });
+    fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
+    await screen.findByText("현재 로그인 계정을 확인하지 못했습니다. 다시 시도해 주세요.");
+    view.unmount();
+
+    const saved = { ...updated, nickname: "복원닉네임" };
+    mocks.getProfile.mockResolvedValueOnce({ data: updated }).mockResolvedValueOnce({ data: saved });
+    mocks.updateProfile.mockResolvedValueOnce({ data: saved });
+    renderAccount();
+    expect(await screen.findByDisplayValue("복원닉네임")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TypeScript 제거" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "React 제거" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "프로필 저장" }));
+    expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(mocks.updateProfile).toHaveBeenCalledExactlyOnceWith({
+      nickname: "복원닉네임",
+      bio: profile.bio,
+      websiteUrl: profile.websiteUrl,
+    });
   });
 
   test("ignores a previous user's late profile response after the account changes", async () => {
@@ -356,8 +435,8 @@ describe("AccountForm", () => {
       bio: "소개글입니다!",
       websiteUrl: "https://example.com",
     }));
-    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
     expect(await screen.findByText("프로필을 저장했습니다.")).toBeTruthy();
+    expect(mocks.getProfile).toHaveBeenCalledTimes(2);
   });
 
   test("maps duplicate nickname errors to the nickname field", async () => {
@@ -505,11 +584,24 @@ describe("AccountForm", () => {
     await screen.findByLabelText("현재 비밀번호");
     await user.type(screen.getByLabelText("현재 비밀번호"), "wrong-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "변경" }));
 
     expect(await screen.findByText("현재 비밀번호가 올바르지 않습니다.")).toBeTruthy();
     expect(screen.getByLabelText("현재 비밀번호").getAttribute("aria-describedby"))
       .toBe("current-password-error");
+  });
+
+  test("does not submit mismatched new passwords", async () => {
+    const user = userEvent.setup();
+    renderAccount();
+    await user.type(await screen.findByLabelText("현재 비밀번호"), "old-password");
+    await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "different-password");
+    await user.click(screen.getByRole("button", { name: "변경" }));
+
+    expect(await screen.findByText("새 비밀번호가 일치하지 않습니다.")).toBeTruthy();
+    expect(mocks.changePassword).not.toHaveBeenCalled();
   });
 
   test("toggles both password fields with accessible controls", async () => {
@@ -532,6 +624,7 @@ describe("AccountForm", () => {
     await screen.findByLabelText("현재 비밀번호");
     await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "변경" }));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(
@@ -549,6 +642,7 @@ describe("AccountForm", () => {
     await screen.findByLabelText("닉네임");
     await user.type(screen.getByLabelText("현재 비밀번호"), "old-password");
     await user.type(screen.getByLabelText("새 비밀번호"), "new-password");
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), "new-password");
     await user.click(screen.getByRole("button", { name: "프로필 저장" }));
 
     const passwordButton = screen.getByRole("button", { name: "변경" });
