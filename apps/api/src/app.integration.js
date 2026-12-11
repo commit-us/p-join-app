@@ -268,6 +268,9 @@ test("local avatar uploads persist as WebP and replacement removes the old file"
   assert.equal(first.status, 200);
   assert.equal(new URL(first.body.data.avatarUrl).origin, "https://api.example.test");
   const firstPath = new URL(first.body.data.avatarUrl).pathname;
+  const currentSession = await request(app).get("/api/auth/me").set("Cookie", sessionPair);
+  assert.equal(currentSession.status, 200);
+  assert.equal(currentSession.body.data.avatarUrl, first.body.data.avatarUrl);
   const stored = await readFile(join(directory, account.profileImageKey));
   assert.equal((await sharp(stored).metadata()).format, "webp");
   const served = await request(app).get(firstPath);

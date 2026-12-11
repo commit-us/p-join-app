@@ -12,7 +12,7 @@ import { authenticationResult, googleLogin, login, logout, signup } from "./serv
 
 import { withdrawalBlockers, withdraw } from "./withdrawal.js";
 
-export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, requireCsrf }, context) {
+export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, requireCsrf }, context, storage) {
   const router = Router();
 
   for (const path of ["/csrf-token", "/signup", "/login", "/logout", "/withdrawal", "/me", "/google", "/google/callback"]) {
@@ -92,14 +92,14 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
     const { user, session } = await signup(prisma, request.body, request.auth?.sessionId);
     setSessionCookie(request, response, session.id, session.expiresAt);
     issueCsrfToken(request, response, session.id);
-    response.status(201).json({ data: authenticationResult(user) });
+    response.status(201).json({ data: authenticationResult(user, storage) });
   });
 
   router.post("/login", context, requireCsrf, json({ limit: "16kb" }), async (request, response) => {
     const { user, session } = await login(prisma, request.body, request.auth?.sessionId);
     setSessionCookie(request, response, session.id, session.expiresAt);
     issueCsrfToken(request, response, session.id);
-    response.json({ data: authenticationResult(user) });
+    response.json({ data: authenticationResult(user, storage) });
   });
 
   router.post("/logout", context, requireAuthentication, requireCsrf, async (request, response) => {
@@ -129,7 +129,7 @@ export function createAuthRouter(prisma, { getCsrfToken, issueCsrfToken, require
 
   router.get("/me", context, requireAuthentication, (request, response) => {
     response.set("Cache-Control", "private, no-store");
-    response.json({ data: authenticationResult(request.auth.user) });
+    response.json({ data: authenticationResult(request.auth.user, storage) });
   });
   return router;
 }
