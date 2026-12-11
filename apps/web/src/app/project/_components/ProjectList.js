@@ -66,8 +66,10 @@ export default function ProjectList() {
   const [searchPending, setSearchPending] = useState(false);
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
+  const previewError = process.env.NODE_ENV === "development" ? params.get("previewError") : null;
   const queryClient = useQueryClient();
   const { status, user, retry: retrySession } = useAuthSession();
+  const loginRequired = status === "unauthenticated" || status === "unavailable" || previewError === "session";
   const showToast = useToast();
   const [reactionMotion, setReactionMotion] = useState(null);
 
@@ -295,8 +297,8 @@ export default function ProjectList() {
 
   function registerProject() {
     const destination = "/new-project";
-    if (status === "authenticated") router.push(destination);
-    else if (status === "unauthenticated") router.push(buildLoginHref(destination));
+    if (loginRequired) router.push(buildLoginHref(destination));
+    else if (status === "authenticated") router.push(destination);
   }
 
   function closeLoginPrompt() {
@@ -309,7 +311,7 @@ export default function ProjectList() {
   function loginFromPrompt() {
     reactionTrigger.current = null;
     setLoginPrompt(null);
-    if (status !== "unauthenticated" || !loginPrompt) return;
+    if (!loginRequired || !loginPrompt) return;
 
     let { returnTo } = loginPrompt;
     if (loginPrompt.kind === "bookmark") {
@@ -332,7 +334,7 @@ export default function ProjectList() {
 
   function reactToProject(project, kind, trigger) {
     if (reaction.isPending) return;
-    if (status === "unauthenticated") {
+    if (loginRequired) {
       reactionTrigger.current = trigger;
       const { pathname, search } = window.location;
       setLoginPrompt({ kind, projectId: project.id, returnTo: pathname + search });
@@ -348,7 +350,8 @@ export default function ProjectList() {
     });
   }
 
-  const error = !searchPending && queryEnabled && projects.isError && !isFetchNextPageError;
+  const showRefetchError = !searchPending && queryEnabled && projects.isRefetchError && !projects.isPlaceholderData;
+  const error = !searchPending && queryEnabled && projects.isError && !isFetchNextPageError && !showRefetchError;
   const pages = projects.isPlaceholderData ? undefined : projects.data?.pages;
   const projectItems = useMemo(() => {
     const itemsById = new Map();
@@ -368,7 +371,7 @@ export default function ProjectList() {
     : items;
   const isLoading = !error && !unavailableSelection && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
   const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
-  const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
+  const isEmpty = !error && !isLoading && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
   if (blockingError) {
@@ -390,7 +393,7 @@ export default function ProjectList() {
         <h1>팀 프로젝트를 찾아보세요</h1>
         <p>관심 있는 프로젝트를 둘러보고, 함께 만들 팀원을 만나보세요.</p>
       </div>
-      <LoginPromptDialog reaction={status === "unauthenticated" ? loginPrompt?.kind : undefined} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
+      <LoginPromptDialog reaction={loginRequired ? loginPrompt?.kind : undefined} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
       <ProjectListToolbar
         sort={sort}
         onSortChange={value => updateConditions(q, selected, { sort: value })}
@@ -404,14 +407,6 @@ export default function ProjectList() {
         })}
         onRegister={registerProject}
       />
-      {status === "unavailable" && (
-        <div className={styles.feedback}>
-          <p role="alert">로그인 상태를 확인하지 못했습니다.</p>
-          <button type="button" onClick={() => void retrySession({ cancelRefetch: false })}>
-            로그인 상태 다시 확인
-          </button>
-        </div>
-      )}
       <div className={styles.results}>
         <ProjectListFilters
           options={technologyNames}
@@ -477,7 +472,7 @@ export default function ProjectList() {
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
               {visibleItems?.map(project => (
                 <li key={project.id}>
-                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking" || status === "unavailable"} />
+                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking"} />
                 </li>
               ))}
               {Array.from({ length: skeletonCount }, (_, index) => (
@@ -486,10 +481,22 @@ export default function ProjectList() {
             </ul>
           )}
           {queryEnabled && items && hasNextPage && <div ref={tail} className={styles.listTail} aria-hidden="true" />}
-          {!isLoading && !error && isFetchNextPageError && (
-            <div className={styles.feedback} role="alert">
-              <p>추가 프로젝트를 불러오지 못했습니다.</p>
-              <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>다시 시도</button>
+          {!isLoading && !error && (showRefetchError || isFetchNextPageError ||
+            (previewError === "next-page" && visibleItems?.length > 0)) && (
+            <div className={styles.nextPageRetry}>
+              <p role="alert">{showRefetchError ? "프로젝트 목록을 갱신하지 못했습니다" : "추가 프로젝트를 불러오지 못했습니다"}</p>
+              <button
+                type="button"
+                className={styles.technologyRetryButton}
+                disabled={isFetching}
+                onClick={() => {
+                  if (showRefetchError) void projects.refetch({ cancelRefetch: false });
+                  else void fetchNextPage({ cancelRefetch: false });
+                }}
+              >
+                <Image src="/ic-refresh.svg" width={16} height={16} alt="" />
+                다시 시도
+              </button>
             </div>
           )}
         </div>
