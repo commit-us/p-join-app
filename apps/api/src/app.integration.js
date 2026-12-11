@@ -484,6 +484,36 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.ok(membership);
   assert.equal(project.body.data.recruitmentTarget, null);
   const projectPath = `/api/projects/${project.body.data.id}`;
+  const overviewPath = `${projectPath}/overview`;
+  const member = await register({
+    ...original, loginId: `m_${tag}`, email: `m_${tag}@example.test`, nickname: `Member${tag}`,
+  });
+  assert.equal(member.status, 201);
+  const memberSession = cookiePair(member.headers["set-cookie"], "pjoin_session");
+  assert.equal((await request(app).get(overviewPath)).status, 401);
+  assert.equal((await request(app).get("/api/me/projects")).status, 401);
+  assert.equal((await request(app).get(overviewPath).set("Cookie", memberSession)).status, 403);
+  const ownerOverview = await request(app).get(overviewPath).set("Cookie", nextSession);
+  assert.equal(ownerOverview.status, 200);
+  assert.equal(ownerOverview.body.data.isOwner, true);
+  const memberKey = { projectId: project.body.data.id, userId: member.body.data.id };
+  await prisma.projectMember.create({ data: { ...memberKey, joinedAt: new Date() } });
+  const memberOverview = await request(app).get(overviewPath).set("Cookie", memberSession);
+  assert.equal(memberOverview.status, 200);
+  assert.match(memberOverview.headers["cache-control"], /private, no-store/);
+  assert.equal(memberOverview.body.data.isOwner, false);
+  assert.equal(memberOverview.body.data.memberCount, 2);
+  const memberList = await request(app).get(`${projectPath}/members`).set("Cookie", memberSession);
+  assert.equal(memberList.status, 200);
+  assert.deepEqual(memberList.body.data.items.map(({ role }) => role), ["OWNER", "MEMBER"]);
+  assert.equal(memberList.body.data.items[1].email, undefined);
+  const participating = await request(app).get("/api/me/projects").set("Cookie", memberSession);
+  assert.equal(participating.status, 200);
+  assert.deepEqual(participating.body.data.items.map(({ projectId }) => projectId), [project.body.data.id]);
+  assert.equal(participating.body.data.nextCursor, null);
+  assert.equal((await request(app).get("/api/projects/me").set("Cookie", memberSession)).body.data.items.length, 0);
+  await prisma.projectMember.delete({ where: { projectId_userId: memberKey } });
+  assert.equal((await request(app).get(overviewPath).set("Cookie", memberSession)).status, 403);
   function updateProjectFields(fields) {
     return request(app).patch(projectPath)
       .set("Origin", ORIGIN)
@@ -491,6 +521,17 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
       .set("X-CSRF-Token", cookieValue(nextCsrf))
       .send(fields);
   }
+  const coverImageUrl = "https://example.test/cover.png";
+  const rejectedCoverUpdate = await updateProjectFields({ coverImageUrl });
+  assert.equal(rejectedCoverUpdate.status, 400);
+  assert.equal(rejectedCoverUpdate.body.error.code, "INVALID_PROJECT_INPUT");
+  const rejectedCoverCreate = await request(app).post("/api/projects")
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send({ title: "대표 이미지 등록 테스트", description: "대표 이미지가 포함된 프로젝트는 등록할 수 없습니다.", coverImageUrl });
+  assert.equal(rejectedCoverCreate.status, 400);
+  assert.equal(rejectedCoverCreate.body.error.code, "INVALID_PROJECT_INPUT");
   for (const invalid of [-1, 1.5, "3", 2_147_483_648]) {
     assert.equal((await updateProjectFields({ recruitmentTarget: invalid })).body.error.code, "INVALID_PROJECT_INPUT");
   }
@@ -563,7 +604,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   const signedInDetail = await request(app).get(projectPath).set("Cookie", nextSession);
   assert.deepEqual(signedInDetail.body, publicDetail.body);
   const recruited = await register({
-    ...original, loginId: `m_${tag}`, email: `m_${tag}@example.test`, nickname: `Member${tag}`,
+    ...original, loginId: `r_${tag}`, email: `r_${tag}@example.test`, nickname: `Crew${tag}`,
   });
   assert.equal(recruited.status, 201);
   const recruitedMembership = { projectId: project.body.data.id, userId: recruited.body.data.id };
@@ -631,6 +672,30 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
       ({ techStackId, displayOrder })) },
   } });
   createdProjectIds.push(secondProject.id);
+  assert.equal(await prisma.projectMember.count({ where: { projectId: secondProject.id } }), 0);
+  const originMemberships = await request(app).get("/api/me/projects").set("Cookie", nextSession);
+  assert.equal(originMemberships.status, 200);
+  assert.ok(originMemberships.body.data.items.every(({ projectId }) => projectId !== secondProject.id));
+  const selectedProjects = [];
+  let overviewCursor;
+  do {
+    const overviewPage = await request(app).get("/api/me/projects")
+      .query({ includeOwned: "true", limit: 1, ...(overviewCursor && { cursor: overviewCursor }) })
+      .set("Cookie", nextSession);
+    assert.equal(overviewPage.status, 200);
+    selectedProjects.push(...overviewPage.body.data.items.map(({ projectId }) => projectId));
+    assert.ok(selectedProjects.length <= 3);
+    overviewCursor = overviewPage.body.data.nextCursor;
+  } while (overviewCursor);
+  assert.deepEqual(selectedProjects, [
+    emojiProject.body.data.id,
+    ...[project.body.data.id, secondProject.id].sort().reverse(),
+  ]);
+  const outsiderOverviewList = await request(app).get("/api/me/projects")
+    .query({ includeOwned: "true" }).set("Cookie", memberSession);
+  assert.equal(outsiderOverviewList.status, 200);
+  assert.deepEqual(outsiderOverviewList.body.data.items, []);
+
   const query = { q: "  프로젝트 생성 테스트 ", techStackIds: techStack.id, limit: 1 };
   const firstPage = await request(app).get("/api/projects").query(query);
   assert.equal(firstPage.status, 200);
@@ -687,8 +752,8 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   }
   const kstDate = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Seoul", dateStyle: "short",
-  }).format(new Date());
-  const today = new Date(kstDate);
+  });
+  const today = new Date(kstDate.format(new Date()));
   const yesterday = new Date(today);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
   await prisma.project.update({
@@ -700,6 +765,39 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   await prisma.project.update({
     where: { id: project.body.data.id }, data: { recruitmentEndDate: yesterday },
   });
+  const closedEarlyPath = `/api/projects/${emojiProject.body.data.id}`;
+  const closeEarly = (body) => request(app).patch(closedEarlyPath)
+    .set("Origin", ORIGIN)
+    .set("Cookie", `${nextSession}; ${nextCsrf}`)
+    .set("X-CSRF-Token", cookieValue(nextCsrf))
+    .send(body);
+  assert.equal((await closeEarly({ recruitmentEndAt: "2099-12-31" })).status, 200);
+  assert.equal((await closeEarly({ closeRecruitment: true, recruitmentTarget: 6 })).status, 400);
+  const closedEarly = await closeEarly({ closeRecruitment: true });
+  assert.equal(closedEarly.status, 200);
+  assert.equal(closedEarly.body.data.recruitmentEndAt, "2099-12-31");
+  assert.equal(closedEarly.body.data.lifecycleStatus, "active");
+  const closedAt = closedEarly.body.data.recruitmentClosedAt;
+  assert.equal(kstDate.format(new Date(closedAt)), kstDate.format(new Date()));
+  const closedAgain = await closeEarly({ closeRecruitment: true });
+  assert.equal(closedAgain.status, 200);
+  assert.equal(closedAgain.body.data.recruitmentClosedAt, closedAt);
+  assert.equal((await closeEarly({ recruitmentTarget: 6 })).status, 409);
+  for (const sort of ["createdAt_desc", "likeCount_desc"]) {
+    const params = { q: emojiTitle, sort };
+    const open = await request(app).get("/api/projects").query({ ...params, recruitmentStatus: "open" });
+    assert.equal(open.status, 200);
+    assert.deepEqual(open.body.data.items, []);
+    const closed = await request(app).get("/api/projects").query({ ...params, recruitmentStatus: "closed" });
+    assert.equal(closed.status, 200);
+    assert.equal(closed.body.data.items[0].recruitmentClosedAt, closedAt);
+  }
+  const closedTargetUpdate = await updateProjectFields({ recruitmentTarget: 6 });
+  assert.equal(closedTargetUpdate.status, 409);
+  assert.equal(closedTargetUpdate.body.error.code, "RECRUITMENT_CLOSED");
+  const otherClosedUpdate = await updateProjectFields({ detailDescription: "마감 후에도 상세 설명을 수정할 수 있습니다." });
+  assert.equal(otherClosedUpdate.status, 200);
+  assert.equal(otherClosedUpdate.body.data.recruitmentTarget, null);
   const closedYesterday = await request(app).get("/api/projects")
     .query({ ...likesQuery, limit: 2, recruitmentStatus: "closed" });
   assert.deepEqual(closedYesterday.body.data.items.map(({ id }) => id), [project.body.data.id, secondProject.id]);

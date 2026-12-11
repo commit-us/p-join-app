@@ -17,64 +17,9 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
 
   return (
     <section className={`${styles.panel} ${styles.collaborationPanel}`}>
-      <h2>협업 공간</h2>
-      <p className={styles.muted}>
-        {editing ? "협업에 사용할 링크의 이름과 주소를 입력하세요." : "프로젝트 진행 상황과 작업을 확인하세요."}
-      </p>
-      {editing ? (
-        <>
-          {links.map(({ title, url }, index) => {
-            const address = url.trim();
-            const urlError = address && !validCollaborationUrl(address);
-            const missingField = Boolean(title.trim()) !== Boolean(address);
-            return (
-              <fieldset
-                className={styles.collaborationLink}
-                key={index}
-                aria-label={`협업 링크 ${index + 1}`}
-                disabled={disabled}
-              >
-                <label className={styles.field}>
-                  링크 이름
-                  <input
-                    className={styles.control}
-                    value={title}
-                    onChange={(event) => update(index, "title", event.target.value)}
-                    required
-                  />
-                </label>
-                <label className={styles.field}>
-                  링크 주소
-                  <input
-                    className={styles.control}
-                    type="url"
-                    placeholder="https://"
-                    value={url}
-                    onChange={(event) => update(index, "url", event.target.value)}
-                    aria-invalid={Boolean(urlError)}
-                    aria-describedby={urlError ? `collaboration-link-error-${index}` : undefined}
-                    required
-                  />
-                </label>
-                {urlError && (
-                  <p className={styles.error} id={`collaboration-link-error-${index}`} role="alert">
-                    http:// 또는 https://로 시작하는 주소를 입력해 주세요.
-                  </p>
-                )}
-                {missingField && !urlError && (
-                  <p className={styles.muted}>이름과 주소를 모두 입력해 주세요.</p>
-                )}
-                <button
-                  className={styles.button}
-                  type="button"
-                  aria-label={`협업 링크 ${index + 1} 삭제`}
-                  onClick={() => onChange(links.filter((_, position) => position !== index))}
-                >
-                  삭제
-                </button>
-              </fieldset>
-            );
-          })}
+      <div className={styles.collaborationHeading}>
+        <h2>협업 공간</h2>
+        {editing && (
           <button
             className={styles.button}
             type="button"
@@ -83,6 +28,71 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
           >
             + 링크 추가
           </button>
+        )}
+      </div>
+      <p className={styles.muted}>
+        {editing ? "협업에 사용할 링크의 이름과 주소를 입력하세요." : "프로젝트 진행 상황과 작업을 확인하세요."}
+      </p>
+      {editing ? (
+        <>
+          {links.length > 0 && (
+            <div className={styles.collaborationScroll} role="region" aria-label="협업 링크 목록" tabIndex={0}>
+              {links.map(({ title, url }, index) => {
+                const address = url.trim();
+                const urlError = address && !validCollaborationUrl(address);
+                const missingField = Boolean(title.trim()) !== Boolean(address);
+                return (
+                  <fieldset
+                    className={styles.collaborationLink}
+                    key={index}
+                    aria-label={`협업 링크 ${index + 1}`}
+                    disabled={disabled}
+                  >
+                    <label className={styles.field}>
+                      링크 이름
+                      <input
+                        className={styles.control}
+                        value={title}
+                        onChange={(event) => update(index, "title", event.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className={styles.field}>
+                      링크 주소
+                      <textarea
+                        className={`${styles.control} ${styles.collaborationAddress}`}
+                        inputMode="url"
+                        rows={1}
+                        wrap="off"
+                        placeholder="https://"
+                        value={url}
+                        onChange={(event) => update(index, "url", event.target.value.replace(/[\r\n]/g, ""))}
+                        aria-invalid={Boolean(urlError)}
+                        aria-describedby={urlError ? `collaboration-link-error-${index}` : undefined}
+                        required
+                      />
+                    </label>
+                    <button
+                      className={`${styles.button} ${styles.collaborationRemove}`}
+                      type="button"
+                      aria-label={`협업 링크 ${index + 1} 삭제`}
+                      onClick={() => onChange(links.filter((_, position) => position !== index))}
+                    >
+                      −
+                    </button>
+                    {urlError && (
+                      <p className={styles.error} id={`collaboration-link-error-${index}`} role="alert">
+                        http:// 또는 https://로 시작하는 주소를 입력해 주세요.
+                      </p>
+                    )}
+                    {missingField && !urlError && (
+                      <p className={styles.muted}>이름과 주소를 모두 입력해 주세요.</p>
+                    )}
+                  </fieldset>
+                );
+              })}
+            </div>
+          )}
           <p className={styles.muted}>협업 링크는 최대 {MAX_COLLABORATION_LINKS}개까지 등록할 수 있습니다.</p>
         </>
       ) : links.length ? (

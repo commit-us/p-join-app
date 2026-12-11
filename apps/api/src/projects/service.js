@@ -21,6 +21,7 @@ export const PROJECT_FIELDS = {
   coverImageUrl: true,
   lifecycleStatus: true,
   recruitmentEndDate: true,
+  recruitmentClosedAt: true,
   projectStartDate: true,
   projectEndDate: true,
   createdAt: true,
@@ -121,6 +122,7 @@ function recruitmentFilter(status, today) {
   if (status === "open") {
     return {
       lifecycleStatus: "active",
+      recruitmentClosedAt: null,
       OR: [{ recruitmentEndDate: null }, { recruitmentEndDate: { gte: today } }],
     };
   }
@@ -128,6 +130,7 @@ function recruitmentFilter(status, today) {
     return {
       OR: [
         { lifecycleStatus: { in: ["completed", "stopped"] } },
+        { recruitmentClosedAt: { not: null } },
         { lifecycleStatus: "active", recruitmentEndDate: { lt: today } },
       ],
     };
@@ -147,11 +150,11 @@ async function findProjectsByLikes(prisma, { keyword, selectedIds, status, today
   }
   const date = today.toISOString().slice(0, 10);
   if (status === "open") {
-    filters.push(Prisma.sql`p.lifecycle_status = 'active'
+    filters.push(Prisma.sql`p.lifecycle_status = 'active' AND p.recruitment_closed_at IS NULL
       AND (p.recruitment_end_date IS NULL OR p.recruitment_end_date >= ${date}::date)`);
   }
   if (status === "closed") {
-    filters.push(Prisma.sql`(p.lifecycle_status IN ('completed', 'stopped')
+    filters.push(Prisma.sql`(p.lifecycle_status IN ('completed', 'stopped') OR p.recruitment_closed_at IS NOT NULL
       OR (p.lifecycle_status = 'active' AND p.recruitment_end_date < ${date}::date))`);
   }
   const where = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, " AND ")}` : Prisma.empty;
@@ -300,6 +303,162 @@ export async function getPublicProject(prisma, projectId, storage) {
   }, { isolationLevel: "RepeatableRead" });
 }
 
+export async function getProjectOverview(prisma, actorId, projectId) {
+  const userId = requireActor(actorId);
+  if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
+  const project = await prisma.project.findUnique({
+    where: { id: projectId.toLowerCase() },
+    select: {
+      ...OWNED_PROJECT_FIELDS,
+      ownerId: true,
+      projectMembers: { where: { userId }, select: { userId: true }, take: 1 },
+      _count: { select: { projectMembers: true } },
+    },
+  });
+  if (!project) fail("PROJECT_NOT_FOUND");
+  const { ownerId, projectMembers, _count, ...fields } = project;
+  const isOwner = ownerId === userId;
+  if (!isOwner && !projectMembers.length) fail("FORBIDDEN");
+  return { ...projectResult(fields), isOwner, memberCount: _count.projectMembers };
+}
+
+export async function listParticipatingProjects(prisma, actorId, { limit = "6", cursor, includeOwned }) {
+  const userId = requireActor(actorId);
+  if (typeof limit !== "string" || !/^\d{1,2}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50) {
+    fail("INVALID_LIMIT", "limit은 1 이상 50 이하의 정수여야 합니다.");
+  }
+  if (includeOwned !== undefined && includeOwned !== "true") fail("INVALID_PAGINATION");
+  let after;
+  if (cursor !== undefined) {
+    try {
+      if (typeof cursor !== "string" || cursor.length > 180 || !/^[\w-]+$/.test(cursor)) throw new Error();
+      const bytes = Buffer.from(cursor, "base64url");
+      const { joinedAt, projectId } = JSON.parse(bytes.toString("utf8"));
+      const date = new Date(joinedAt);
+      if (bytes.toString("base64url") !== cursor || !isUuid(projectId) || date.toISOString() !== joinedAt) throw new Error();
+      after = { joinedAt: date, projectId };
+    } catch {
+      fail("INVALID_CURSOR", "유효하지 않은 커서입니다.");
+    }
+  }
+
+  const size = Number(limit);
+  const fields = {
+    title: true, description: true, lifecycleStatus: true, recruitmentEndDate: true, recruitmentClosedAt: true,
+  };
+  const findMemberships = (db) => db.projectMember.findMany({
+    where: {
+      userId,
+      ...(after && { OR: [
+        { joinedAt: { lt: after.joinedAt } },
+        { joinedAt: after.joinedAt, projectId: { lt: after.projectId } },
+      ] }),
+    },
+    orderBy: [{ joinedAt: "desc" }, { projectId: "desc" }],
+    take: size + 1,
+    select: { projectId: true, joinedAt: true, project: { select: fields } },
+  });
+
+  const projects = includeOwned === "true"
+    ? await prisma.$transaction(async (tx) => {
+      const memberships = await findMemberships(tx);
+      // Legacy owners without membership rows use project creation time for sorting.
+      const owned = await tx.project.findMany({
+        where: {
+          ownerId: userId,
+          projectMembers: { none: { userId } },
+          ...(after && { OR: [
+            { createdAt: { lt: after.joinedAt } },
+            { createdAt: after.joinedAt, id: { lt: after.projectId } },
+          ] }),
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: size + 1,
+        select: { ...fields, id: true, createdAt: true },
+      });
+      return [
+        ...memberships,
+        ...owned.map(({ id: projectId, createdAt: joinedAt, ...project }) => ({ projectId, joinedAt, project })),
+      ].sort((a, b) => Number(b.joinedAt) - Number(a.joinedAt) || b.projectId.localeCompare(a.projectId));
+    }, { isolationLevel: "RepeatableRead" })
+    : await findMemberships(prisma);
+
+  const page = projects.slice(0, size);
+  const last = page.at(-1);
+  return {
+    items: page.map(({ projectId, project: { recruitmentEndDate, ...project } }) => ({
+      projectId, ...project, recruitmentEndAt: recruitmentEndDate?.toISOString().slice(0, 10) ?? null,
+    })),
+    nextCursor: projects.length > size
+      ? Buffer.from(JSON.stringify({ projectId: last.projectId, joinedAt: last.joinedAt })).toString("base64url")
+      : null,
+  };
+}
+
+export async function listProjectMembers(prisma, actorId, projectId, query, storage) {
+  const userId = requireActor(actorId);
+  if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
+  const id = projectId.toLowerCase();
+  const page = parsePageValue(query.page, 1);
+  const size = parsePageValue(query.size, 20);
+  const skip = (page - 1) * size;
+  if (size > 100 || skip > 2_147_483_647) fail("INVALID_PAGINATION");
+
+  return prisma.$transaction(async (tx) => {
+    const project = await tx.project.findUnique({
+      where: { id },
+      select: {
+        ownerId: true,
+        projectMembers: { where: { userId }, select: { userId: true }, take: 1 },
+      },
+    });
+    if (!project) fail("PROJECT_NOT_FOUND");
+    if (project.ownerId !== userId && !project.projectMembers.length) fail("FORBIDDEN");
+
+    const where = { projectId: id };
+    const members = await tx.projectMember.findMany({
+      where,
+      skip,
+      take: size,
+      orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+      select: {
+        userId: true,
+        joinedAt: true,
+        user: {
+          select: {
+            nickname: true, profileImageKey: true, status: true, bio: true, portfolioUrl: true,
+            externalAccounts: featuredProfileSelect,
+          },
+        },
+      },
+    });
+    const total = await tx.projectMember.count({ where });
+
+    return {
+      items: members.map(({ userId: memberId, joinedAt, user }) => {
+        const withdrawn = user.status === "WITHDRAWN";
+        return {
+          userId: memberId,
+          nickname: withdrawn ? "탈퇴한 사용자" : user.nickname,
+          profileImageUrl: !withdrawn && user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
+          bio: withdrawn ? null : user.bio,
+          websiteUrl: withdrawn ? null : user.portfolioUrl,
+          role: memberId === project.ownerId ? "OWNER" : "MEMBER",
+          ...(memberId === project.ownerId && !withdrawn && {
+            githubUrl: featuredProfileGitHubUrl(user),
+            featuredRepositories: featuredProfileCards(user),
+          }),
+          joinedAt,
+        };
+      }),
+      page,
+      size,
+      total,
+      totalPages: Math.ceil(total / size),
+    };
+  }, { isolationLevel: "RepeatableRead" });
+}
+
 // actorId must come from the caller's verified authentication context.
 export async function listOwnedProjects(prisma, actorId, query = {}) {
   const ownerId = requireActor(actorId);
@@ -349,17 +508,10 @@ function parseOptionalDate(value) {
   return date;
 }
 
-function parseOptionalDetail(field, value) {
+function parseOptionalDetail(value) {
   if (value === null) return null;
   if (typeof value !== "string" || !value.trim()) fail("INVALID_PROJECT_INPUT");
-  const text = value.trim();
-  if (field === "coverImageUrl") {
-    const url = URL.parse(text);
-    if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-      fail("INVALID_PROJECT_INPUT");
-    }
-  }
-  return text;
+  return value.trim();
 }
 
 function parseCollaborationLinks(value) {
@@ -407,8 +559,8 @@ function parseProjectChanges(input) {
       const length = [...text].length;
       if (length < min || length > max) fail("INVALID_PROJECT_INPUT");
       data[field] = text;
-    } else if (["detailTitle", "detailDescription", "coverImageUrl"].includes(field)) {
-      data[field] = parseOptionalDetail(field, value);
+    } else if (["detailTitle", "detailDescription"].includes(field)) {
+      data[field] = parseOptionalDetail(value);
     } else {
       fail("INVALID_PROJECT_INPUT");
     }
@@ -461,17 +613,38 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
   const ownerId = requireActor(actorId);
   if (!isUuid(projectId)) fail("INVALID_PROJECT_ID");
   const id = projectId.toLowerCase();
-  const { data, techStackIds } = parseProjectChanges(input);
+  const closeRecruitment = input?.closeRecruitment === true;
+  if (closeRecruitment && Object.keys(input).length !== 1) fail("INVALID_PROJECT_INPUT");
+  const { data, techStackIds } = closeRecruitment ? { data: {} } : parseProjectChanges(input);
 
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await prisma.$transaction(async (tx) => {
         const current = await tx.project.findUnique({
           where: { id },
-          select: { ownerId: true, projectStartDate: true, projectEndDate: true },
+          select: {
+            ownerId: true, projectStartDate: true, projectEndDate: true,
+            lifecycleStatus: true, recruitmentEndDate: true, recruitmentClosedAt: true, recruitmentTarget: true,
+          },
         });
         if (!current) fail("PROJECT_NOT_FOUND");
         if (current.ownerId !== ownerId) fail("FORBIDDEN", "프로젝트를 관리할 권한이 없습니다.");
+
+        const now = new Date();
+        const today = new Date(KOREA_DATE.format(now));
+        const recruitmentClosed = current.lifecycleStatus !== "active" || current.recruitmentClosedAt ||
+          (current.recruitmentEndDate && current.recruitmentEndDate < today);
+
+        if (closeRecruitment) {
+          if (recruitmentClosed) {
+            const project = await tx.project.findUnique({ where: { id }, select: OWNED_PROJECT_FIELDS });
+            return projectResult(project);
+          }
+        }
+
+        if (recruitmentClosed && data.recruitmentTarget !== undefined && data.recruitmentTarget !== current.recruitmentTarget) {
+          throw new ApiError(409, "RECRUITMENT_CLOSED", "모집이 마감된 프로젝트는 모집 예정 인원을 수정할 수 없습니다.");
+        }
 
         const start = data.projectStartDate === undefined
           ? current.projectStartDate : data.projectStartDate;
@@ -490,7 +663,7 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
 
         const updated = await tx.project.update({
           where: { id, ownerId },
-          data: { ...data, projectTechStacks },
+          data: { ...data, ...(closeRecruitment && { recruitmentClosedAt: now }), projectTechStacks },
           select: OWNED_PROJECT_FIELDS,
         });
         return projectResult(updated);

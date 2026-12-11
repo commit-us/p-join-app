@@ -43,5 +43,5 @@ export default function AppHeader() {
     );
   }
 
-  return <PublicHeader showLogin={status !== "checking" && !isAuthEntryPath(pathname)} />;
+  return <PublicHeader showNavigation={status !== "checking"} showLogin={!isAuthEntryPath(pathname)} />;
 }

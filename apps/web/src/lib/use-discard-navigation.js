@@ -77,6 +77,10 @@ export function useDiscardNavigation(dirty, guardKey) {
   return {
     destination,
     dismiss: () => setDestination(null),
+    replace: (href) => {
+      leaving.current = true;
+      router.replace(href);
+    },
     leave: () => {
       if (destination.action) {
         setDestination(null);

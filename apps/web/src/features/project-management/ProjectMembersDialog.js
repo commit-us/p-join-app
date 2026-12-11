@@ -1,35 +1,55 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import ProjectOwnerProfile from "./ProjectOwnerProfile";
 import Dialog from "../../components/overlay/Dialog";
-import { getProject } from "./project-api";
+import { getProjectMembers } from "./project-api";
 import styles from "./project-management.module.css";
 
-export default function ProjectMembersDialog({ projectId, open, onOpenChange }) {
+function ProjectMembers({ projectId, viewerId }) {
+  const [page, setPage] = useState(1);
   const query = useQuery({
-    queryKey: ["project-member-preview", projectId],
-    queryFn: ({ signal }) => getProject(projectId, signal),
-    enabled: open,
+    queryKey: ["project-members", viewerId, projectId, page],
+    queryFn: ({ signal }) => getProjectMembers(projectId, page, signal),
     gcTime: 0,
   });
-  const owner = query.data?.owner;
 
+  if (query.isPending) return <p role="status">멤버를 불러오고 있습니다.</p>;
+  if (query.isError) {
+    return (
+      <div className={styles.memberError}>
+        <p role="alert">멤버를 불러오지 못했습니다.</p>
+        <button className={styles.button} type="button" onClick={() => query.refetch()}>다시 시도</button>
+      </div>
+    );
+  }
+
+  const { items, totalPages } = query.data;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="프로젝트 멤버"
-      description="현재는 프로젝트 소유자의 공개 프로필을 볼 수 있어요."
-    >
-      {query.isFetching ? <p role="status">프로필을 불러오고 있습니다.</p> : null}
-      {query.isError && (
-        <div className={styles.memberError}>
-          <p role="alert">프로필을 불러오지 못했습니다.</p>
-          <button className={styles.button} type="button" onClick={() => query.refetch()}>다시 시도</button>
+    <>
+      {items.length
+        ? items.map((profile) => <ProjectOwnerProfile
+          key={profile.userId}
+          profile={{ ...profile, avatarUrl: profile.profileImageUrl }}
+          roleLabel={profile.role === "OWNER" ? "프로젝트 소유자" : "멤버"}
+        />)
+        : <p>표시할 멤버가 없습니다.</p>}
+      {(page > 1 || totalPages > 1) && (
+        <div className={styles.actions} aria-label="멤버 목록 페이지">
+          <button className={styles.button} type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>이전</button>
+          <span>{page} 페이지</span>
+          <button className={styles.button} type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>다음</button>
         </div>
       )}
-      {query.isSuccess && !query.isFetching && (owner ? <ProjectOwnerProfile profile={owner} /> : <p>볼 수 있는 공개 프로필이 없습니다.</p>)}
+    </>
+  );
+}
+
+export default function ProjectMembersDialog({ projectId, viewerId, open, onOpenChange }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="프로젝트 멤버">
+      {open && <ProjectMembers key={projectId} projectId={projectId} viewerId={viewerId} />}
     </Dialog>
   );
 }
