@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { MY_PROJECTS_PATH } from "../features/project-management/project-api";
 import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./authenticated-header.module.css";
+import NotificationPanel from "./notification-panel";
 
 const DASHBOARD_PATH = "/dashboard";
 
@@ -53,9 +54,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
           >
             내 프로젝트
           </Link>
-          <span className={styles.notification} aria-label="읽지 않은 알림 0개">
-            <Image src="/notification-bell.svg" width={20} height={20} alt="" />
-          </span>
+          <NotificationPanel />
           <Link
             className={styles.headerAvatar}
             href="/account"

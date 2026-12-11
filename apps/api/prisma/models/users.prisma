@@ -31,6 +31,8 @@ model User {
   projectMemberships ProjectMember[]
   likes              Like[]
   bookmarks          Bookmark[]
+  receivedNotifications Notification[] @relation("NotificationRecipient")
+  actedNotifications Notification[] @relation("NotificationActor")
 
   @@map("users")
 }
