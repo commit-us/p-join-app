@@ -646,7 +646,10 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(emojiSearch.status, 200);
   assert.deepEqual(emojiSearch.body.data.items.map(({ id }) => id), [emojiProject.body.data.id]);
 
-  const anotherTechStack = await prisma.techStack.create({ data: { name: `Docker ${tag}` } });
+  const stackAlias = `도커 컨테이너 ${tag}`;
+  const anotherTechStack = await prisma.techStack.create({
+    data: { name: `Docker ${tag}`, searchKeywords: stackAlias },
+  });
   createdTechStackIds.push(anotherTechStack.id);
   const profilePath = "/api/users/me";
   const profileStackIds = [anotherTechStack.id, techStack.id];
@@ -696,6 +699,18 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(outsiderOverviewList.status, 200);
   assert.deepEqual(outsiderOverviewList.body.data.items, []);
 
+  for (const sort of ["createdAt_desc", "likeCount_desc"]) {
+    for (const q of [`docker ${tag}`, stackAlias]) {
+      const match = await request(app).get("/api/projects")
+        .query({ q, sort, techStackIds: [techStack.id, anotherTechStack.id].join(",") });
+      assert.equal(match.status, 200);
+      assert.deepEqual(match.body.data.items.map(({ id }) => id), [secondProject.id]);
+    }
+    const excluded = await request(app).get("/api/projects")
+      .query({ q: stackAlias, sort, techStackIds: "00000000-0000-4000-8000-000000000099" });
+    assert.equal(excluded.status, 200);
+    assert.deepEqual(excluded.body.data.items, []);
+  }
   const query = { q: "  프로젝트 생성 테스트 ", techStackIds: techStack.id, limit: 1 };
   const firstPage = await request(app).get("/api/projects").query(query);
   assert.equal(firstPage.status, 200);

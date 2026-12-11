@@ -104,7 +104,7 @@ describe("AuthenticatedHeader", () => {
           />
         </>,
       );
-      const input = screen.getByRole("searchbox", { name: "프로젝트명 검색" });
+      const input = screen.getByRole("searchbox", { name: "프로젝트명 또는 기술 스택 검색" });
       fireEvent.input(input, { target: { value: "스터디" } });
       expect(onSearchPendingChange).toHaveBeenLastCalledWith(true);
 

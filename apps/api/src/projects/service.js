@@ -140,7 +140,18 @@ function recruitmentFilter(status, today) {
 
 async function findProjectsByLikes(prisma, { keyword, selectedIds, status, today, after, take, select }) {
   const filters = [];
-  if (keyword) filters.push(Prisma.sql`p.title ILIKE ${`%${keyword}%`}`);
+  if (keyword) {
+    const pattern = `%${keyword}%`;
+    filters.push(Prisma.sql`(
+      p.title ILIKE ${pattern}
+      OR EXISTS (
+        SELECT 1 FROM project_tech_stacks pts
+        JOIN tech_stacks ts ON ts.id = pts.tech_stack_id
+        WHERE pts.project_id = p.id
+          AND (ts.name ILIKE ${pattern} OR ts.search_keywords ILIKE ${pattern})
+      )
+    )`);
+  }
   if (selectedIds.length) {
     filters.push(Prisma.sql`(
       SELECT COUNT(*) FROM project_tech_stacks pts
@@ -223,6 +234,7 @@ export async function listPublicProjects(prisma, query, storage, actorId) {
   if (selectedIds.length > 10 || !selectedIds.every(isUuid)) invalidQuery();
 
   const keyword = search.replace(/[\\%_]/g, "\\$&");
+  const matchKeyword = { contains: keyword, mode: "insensitive" };
   const after = parsePublicCursor(cursor, sort);
   const today = new Date(KOREA_DATE.format(new Date()));
   const pageSize = Number(limit);
@@ -241,9 +253,16 @@ export async function listPublicProjects(prisma, query, storage, actorId) {
     })
     : await prisma.project.findMany({
       where: {
-        title: keyword ? { contains: keyword, mode: "insensitive" } : undefined,
         ...recruitmentFilter(recruitmentStatus, today),
         AND: [
+          ...(keyword ? [{
+            OR: [
+              { title: matchKeyword },
+              { projectTechStacks: { some: { techStack: {
+                OR: [{ name: matchKeyword }, { searchKeywords: matchKeyword }],
+              } } } },
+            ],
+          }] : []),
           ...selectedIds.map((techStackId) => ({ projectTechStacks: { some: { techStackId } } })),
           ...(after ? [{
             OR: [
