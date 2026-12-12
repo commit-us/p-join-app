@@ -17,6 +17,7 @@ export async function listProjectChats(client, projectId) {
 }
 
 export async function resolveSupportChat(client, { applicationId, inquiryChatId, projectId, participantId }) {
+  if (applicationId && client.resolveApplicationChat) return client.resolveApplicationChat(applicationId);
   if (applicationId || inquiryChatId) {
     const seen = new Set();
     let before;

@@ -29,6 +29,7 @@ model Application {
   messages ApplicationMessage[]
   attachments ChatAttachment[]
   chatReads ApplicationChatRead[]
+  chatLifecycle ChatLifecycle?
 
   @@unique([projectId, applicantId])
   @@index([applicantId, createdAt])

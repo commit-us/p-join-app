@@ -1,0 +1,27 @@
+// Chat-owned metadata; leaving hides a conversation, never deletes its history.
+model ChatLifecycle {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId String?   @unique @map("application_id") @db.Uuid
+  inquiryChatId String?   @unique @map("inquiry_chat_id") @db.Uuid
+  closedAt      DateTime? @map("closed_at") @db.Timestamp(3)
+  closedById    String?   @map("closed_by_id") @db.Uuid
+
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  inquiryChat ProjectInquiryChat? @relation(fields: [inquiryChatId], references: [id], onDelete: Cascade)
+  preferences ChatPreference[]
+
+  @@map("chat_lifecycles")
+}
+
+model ChatPreference {
+  lifecycleId String    @map("lifecycle_id") @db.Uuid
+  // Validated against the fixed participants before every read/write.
+  userId      String    @map("user_id") @db.Uuid
+  leftAt      DateTime? @map("left_at") @db.Timestamp(3)
+  pinnedAt    DateTime? @map("pinned_at") @db.Timestamp(3)
+  lifecycle   ChatLifecycle @relation(fields: [lifecycleId], references: [id], onDelete: Cascade)
+
+  @@id([lifecycleId, userId])
+  @@index([userId, pinnedAt])
+  @@map("chat_preferences")
+}

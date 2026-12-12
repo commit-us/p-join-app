@@ -5,11 +5,11 @@ import { createMemoryRepository } from "./test-support/memory-repository.js";
 
 const key = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const applicant = key(1), owner = key(2), outsider = key(3), app = key(4), otherApp = key(5);
-function fixture(status = "pending", projectStatus = "active") {
+function fixture(status = "pending", projectStatus = "active", beforeApplying = false) {
   const repository = createMemoryRepository({
     users: [applicant, owner, outsider].map((id) => ({ id, nickname: id, status: "ACTIVE", email: "private" })),
     projects: [{ id: key(6), title: "PJOIN", ownerId: owner, lifecycleStatus: projectStatus }],
-    conversations: [app, otherApp].map((id) => ({ id, applicantId: applicant, ownerParticipantId: owner,
+    conversations: (beforeApplying ? [] : [app, otherApp]).map((id) => ({ id, applicantId: applicant, ownerParticipantId: owner,
       projectId: key(6), projectTitle: "PJOIN", applicationStatus: status, projectStatus,
       createdAt: "2026-12-07T00:00:00.000Z" })),
   });
@@ -31,7 +31,7 @@ test("a sender's own read position cannot mark their message read by the peer", 
 });
 
 test("receiver sees inquiry history, and only their read position marks outgoing messages read", async () => {
-  const { service } = fixture();
+  const { service } = fixture("pending", "active", true);
   const inquiry = await service.openProjectInquiryChat(applicant, key(6), owner);
   const first = (await service.sendInquiryMessage(applicant, inquiry.inquiryChatId, input(20))).message;
   const second = (await service.sendInquiryMessage(applicant, inquiry.inquiryChatId, input(21))).message;
@@ -65,7 +65,7 @@ test("attachments are private before sending, bind atomically to a message, and 
 });
 
 test("inquiry attachment limits, cancellation, and read-only checks are enforced server-side", async () => {
-  const { service } = fixture();
+  const { service } = fixture("pending", "active", true);
   const inquiry = await service.openProjectInquiryChat(applicant, key(6), owner);
   const scope = { inquiryChatId: inquiry.inquiryChatId };
   const files = [];
@@ -94,12 +94,12 @@ test("participants only, authenticated identity, and no sender spoofing", async 
 });
 
 test("project inquiry starts before an application, is idempotent, and keeps participant access scoped", async () => {
-  const { service, repository } = fixture();
+  const { service, repository } = fixture("pending", "active", true);
   const opened = await service.openProjectInquiryChat(applicant, key(6), owner);
   assert.equal(opened.kind, "inquiry");
   assert.equal(opened.project.id, key(6));
   assert.equal(opened.participant.id, owner);
-  assert.equal(repository.snapshot().conversations.length, 2, "opening an inquiry must not create an application");
+  assert.equal(repository.snapshot().conversations.length, 0, "opening an inquiry must not create an application");
   const repeated = await service.openProjectInquiryChat(applicant, key(6), owner);
   assert.equal(repeated.inquiryChatId, opened.inquiryChatId);
   assert.equal(repository.snapshot().inquiryChats.length, 1);
@@ -108,7 +108,7 @@ test("project inquiry starts before an application, is idempotent, and keeps par
 });
 
 test("project inquiry messages support idempotent sends, paging and read pointers", async () => {
-  const { service } = fixture();
+  const { service } = fixture("pending", "active", true);
   const opened = await service.openProjectInquiryChat(applicant, key(6), owner);
   const first = await service.sendInquiryMessage(applicant, opened.inquiryChatId, input(10, "지원 전 문의"));
   assert.equal(first.created, true);
@@ -124,7 +124,7 @@ test("project inquiry messages support idempotent sends, paging and read pointer
 });
 
 test("new project inquiries are rejected after the project closes", async () => {
-  const { service } = fixture("pending", "completed");
+  const { service } = fixture("pending", "completed", true);
   await assert.rejects(service.openProjectInquiryChat(applicant, key(6), owner), error("CHAT_READ_ONLY"));
 });
 

@@ -1,7 +1,7 @@
 .widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 90; font-size: 13px; line-height: 1.5; }
 .widget button { font: inherit; cursor: pointer; }
 .widget button:disabled { cursor: default; opacity: .5; }
-.widget button:focus-visible, .widget textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.widget button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .launcher { display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; margin-left: auto; border: 0; border-radius: 22px; background: var(--color-text, #1c1c1c); color: #fff; box-shadow: 0 6px 24px #0003; position: relative; }
 .launcher:hover { background: #333; }
 .widget .launcher:focus-visible { outline: 3px solid var(--color-accent, #002cfa); outline-offset: 3px; }
@@ -18,6 +18,19 @@
 .list { padding: 8px; }
 .chat { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 16px 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; }
 .chat:hover { background: var(--color-subtle-background); }
+.chatRow { display: flex; align-items: center; }
+.chatRow .chat { flex: 1; min-width: 0; }
+.rowMenu { flex-shrink: 0; width: 28px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); font-size: 22px !important; }
+.pin { margin-left: 6px; font-size: 12px; }
+.contextMenu { position: fixed; z-index: 2; width: 188px; padding: 5px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-background); box-shadow: 0 6px 24px #0003; }
+.contextMenu button { display: block; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text); text-align: left; }
+.contextMenu button:hover { background: var(--color-subtle-background); }
+.closedNotice { margin: 0; padding: 12px 16px; color: var(--color-text-secondary); background: var(--color-subtle-background); }
+.confirmBackdrop { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 20px; background: #0005; }
+.panel { position: relative; }
+.confirm { padding: 20px; border-radius: 16px; background: var(--color-background); color: var(--color-text); }
+.confirm p { line-height: 1.7; }
+.confirm button { margin: 8px 8px 0 0; padding: 8px 16px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-subtle-background); color: inherit; }
 .chat > span:nth-child(2) { flex: 1; min-width: 0; }
 .chat small { display: block; color: var(--color-accent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat p { color: var(--color-text-secondary); margin: 4px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

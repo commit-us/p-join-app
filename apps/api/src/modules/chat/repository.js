@@ -1,6 +1,7 @@
 import { runSerializable } from "../../db/serializable.js";
 import { ApiError } from "../../errors.js";
 import { comparePosition } from "./service.js";
+import { lifecycleRepository } from "./lifecycle-repository.js";
 
 const position = (row) => row && ({ ...row, createdAt: row.createdAt.toISOString() });
 const beforeWhere = (p) => p ? { OR: [
@@ -33,9 +34,13 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
         async $transaction(operation, options) {
           try {
             return await prisma.$transaction(operation, {
-              ...options, isolationLevel: applicationId ? "ReadCommitted" : options.isolationLevel,
+              ...options, isolationLevel: applicationId || inquiryChatId ? "ReadCommitted" : options.isolationLevel,
             });
           } catch (error) {
+            const sqlState = error?.meta?.code ?? error?.meta?.driverAdapterError?.cause?.originalCode;
+            if (error?.code === "P2021" || (error?.code === "P2010" && sqlState === "42P01")) {
+              throw ApiError.fromCode("SERVICE_UNAVAILABLE", "채팅 DB 테이블이 준비되지 않았습니다. 마이그레이션과 Prisma Client를 확인해 주세요.");
+            }
             // The real transaction has rolled back before the common helper
             // retries. Only the confirmed raw-query serialization SQLSTATE is
             // normalized; other P2010 failures keep their original meaning.
@@ -65,7 +70,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
           await db.$queryRaw`SELECT id FROM project_inquiry_chats WHERE id = ${inquiryChatId}::uuid FOR UPDATE`;
         }
         if (projectId) {
-          await db.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR SHARE`;
+          await db.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
         }
         const users = new Map();
         let attachmentReady;
@@ -98,6 +103,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             ...afterWhere(pointer?.message) } });
         };
         const adapter = {
+          ...lifecycleRepository(db),
           attachmentsAvailable,
           async messageAttachments(kind, ids) {
             if (!ids.length || !await attachmentsAvailable()) return [];
@@ -209,6 +215,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
           async listChatSummaries(actor, { before, take }) {
             const rows = await db.$queryRaw`
               SELECT a.id, a.created_at, a.project_id, p.title,
+                cl.closed_at, cl.closed_by_id, cp.pinned_at,
                 u.id AS peer_id, CASE WHEN u.status::text = 'withdrawn' THEN '(알 수 없음)' ELSE u.nickname END AS peer_name,
                 CASE WHEN u.status::text = 'withdrawn' THEN NULL ELSE u.profile_image_key END AS peer_avatar,
                 m.id AS message_id, m.sender_id, m.client_message_id, m.body, m.created_at AS message_at,
@@ -218,6 +225,8 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
                   AND n.sender_id <> ${actor}::uuid AND (r.last_read_message_id IS NULL
                     OR (n.created_at, n.id) > (rm.created_at, rm.id))) AS unread_count
               FROM applications a JOIN projects p ON p.id = a.project_id
+              LEFT JOIN chat_lifecycles cl ON cl.application_id = a.id
+              LEFT JOIN chat_preferences cp ON cp.lifecycle_id = cl.id AND cp.user_id = ${actor}::uuid
               JOIN users u ON u.id = CASE WHEN a.applicant_id = ${actor}::uuid THEN a.owner_participant_id ELSE a.applicant_id END
               LEFT JOIN application_chat_reads r ON r.application_id = a.id AND r.user_id = ${actor}::uuid
               LEFT JOIN application_messages rm ON rm.application_id = a.id AND rm.id = r.last_read_message_id
@@ -225,10 +234,16 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
                 WHERE application_id = a.id ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
               LEFT JOIN users s ON s.id = m.sender_id
               WHERE (a.applicant_id = ${actor}::uuid OR a.owner_participant_id = ${actor}::uuid)
-                AND (${before?.createdAt ?? null}::timestamp IS NULL OR (a.created_at, a.id) <
-                  (${before?.createdAt ?? null}::timestamp, ${before?.id ?? null}::uuid))
-              ORDER BY a.created_at DESC, a.id DESC LIMIT ${take}`;
+                AND cp.left_at IS NULL
+                AND (EXISTS (SELECT 1 FROM application_messages old WHERE old.application_id = a.id)
+                  OR NOT EXISTS (SELECT 1 FROM project_inquiry_chats prior WHERE prior.project_id = a.project_id
+                    AND ((prior.requester_id = a.applicant_id AND prior.participant_id = a.owner_participant_id)
+                      OR (prior.requester_id = a.owner_participant_id AND prior.participant_id = a.applicant_id))))
+                AND (${before?.createdAt ?? null}::timestamp IS NULL OR (COALESCE(cp.pinned_at, '-infinity'::timestamp), a.created_at, a.id) <
+                  (COALESCE(${before?.pinnedAt ?? null}::timestamp, '-infinity'::timestamp), ${before?.createdAt ?? null}::timestamp, ${before?.id ?? null}::uuid))
+              ORDER BY cp.pinned_at DESC NULLS LAST, a.created_at DESC, a.id DESC LIMIT ${take}`;
             const applications = rows.map((row) => ({ id: row.id, createdAt: row.created_at.toISOString(),
+              pinnedAt: row.pinned_at?.toISOString() ?? null, closedAt: row.closed_at?.toISOString() ?? null, closedById: row.closed_by_id ?? null,
               kind: "application", applicationId: row.id, project: { id: row.project_id, title: row.title },
               participant: { id: row.peer_id, nickname: row.peer_name, avatarUrl: row.peer_avatar ? avatarUrl(row.peer_avatar) : null },
               unreadCount: row.unread_count,
@@ -238,6 +253,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             }));
             const inquiries = await db.$queryRaw`
               SELECT c.id, c.created_at, c.project_id, p.title,
+                cl.closed_at, cl.closed_by_id, cp.pinned_at,
                 u.id AS peer_id, CASE WHEN u.status::text = 'withdrawn' THEN '(알 수 없음)' ELSE u.nickname END AS peer_name,
                 CASE WHEN u.status::text = 'withdrawn' THEN NULL ELSE u.profile_image_key END AS peer_avatar,
                 m.id AS message_id, m.sender_id, m.client_message_id, m.body, m.created_at AS message_at,
@@ -247,6 +263,8 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
                   AND n.sender_id <> ${actor}::uuid AND (r.last_read_message_id IS NULL
                     OR (n.created_at, n.id) > (rm.created_at, rm.id))) AS unread_count
               FROM project_inquiry_chats c JOIN projects p ON p.id = c.project_id
+              LEFT JOIN chat_lifecycles cl ON cl.inquiry_chat_id = c.id
+              LEFT JOIN chat_preferences cp ON cp.lifecycle_id = cl.id AND cp.user_id = ${actor}::uuid
               JOIN users u ON u.id = CASE WHEN c.requester_id = ${actor}::uuid THEN c.participant_id ELSE c.requester_id END
               LEFT JOIN project_inquiry_chat_reads r ON r.inquiry_chat_id = c.id AND r.user_id = ${actor}::uuid
               LEFT JOIN project_inquiry_messages rm ON rm.inquiry_chat_id = c.id AND rm.id = r.last_read_message_id
@@ -254,10 +272,12 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
                 WHERE inquiry_chat_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
               LEFT JOIN users s ON s.id = m.sender_id
               WHERE (c.requester_id = ${actor}::uuid OR c.participant_id = ${actor}::uuid)
-                AND (${before?.createdAt ?? null}::timestamp IS NULL OR (c.created_at, c.id) <
-                  (${before?.createdAt ?? null}::timestamp, ${before?.id ?? null}::uuid))
-              ORDER BY c.created_at DESC, c.id DESC LIMIT ${take}`;
+                AND cp.left_at IS NULL
+                AND (${before?.createdAt ?? null}::timestamp IS NULL OR (COALESCE(cp.pinned_at, '-infinity'::timestamp), c.created_at, c.id) <
+                  (COALESCE(${before?.pinnedAt ?? null}::timestamp, '-infinity'::timestamp), ${before?.createdAt ?? null}::timestamp, ${before?.id ?? null}::uuid))
+              ORDER BY cp.pinned_at DESC NULLS LAST, c.created_at DESC, c.id DESC LIMIT ${take}`;
             const inquiryChats = inquiries.map((row) => ({ id: row.id, createdAt: row.created_at.toISOString(),
+              pinnedAt: row.pinned_at?.toISOString() ?? null, closedAt: row.closed_at?.toISOString() ?? null, closedById: row.closed_by_id ?? null,
               kind: "inquiry", inquiryChatId: row.id, project: { id: row.project_id, title: row.title },
               participant: { id: row.peer_id, nickname: row.peer_name,
                 avatarUrl: row.peer_avatar ? avatarUrl(row.peer_avatar) : null },
@@ -269,7 +289,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
                   avatarUrl: row.sender_avatar ? avatarUrl(row.sender_avatar) : null } } : null,
             }));
             return [...applications, ...inquiryChats]
-              .sort((a, b) => comparePosition(b, a)).slice(0, take);
+              .sort((a, b) => (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? "") || comparePosition(b, a)).slice(0, take);
           },
           async listMessages(app, { before, take }) {
             const rows = before ? await db.$queryRaw`
@@ -346,17 +366,23 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             const [applicationRow] = await db.$queryRaw`
               SELECT count(*)::int AS unread_count FROM application_messages m
               JOIN applications a ON a.id = m.application_id
+              LEFT JOIN chat_lifecycles cl ON cl.application_id = a.id
+              LEFT JOIN chat_preferences cp ON cp.lifecycle_id = cl.id AND cp.user_id = ${actor}::uuid
               LEFT JOIN application_chat_reads r ON r.application_id = a.id AND r.user_id = ${actor}::uuid
               LEFT JOIN application_messages rm ON rm.application_id = a.id AND rm.id = r.last_read_message_id
               WHERE (a.applicant_id = ${actor}::uuid OR a.owner_participant_id = ${actor}::uuid)
+                AND cp.left_at IS NULL
                 AND m.sender_id <> ${actor}::uuid
                 AND (r.last_read_message_id IS NULL OR (m.created_at, m.id) > (rm.created_at, rm.id))`;
             const [inquiryRow] = await db.$queryRaw`
               SELECT count(*)::int AS unread_count FROM project_inquiry_messages m
               JOIN project_inquiry_chats c ON c.id = m.inquiry_chat_id
+              LEFT JOIN chat_lifecycles cl ON cl.inquiry_chat_id = c.id
+              LEFT JOIN chat_preferences cp ON cp.lifecycle_id = cl.id AND cp.user_id = ${actor}::uuid
               LEFT JOIN project_inquiry_chat_reads r ON r.inquiry_chat_id = c.id AND r.user_id = ${actor}::uuid
               LEFT JOIN project_inquiry_messages rm ON rm.inquiry_chat_id = c.id AND rm.id = r.last_read_message_id
               WHERE (c.requester_id = ${actor}::uuid OR c.participant_id = ${actor}::uuid)
+                AND cp.left_at IS NULL
                 AND m.sender_id <> ${actor}::uuid
                 AND (r.last_read_message_id IS NULL OR (m.created_at, m.id) > (rm.created_at, rm.id))`;
             return applicationRow.unread_count + inquiryRow.unread_count;

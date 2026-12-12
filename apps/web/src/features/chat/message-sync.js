@@ -4,6 +4,7 @@
 export async function fetchMessageUpdates(client, chat, { anchorId, isCancelled = () => false } = {}) {
   if (isCancelled()) return null;
   let page = await client.listMessages(chat);
+  const closedAt = page.closedAt, closedById = page.closedById;
   if (isCancelled()) return null;
   const newestId = page.items.at(-1)?.id ?? anchorId ?? null;
   const items = [...page.items];
@@ -16,5 +17,5 @@ export async function fetchMessageUpdates(client, chat, { anchorId, isCancelled 
     if (isCancelled()) return null;
     items.unshift(...page.items);
   }
-  return { items, newestId, exhausted: !page.nextCursor };
+  return { items, newestId, exhausted: !page.nextCursor, closedAt, closedById };
 }
