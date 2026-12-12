@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startTransition, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ApiPageErrorState } from "../../../components/page-error-state";
+import { classifyPageError, PAGE_ERROR_KIND } from "../../../lib/api/page-error";
 import { useToast } from "../../../components/toast/ToastProvider";
 import { useAuthSession } from "../../../components/auth-session";
 import { projectListQueryKey } from "../../../lib/api/project-list-query-keys";
@@ -42,6 +44,11 @@ function readConditions(params) {
   return { q, selected, sort, recruitmentStatus };
 }
 
+function isServiceError(error) {
+  const kind = classifyPageError(error);
+  return kind === PAGE_ERROR_KIND.NETWORK || kind === PAGE_ERROR_KIND.TEMPORARY;
+}
+
 function applyPendingReaction(project, pending) {
   if (!pending || pending.id !== project.id) return project;
   if (pending.reaction === "bookmark") return { ...project, isBookmarked: pending.active };
@@ -59,8 +66,13 @@ export default function ProjectList() {
   const [searchPending, setSearchPending] = useState(false);
   const [resetVersion, resetSearch] = useReducer(value => value + 1, 0);
   const params = useSearchParams();
+  const previewError = process.env.NODE_ENV === "development" ? params.get("previewError") : null;
   const queryClient = useQueryClient();
-  const { status, user, retry: retrySession } = useAuthSession();
+  const { status, user, retry: retrySession, isCheckingOnEntry } = useAuthSession({
+    verifyOnEntry: true,
+  });
+  const loginRequired = status === "unauthenticated" || status === "unavailable" || previewError === "session";
+  const canUsePersonalReactions = status === "authenticated" && !isCheckingOnEntry && !loginRequired;
   const showToast = useToast();
   const [reactionMotion, setReactionMotion] = useState(null);
 
@@ -86,13 +98,6 @@ export default function ProjectList() {
   const previewTechnologyRetry = process.env.NODE_ENV === "development" && params.get("previewTechRetry") === "1";
   const showTechnologyRetry = previewTechnologyRetry ||
     (!technologies.data && (technologiesFailed || technologies.errorUpdatedAt > 0));
-  const lastTechnologyErrorAt = useRef(null);
-  useEffect(() => {
-    if (!technologiesFailed || lastTechnologyErrorAt.current === technologies.errorUpdatedAt) return;
-    lastTechnologyErrorAt.current = technologies.errorUpdatedAt;
-    showToast("기술 스택을 불러오지 못했습니다.", { tone: "error" });
-  }, [showToast, technologies.errorUpdatedAt, technologiesFailed]);
-
   const technologyIdsByName = new Map(technologies.data?.map(({ name, techStackId }) => [name, techStackId]));
   const technologyIds = selected.map(name => technologyIdsByName.get(name) ?? null);
   const waitingForTechnologies = selected.length > 0 && technologies.isPending;
@@ -112,6 +117,19 @@ export default function ProjectList() {
     staleTime: PROJECT_LIST_STALE_TIME_MS,
     gcTime: 3 * 60_000,
   });
+
+  const initialLoadError = queryEnabled && projects.isError && !projects.data ? projects.error : null;
+  const blockingError = isServiceError(initialLoadError) ? initialLoadError
+    : (status === "unavailable" && unavailableSelection && isServiceError(technologies.error) ? technologies.error : null);
+  const deferTechnologyToast = status === "checking" ||
+    (queryEnabled && projects.isPending);
+  const lastTechnologyErrorAt = useRef(null);
+  useEffect(() => {
+    if (blockingError || deferTechnologyToast || !technologiesFailed ||
+        lastTechnologyErrorAt.current === technologies.errorUpdatedAt) return;
+    lastTechnologyErrorAt.current = technologies.errorUpdatedAt;
+    showToast("기술 스택을 불러오지 못했습니다.", { tone: "error" });
+  }, [blockingError, deferTechnologyToast, showToast, technologies.errorUpdatedAt, technologiesFailed]);
 
   const tail = useRef(null);
   const scrollIntent = useRef({ key: null, movedDown: false });
@@ -252,7 +270,7 @@ export default function ProjectList() {
   const bookmarkIntent = params.get(BOOKMARK_INTENT_PARAM);
 
   useEffect(() => {
-    if (status !== "authenticated" || !bookmarkIntent || reactionPending) return;
+    if (!canUsePersonalReactions || !bookmarkIntent || reactionPending) return;
 
     const url = new URL(window.location.href);
     if (url.searchParams.get(BOOKMARK_INTENT_PARAM) !== bookmarkIntent) return;
@@ -278,12 +296,12 @@ export default function ProjectList() {
       active: true,
       scope: { status, userId },
     });
-  }, [bookmarkIntent, reactionPending, status, submitReaction, userId]);
+  }, [bookmarkIntent, canUsePersonalReactions, reactionPending, status, submitReaction, userId]);
 
   function registerProject() {
     const destination = "/new-project";
-    if (status === "authenticated") router.push(destination);
-    else if (status === "unauthenticated") router.push(buildLoginHref(destination));
+    if (loginRequired) router.push(buildLoginHref(destination));
+    else if (canUsePersonalReactions) router.push(destination);
   }
 
   function closeLoginPrompt() {
@@ -296,7 +314,7 @@ export default function ProjectList() {
   function loginFromPrompt() {
     reactionTrigger.current = null;
     setLoginPrompt(null);
-    if (status !== "unauthenticated" || !loginPrompt) return;
+    if (!loginRequired || !loginPrompt) return;
 
     let { returnTo } = loginPrompt;
     if (loginPrompt.kind === "bookmark") {
@@ -319,13 +337,13 @@ export default function ProjectList() {
 
   function reactToProject(project, kind, trigger) {
     if (reaction.isPending) return;
-    if (status === "unauthenticated") {
+    if (loginRequired) {
       reactionTrigger.current = trigger;
       const { pathname, search } = window.location;
       setLoginPrompt({ kind, projectId: project.id, returnTo: pathname + search });
       return;
     }
-    if (status !== "authenticated") return;
+    if (!canUsePersonalReactions) return;
     if (kind === "bookmark" && queryClient.isMutating(bookmarkMutationFilters(userId, project.id))) return;
     reaction.mutate({
       id: project.id,
@@ -335,7 +353,8 @@ export default function ProjectList() {
     });
   }
 
-  const error = !searchPending && queryEnabled && projects.isError && !isFetchNextPageError;
+  const showRefetchError = !searchPending && queryEnabled && projects.isRefetchError && !projects.isPlaceholderData;
+  const error = !searchPending && queryEnabled && projects.isError && !isFetchNextPageError && !showRefetchError;
   const pages = projects.isPlaceholderData ? undefined : projects.data?.pages;
   const projectItems = useMemo(() => {
     const itemsById = new Map();
@@ -350,17 +369,35 @@ export default function ProjectList() {
     reaction.variables.scope.userId === userId ? reaction.variables : null;
   const showItems = !searchPending && projects.data && queryEnabled && !error;
   const items = showItems ? projectItems : undefined;
-  const visibleItems = items && pendingReaction
-    ? items.map(project => applyPendingReaction(project, pendingReaction))
-    : items;
+  const visibleItems = items?.map(project => {
+    if (!canUsePersonalReactions) return { ...project, isLiked: false, isBookmarked: false };
+    return applyPendingReaction(project, pendingReaction);
+  });
   const isLoading = !error && !unavailableSelection && (searchPending || !queryEnabled || projects.isPending || projects.isPlaceholderData);
   const skeletonCount = isLoading || (!error && projects.isFetchingNextPage) ? 2 : 0;
-  const isEmpty = !error && !isLoading && projects.isSuccess && items?.length === 0;
+  const isEmpty = !error && !isLoading && items?.length === 0;
   const hasConditions = q || selected.length > 0 || recruitmentStatus !== "all" || sort !== "createdAt_desc";
 
+  if (blockingError) {
+    return (
+      <ApiPageErrorState
+        error={blockingError}
+        onRetry={() => Promise.all([
+          status === "unavailable" && retrySession({ cancelRefetch: false }),
+          technologiesFailed && technologies.refetch({ cancelRefetch: false }),
+          queryEnabled && projects.refetch({ cancelRefetch: false }),
+        ])}
+      />
+    );
+  }
+
   return (
-    <>
-      <LoginPromptDialog reaction={status === "unauthenticated" ? loginPrompt?.kind : undefined} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
+    <main className={styles.page}>
+      <div className={styles.intro}>
+        <h1>팀 프로젝트를 찾아보세요</h1>
+        <p>관심 있는 프로젝트를 둘러보고, 함께 만들 팀원을 만나보세요.</p>
+      </div>
+      <LoginPromptDialog reaction={loginRequired ? loginPrompt?.kind : undefined} onClose={closeLoginPrompt} onLogin={loginFromPrompt} />
       <ProjectListToolbar
         sort={sort}
         onSortChange={value => updateConditions(q, selected, { sort: value })}
@@ -374,14 +411,6 @@ export default function ProjectList() {
         })}
         onRegister={registerProject}
       />
-      {status === "unavailable" && (
-        <div className={styles.feedback}>
-          <p role="alert">로그인 상태를 확인하지 못했습니다.</p>
-          <button type="button" onClick={() => void retrySession({ cancelRefetch: false })}>
-            로그인 상태 다시 확인
-          </button>
-        </div>
-      )}
       <div className={styles.results}>
         <ProjectListFilters
           options={technologyNames}
@@ -447,7 +476,7 @@ export default function ProjectList() {
             <ul className={styles.cardGrid} aria-label="프로젝트 목록">
               {visibleItems?.map(project => (
                 <li key={project.id}>
-                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || status === "checking" || status === "unavailable"} />
+                  <ProjectCard project={project} motion={reactionMotion?.id === project.id ? reactionMotion : null} onReaction={(kind, trigger) => reactToProject(project, kind, trigger)} pending={reaction.isPending || (!loginRequired && !canUsePersonalReactions)} />
                 </li>
               ))}
               {Array.from({ length: skeletonCount }, (_, index) => (
@@ -456,14 +485,26 @@ export default function ProjectList() {
             </ul>
           )}
           {queryEnabled && items && hasNextPage && <div ref={tail} className={styles.listTail} aria-hidden="true" />}
-          {!isLoading && !error && isFetchNextPageError && (
-            <div className={styles.feedback} role="alert">
-              <p>추가 프로젝트를 불러오지 못했습니다.</p>
-              <button type="button" onClick={() => void fetchNextPage({ cancelRefetch: false })}>다시 시도</button>
+          {!isLoading && !error && (showRefetchError || isFetchNextPageError ||
+            (previewError === "next-page" && visibleItems?.length > 0)) && (
+            <div className={styles.nextPageRetry}>
+              <p role="alert">{showRefetchError ? "프로젝트 목록을 갱신하지 못했습니다" : "추가 프로젝트를 불러오지 못했습니다"}</p>
+              <button
+                type="button"
+                className={styles.technologyRetryButton}
+                disabled={isFetching}
+                onClick={() => {
+                  if (showRefetchError) void projects.refetch({ cancelRefetch: false });
+                  else void fetchNextPage({ cancelRefetch: false });
+                }}
+              >
+                <Image src="/ic-refresh.svg" width={16} height={16} alt="" />
+                다시 시도
+              </button>
             </div>
           )}
         </div>
       </div>
-    </>
+    </main>
   );
 }

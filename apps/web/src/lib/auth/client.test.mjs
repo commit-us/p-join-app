@@ -54,6 +54,36 @@ describe("authentication client", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  test.each([true, false])("retries a CSRF-rejected login exactly once (retry succeeds: %s)", async (retrySucceeds) => {
+    const token = (csrfToken) => Response.json({ data: { csrfToken } });
+    const rejected = () => Response.json({ error: { code: "INVALID_CSRF_TOKEN" } }, { status: 403 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(token("old-token"))
+      .mockResolvedValueOnce(rejected())
+      .mockResolvedValueOnce(token("current-token"))
+      .mockResolvedValueOnce(retrySucceeds ? Response.json({ data: { id: "user-1" } }) : rejected());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = login("tester_1", "correct-password");
+    if (retrySucceeds) await expect(result).resolves.toEqual({ data: { id: "user-1" } });
+    else await expect(result).rejects.toMatchObject({ code: "INVALID_CSRF_TOKEN" });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenNthCalledWith(4, "/api/auth/login", expect.objectContaining({
+      headers: expect.objectContaining({ "X-CSRF-Token": "current-token" }),
+      body: JSON.stringify({ loginId: "tester_1", password: "correct-password" }),
+    }));
+  });
+
+  test("does not retry invalid credentials", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: { csrfToken: "csrf-token" } }))
+      .mockResolvedValueOnce(Response.json({ error: { code: "INVALID_CREDENTIALS" } }, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(login("tester_1", "wrong-password")).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test("sends all signup fields after fetching a CSRF token", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { csrfToken: "csrf-token" } }), {

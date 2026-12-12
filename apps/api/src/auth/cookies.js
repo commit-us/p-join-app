@@ -45,22 +45,8 @@ export function setSessionCookie(request, response, sessionId, expiresAt) {
   });
 }
 
-export function clearSessionCookie(request, response) {
-  response.clearCookie(SESSION_COOKIE_NAME, {
-    ...baseCookieOptions(request),
-    httpOnly: true,
-  });
-}
-
 export function setCsrfCookie(request, response, token) {
   response.cookie(CSRF_COOKIE_NAME, token, {
-    ...baseCookieOptions(request),
-    httpOnly: false,
-  });
-}
-
-export function clearCsrfCookie(request, response) {
-  response.clearCookie(CSRF_COOKIE_NAME, {
     ...baseCookieOptions(request),
     httpOnly: false,
   });

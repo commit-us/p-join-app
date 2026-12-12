@@ -24,8 +24,15 @@ export async function authenticatedMutation(path, body, { method = "POST" } = {}
   });
 }
 
-export function login(loginId, password) {
-  return authenticatedMutation(API_PATHS.login, { loginId, password });
+export async function login(loginId, password) {
+  const credentials = { loginId, password };
+  try {
+    return await authenticatedMutation(API_PATHS.login, credentials);
+  } catch (error) {
+    if (!(error instanceof ApiClientError) || error.code !== "INVALID_CSRF_TOKEN") throw error;
+    // The server rejects invalid CSRF tokens before checking credentials or creating a session.
+    return authenticatedMutation(API_PATHS.login, credentials);
+  }
 }
 
 export async function signup({ loginId, password, email, nickname }) {
@@ -48,8 +55,8 @@ export function logout() {
   return authenticatedMutation(API_PATHS.logout);
 }
 
-export function getCurrentUser({ notifyOnUnauthenticated = true } = {}) {
-  return apiRequest(API_PATHS.me, { cache: "no-store" }, { notifyOnUnauthenticated });
+export function getCurrentUser({ notifyOnUnauthenticated = true, signal } = {}) {
+  return apiRequest(API_PATHS.me, { cache: "no-store", signal }, { notifyOnUnauthenticated });
 }
 
 export function getProfile({ signal } = {}) {

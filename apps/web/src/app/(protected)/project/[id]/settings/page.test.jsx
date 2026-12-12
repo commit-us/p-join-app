@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "project-1" }),
   useRouter: () => ({ push: mocks.push }),
 }));
-vi.mock("../../../../lib/auth/client.js", () => mocks);
+vi.mock("../../../../../lib/auth/client.js", () => mocks);
 
 import Page from "./page";
 

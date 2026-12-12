@@ -216,6 +216,24 @@ describe("AccountForm", () => {
     expect(screen.queryByDisplayValue("민지")).toBeNull();
   });
 
+  test("discards the selected avatar when the authenticated account changes", async () => {
+    const view = renderAccount();
+    await screen.findByLabelText("프로필 사진 변경");
+    const input = view.container.querySelector('input[type="file"]');
+    fireEvent.change(input, {
+      target: { files: [new File(["png"], "old-account.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+
+    mocks.authUser = { id: "user-2" };
+    mocks.getProfile.mockResolvedValue({ data: { ...profile, id: "user-2", nickname: "사용자B" } });
+    view.rerender(<QueryProvider><AccountForm /></QueryProvider>);
+
+    expect(await screen.findByDisplayValue("사용자B")).toBeTruthy();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:avatar");
+    expect(view.container.querySelector('img[src="blob:avatar"]')).toBeNull();
+  });
+
   test("shows the eligibility loading message only after 500 ms", async () => {
     let resolveStatus;
     mocks.getWithdrawalStatus.mockReturnValue(new Promise((resolve) => { resolveStatus = resolve; }));
@@ -266,6 +284,24 @@ describe("AccountForm", () => {
     await user.click(retry);
     await waitFor(() => expect(confirm.disabled).toBe(false));
     expect(mocks.withdrawAccount).not.toHaveBeenCalled();
+  });
+
+  test("updates the shared session after successful withdrawal before navigating", async () => {
+    const user = userEvent.setup();
+    mocks.getWithdrawalStatus.mockResolvedValue({ data: { blockers: [] } });
+    mocks.withdrawAccount.mockResolvedValueOnce(null);
+    // Keep navigation pending in jsdom while checking the handoff to the session hook.
+    mocks.setUnauthenticated.mockImplementationOnce(() => new Promise(() => {}));
+    renderAccount();
+    await screen.findByLabelText("닉네임");
+
+    await user.click(screen.getByRole("button", { name: "회원 탈퇴" }));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "회원 탈퇴" });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    await user.click(confirm);
+
+    expect(mocks.withdrawAccount).toHaveBeenCalledWith([]);
+    expect(mocks.setUnauthenticated).toHaveBeenCalledOnce();
   });
 
   test("opens and closes the withdrawal UI without changing account state", async () => {

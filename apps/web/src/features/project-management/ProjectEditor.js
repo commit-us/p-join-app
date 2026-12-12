@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { meParticipatingProjectsQueryKey } from "../../lib/api/project-list-query-keys";
 import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
@@ -298,6 +299,7 @@ export default function ProjectEditor({ project }) {
         setValues(next);
       }
       void queryClient.invalidateQueries({ queryKey: ["participating-projects", user.id] });
+      void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(user.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       if (project) {
         queryClient.setQueryData(["project-settings", user.id, project.id], (current) => ({ ...current, ...saved }));
@@ -327,6 +329,7 @@ export default function ProjectEditor({ project }) {
       await deleteProject(project.id);
       writeDraft(draftKey, null);
       void queryClient.invalidateQueries({ queryKey: ["participating-projects", user.id] });
+      void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(user.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["project-settings", user.id, project.id], refetchType: "none" });
       toast("프로젝트를 삭제했습니다.");
