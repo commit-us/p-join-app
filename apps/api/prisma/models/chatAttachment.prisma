@@ -1,0 +1,22 @@
+model ChatAttachment {
+  id String @id @db.Uuid
+  uploaderId String @map("uploader_id") @db.Uuid
+  applicationId String? @map("application_id") @db.Uuid
+  inquiryChatId String? @map("inquiry_chat_id") @db.Uuid
+  applicationMessageId String? @map("application_message_id") @db.Uuid
+  inquiryMessageId String? @map("inquiry_message_id") @db.Uuid
+  originalName String @map("original_name")
+  mediaType String @map("media_type")
+  sizeBytes Int @map("size_bytes")
+  storageKey String @unique @map("storage_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  uploader User @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  inquiryChat ProjectInquiryChat? @relation(fields: [inquiryChatId], references: [id], onDelete: Cascade)
+  applicationMessage ApplicationMessage? @relation(fields: [applicationId, applicationMessageId], references: [applicationId, id], onDelete: Cascade)
+  inquiryMessage ProjectInquiryMessage? @relation(fields: [inquiryChatId, inquiryMessageId], references: [inquiryChatId, id], onDelete: Cascade)
+  @@index([uploaderId, createdAt])
+  @@index([applicationId, applicationMessageId])
+  @@index([inquiryChatId, inquiryMessageId])
+  @@map("chat_attachments")
+}

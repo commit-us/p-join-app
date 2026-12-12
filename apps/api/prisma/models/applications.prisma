@@ -1,0 +1,38 @@
+enum ApplicationStatus {
+  pending
+  approved
+  rejected
+  cancelled
+
+  @@map("application_status")
+}
+
+model Application {
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId             String            @map("project_id") @db.Uuid
+  applicantId           String            @map("applicant_id") @db.Uuid
+  /// Owner snapshot: fixes the chat participant to the project owner at application time.
+  ownerParticipantId    String            @map("owner_participant_id") @db.Uuid
+  comment               String            @db.Text
+  privacyConsentAt      DateTime          @map("privacy_consent_at") @db.Timestamp(3)
+  privacyConsentVersion String            @map("privacy_consent_version")
+  status                ApplicationStatus @default(pending)
+  handledById           String?           @map("handled_by") @db.Uuid
+  handledAt             DateTime?         @map("handled_at") @db.Timestamp(3)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamp(3)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamp(3)
+
+  project          Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  applicant        User    @relation("ApplicationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
+  ownerParticipant User    @relation("ApplicationOwnerParticipant", fields: [ownerParticipantId], references: [id], onDelete: Restrict)
+  handledBy        User?   @relation("ApplicationHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  messages ApplicationMessage[]
+  attachments ChatAttachment[]
+  chatReads ApplicationChatRead[]
+
+  @@unique([projectId, applicantId])
+  @@index([applicantId, createdAt])
+  @@index([ownerParticipantId, createdAt])
+  @@index([projectId, status, createdAt])
+  @@map("applications")
+}

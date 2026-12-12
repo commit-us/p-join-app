@@ -2,7 +2,7 @@ import Image from "next/image";
 import { avatarImageSrc } from "../../lib/profile/avatar-url.js";
 import styles from "./project-management.module.css";
 
-export default function ProjectOwnerProfile({ profile, roleLabel = "프로젝트 소유자" }) {
+export default function ProjectOwnerProfile({ profile, roleLabel = "프로젝트 소유자", children }) {
   return (
     <article className={styles.memberProfile}>
       <div className={styles.memberProfileHeader}>
@@ -41,6 +41,7 @@ export default function ProjectOwnerProfile({ profile, roleLabel = "프로젝트
           </ul>
         </section>
       )}
+      {children}
     </article>
   );
 }

@@ -122,7 +122,7 @@ export default async function Page({ params }) {
       </article>
 
       <aside className={styles.ownerPanel} aria-label="프로젝트 모집자와 지원">
-        <OwnerProfile owner={owner} />
+        <OwnerProfile owner={owner} projectId={project.id} />
 
         <ApplyDialog
           key={project.id}
