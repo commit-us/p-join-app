@@ -20,6 +20,8 @@
     "test": "npm test --workspaces --if-present",
     "db:generate": "npm run generate --workspace=@pjoin/api",
     "db:migrate": "npm run migrate:dev --workspace=@pjoin/api",
+    "db:seed": "npm run seed --workspace=@pjoin/api",
+    "db:seed:demo": "npm run seed:demo --workspace=@pjoin/api",
     "db:studio": "npm run studio --workspace=@pjoin/api",
     "lint": "eslint apps eslint.config.mjs",
     "lint:fix": "npm run lint -- --fix"
