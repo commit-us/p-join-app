@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chatClient } from "./client.js";
 import { OPEN_SUPPORT_CHAT, resolveSupportChat } from "./open-chat.js";
+import { fetchMessageUpdates } from "./message-sync.js";
 
 import ChatComposer from "./chat-composer.jsx";
 import MessageStatus from "./message-status.jsx";
@@ -43,6 +44,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
   const sessionUser = useRef(null), pending = useRef({});
   const viewing = useRef(null);
   const opening = useRef(0), returnFocus = useRef(null);
+  const messageSync = useRef(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     viewing.current = selected ? chatKey(selected) : null;
@@ -117,12 +119,17 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
     }
     const chat = selected;
     let fetching = false;
+    let anchorId = null;
+    const sync = {};
     async function load(initial = false) {
       if (fetching) return;
       fetching = true;
+      messageSync.current = sync;
       try {
-        const result = await client.listMessages(chat);
-        if (cancelled) return;
+        const result = initial ? await client.listMessages(chat)
+          : await fetchMessageUpdates(client, chat, { anchorId, isCancelled: () => cancelled });
+        if (cancelled || !result) return;
+        anchorId = initial ? result.items.at(-1)?.id ?? null : result.newestId;
         setMessages((old) => initial ? result.items : merge(old, result.items));
         if (initial && client.pendingAttachments && fileDrafts.current[chatKey(chat)] === undefined) {
           void client.pendingAttachments(chat).then(({ items }) => {
@@ -133,19 +140,27 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
           }).catch((e) => { if (!cancelled) setError(`미전송 첨부 목록: ${errorText(e)}`); });
         }
         if (initial) setCursor(result.nextCursor);
+        else if (result.exhausted) setCursor(null);
         if (initial) requestAnimationFrame(() => {
           if (!cancelled && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
         });
       } catch (e) { if (!cancelled) setError(errorText(e)); }
-      finally { fetching = false; if (!cancelled) setLoading(false); }
+      finally {
+        fetching = false;
+        if (messageSync.current === sync) messageSync.current = null;
+        if (!cancelled) setLoading(false);
+      }
     }
     void load(true);
     const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 5000);
-    return () => { cancelled = true; clearInterval(timer); };
+    return () => {
+      cancelled = true; clearInterval(timer);
+      if (messageSync.current === sync) messageSync.current = null;
+    };
   }, [client, open, userId, selected]);
   const markVisible = useCallback(async () => {
     const el = scroller.current, app = active.current, latest = messages.at(-1);
-    if (!app || !latest || loading || readBusy.current || document.visibilityState !== "visible" ||
+    if (!app || !latest || loading || messageSync.current || readBusy.current || document.visibilityState !== "visible" ||
         !document.hasFocus() || !el || el.scrollHeight - el.scrollTop - el.clientHeight > 8 ||
         lastRead.current[chatKey(app)] === latest.id) return;
     readBusy.current = true;

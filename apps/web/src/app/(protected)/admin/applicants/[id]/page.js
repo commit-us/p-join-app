@@ -1,4 +1,4 @@
-import ProjectSupportChats from "../../../../features/chat/project-support-chats.jsx";
+import ProjectSupportChats from "../../../../../features/chat/project-support-chats.jsx";
 
 export default async function Page({ params }) {
   const { id } = await params;

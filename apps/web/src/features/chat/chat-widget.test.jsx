@@ -1,11 +1,40 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import ChatWidget from "./chat-widget.js";
 import OpenChatButton from "./open-chat-button.jsx";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const app = "application-1";
+
+test("a 40-message polling burst fills the gap while retaining the original older-history cursor", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const api = client();
+  const rows = Array.from({ length: 60 }, (_, index) => ({ id: `m${index}`, senderId: "other",
+    sender: { nickname: "상대" }, body: `message ${index}`, createdAt: new Date(2026, 0, 1, 0, 0, index).toISOString() }));
+  api.listMessages.mockImplementation(async (_chat, before) => {
+    const end = before ? rows.findIndex((message) => message.id === before) : rows.length;
+    const start = Math.max(0, end - 30);
+    return { items: rows.slice(start, end), nextCursor: start > 0 ? rows[start].id : null };
+  });
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
+  await screen.findByText("message 59");
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  for (let index = 60; index < 100; index++) rows.push({ id: `m${index}`, senderId: "other", sender: { nickname: "상대" },
+    body: `message ${index}`, createdAt: new Date(2026, 0, 1, 0, 0, index).toISOString() });
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(api.listMessages).toHaveBeenCalledTimes(1);
+  visibility.mockReturnValue("visible");
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  await screen.findByText("message 99");
+  for (let index = 60; index < 100; index++) expect(screen.getByText(`message ${index}`)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "이전 메시지 보기" }));
+  await screen.findByText("message 0");
+  expect(api.listMessages).toHaveBeenLastCalledWith(expect.objectContaining({ applicationId: app }), "m30");
+  expect(document.querySelectorAll("article")).toHaveLength(100);
+});
 test("logged-out status recheck shows one login notice without an error banner", async () => {
   const api = client();
   api.currentUser.mockRejectedValue({ status: 401, code: "UNAUTHENTICATED" });

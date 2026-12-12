@@ -12,7 +12,8 @@ model ProjectInquiryChat {
   attachments ChatAttachment[]
   chatReads  ProjectInquiryChatRead[]
 
-  @@unique([projectId, requesterId, participantId])
+  // PostgreSQL truncated the explicitly named migration constraint to 63 bytes.
+  @@unique([projectId, requesterId, participantId], map: "project_inquiry_chats_project_id_requester_id_participant_id_ke")
   @@index([requesterId, createdAt])
   @@index([participantId, createdAt])
   @@index([projectId, createdAt])
@@ -32,9 +33,10 @@ model ProjectInquiryMessage {
   readPointers ProjectInquiryChatRead[]
   attachments ChatAttachment[]
 
-  @@unique([inquiryChatId, senderId, clientMessageId])
+  // Keep the physical name created by the existing SQL migration.
+  @@unique([inquiryChatId, senderId, clientMessageId], map: "project_inquiry_messages_inquiry_chat_id_sender_id_client_messa")
   @@unique([inquiryChatId, id])
-  @@index([inquiryChatId, createdAt, id])
+  @@index([inquiryChatId, createdAt, id], map: "project_inquiry_messages_chat_id_created_at_id_idx")
   @@map("project_inquiry_messages")
 }
 
@@ -46,7 +48,7 @@ model ProjectInquiryChatRead {
 
   inquiryChat ProjectInquiryChat @relation(fields: [inquiryChatId], references: [id], onDelete: Cascade)
   user        User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  message     ProjectInquiryMessage @relation(fields: [inquiryChatId, lastReadMessageId], references: [inquiryChatId, id], onDelete: NoAction)
+  message     ProjectInquiryMessage @relation(fields: [inquiryChatId, lastReadMessageId], references: [inquiryChatId, id], onDelete: NoAction, map: "project_inquiry_chat_reads_chat_message_fkey")
 
   @@id([inquiryChatId, userId])
   @@map("project_inquiry_chat_reads")
