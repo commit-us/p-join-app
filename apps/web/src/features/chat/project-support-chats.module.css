@@ -1,0 +1,9 @@
+.section { display: grid; gap: 16px; margin-top: 24px; }
+.section > p { color: var(--color-text-secondary); }
+.list { display: grid; gap: 12px; list-style: none; padding: 0; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--color-border); border-radius: 12px; }
+.list li > div { min-width: 0; flex: 1 1 180px; }
+.list p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60ch; color: var(--color-text-secondary); }
+.section button { padding: 10px 16px; border: 1px solid var(--color-border); border-radius: 12px; color: var(--color-text); background: var(--color-background); font: inherit; cursor: pointer; }
+.section button:hover { background: var(--color-subtle-background); }
+.section button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }

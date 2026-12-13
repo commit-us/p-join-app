@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { avatarImageSrc } from "../../lib/profile/avatar-url.js";
 import { textLength } from "@pjoin/auth-contract";
 import { MAX_BIO_LENGTH, profileInitial } from "./account-validation";
 import styles from "./account.module.css";
@@ -22,7 +23,7 @@ export default function ProfileDetailsForm({
         <div className={styles.avatarColumn}>
           <button className={styles.avatarButton} type="button" onClick={onAvatarClick} aria-label="프로필 사진 변경" disabled={disabled}>
             {displayedAvatar
-              ? <Image src={displayedAvatar} width={144} height={144} unoptimized alt="현재 프로필 사진 미리보기" />
+              ? <Image src={avatarImageSrc(displayedAvatar)} width={144} height={144} unoptimized alt="현재 프로필 사진 미리보기" />
               : <span>{profileInitial(values.nickname) || "P"}</span>}
             <span className={styles.camera} aria-hidden="true">
               <Image src="/profile-camera.svg" width={16} height={16} alt="" />

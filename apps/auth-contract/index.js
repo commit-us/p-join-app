@@ -1,3 +1,5 @@
+export const GOOGLE_SESSION_CHANGE_PARAM = "pjoinGoogleSignedIn";
+
 export const AUTH_RULES = Object.freeze({
   loginId: Object.freeze({ minLength: 4, maxLength: 20, pattern: /^[a-z0-9_]+$/ }),
   password: Object.freeze({ minLength: 8, maxLength: 128 }),

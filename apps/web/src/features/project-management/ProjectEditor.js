@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { meParticipatingProjectsQueryKey } from "../../lib/api/project-list-query-keys";
 import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
@@ -100,10 +101,9 @@ function inputErrors(values, baseline) {
     errors.description = "상세 설명은 10~5,000자로 입력해 주세요.";
   }
   const target = values.recruitmentTarget.trim();
-  const minimumTarget = baseline ? 2 : 0;
   if (target && values.recruitmentTarget !== baseline?.recruitmentTarget &&
-      (!/^\d+$/.test(target) || Number(target) < minimumTarget || Number(target) > 2_147_483_647)) {
-    errors.recruitmentTarget = `모집 예정 인원은 ${minimumTarget} 이상의 정수로 입력해 주세요.`;
+      (!/^\d+$/.test(target) || Number(target) < 2 || Number(target) > 2_147_483_647)) {
+    errors.recruitmentTarget = "모집 예정 인원은 2명 이상의 정수로 입력해 주세요.";
   }
   if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline?.collaborationLinks) &&
       (values.collaborationLinks.length > MAX_COLLABORATION_LINKS || values.collaborationLinks.some(({ title, url }) =>
@@ -299,6 +299,7 @@ export default function ProjectEditor({ project }) {
         setValues(next);
       }
       void queryClient.invalidateQueries({ queryKey: ["participating-projects", user.id] });
+      void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(user.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       if (project) {
         queryClient.setQueryData(["project-settings", user.id, project.id], (current) => ({ ...current, ...saved }));
@@ -328,6 +329,7 @@ export default function ProjectEditor({ project }) {
       await deleteProject(project.id);
       writeDraft(draftKey, null);
       void queryClient.invalidateQueries({ queryKey: ["participating-projects", user.id] });
+      void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(user.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["project-settings", user.id, project.id], refetchType: "none" });
       toast("프로젝트를 삭제했습니다.");

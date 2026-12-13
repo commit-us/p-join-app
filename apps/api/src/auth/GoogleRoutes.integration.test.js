@@ -52,12 +52,16 @@ test("Google routes isolate tabs, handle cancellation, and issue an authenticate
     authVersion: 0,
   };
   let storedSession;
+  let sessionLookupFails = false;
   const prisma = {
     userExternalAccount: {
       findUnique: async () => ({ status: "CONNECTED", user }),
     },
     session: {
-      findUnique: async () => null,
+      findUnique: async () => {
+        if (sessionLookupFails) throw new Error("session store unavailable");
+        return null;
+      },
       create: async ({ data }) => { storedSession = data; return data; },
     },
   };
@@ -91,6 +95,17 @@ test("Google routes isolate tabs, handle cancellation, and issue an authenticate
   assert.equal(new URL(cancelled.headers.location).searchParams.get("reason"), "google-cancelled");
   assert.match(cancelled.headers["set-cookie"][0], /Expires=Thu, 01 Jan 1970/i);
 
+  sessionLookupFails = true;
+  const oldSession = "pjoin_session=00000000-0000-4000-8000-000000000001";
+  const startedDuringOutage = await request(app).get("/api/auth/google")
+    .set("Host", "localhost:3000").set("Cookie", oldSession);
+  assert.equal(new URL(startedDuringOutage.headers.location).host, "accounts.google.com");
+  const unavailable = await request(app).get(`/api/auth/google/callback?state=${secondState}&code=unused`)
+    .set("Host", "localhost:3000").set("Cookie", `${secondCookie}; ${oldSession}`);
+  assert.equal(unavailable.status, 302);
+  assert.equal(new URL(unavailable.headers.location).searchParams.get("reason"), "google-failed");
+  sessionLookupFails = false;
+
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const kid = "route-test-key";
   const token = idToken(privateKey, kid, secondAuthorization.searchParams.get("nonce"));
@@ -108,7 +123,7 @@ test("Google routes isolate tabs, handle cancellation, and issue an authenticate
     .set("Host", "localhost:3000")
     .set("Cookie", secondCookie);
   assert.equal(callback.status, 302);
-  assert.equal(callback.headers.location, `${ORIGIN}/dashboard`);
+  assert.equal(callback.headers.location, `${ORIGIN}/dashboard?pjoinGoogleSignedIn=1`);
   assert.equal(storedSession.userId, user.id);
   assert(callback.headers["set-cookie"].some((value) => value.startsWith("pjoin_session=") && /HttpOnly/i.test(value)));
   assert(callback.headers["set-cookie"].some((value) => value.startsWith("pjoin_csrf=") && !/HttpOnly/i.test(value)));

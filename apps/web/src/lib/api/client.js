@@ -19,6 +19,7 @@ export async function apiRequest(path, options = {}, { notifyOnUnauthenticated =
       credentials: "include",
       headers: {
         Accept: "application/json",
+        "ngrok-skip-browser-warning": "true",
         ...options.headers,
       },
     });

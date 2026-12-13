@@ -1,0 +1,28 @@
+model ApplicationMessage {
+  id String @id @db.Uuid
+  applicationId String @map("application_id") @db.Uuid
+  senderId String @map("sender_id") @db.Uuid
+  clientMessageId String @map("client_message_id") @db.Uuid
+  body String @db.Text
+  createdAt DateTime @map("created_at") @db.Timestamp(3)
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  readPointers ApplicationChatRead[]
+  attachments ChatAttachment[]
+  @@unique([applicationId, senderId, clientMessageId])
+  @@unique([applicationId, id])
+  @@index([applicationId, createdAt, id])
+  @@map("application_messages")
+}
+
+model ApplicationChatRead {
+  applicationId String @map("application_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  lastReadMessageId String @map("last_read_message_id") @db.Uuid
+  readAt DateTime @map("read_at") @db.Timestamp(3)
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  message ApplicationMessage @relation(fields: [applicationId, lastReadMessageId], references: [applicationId, id], onDelete: NoAction)
+  @@id([applicationId, userId])
+  @@map("application_chat_reads")
+}

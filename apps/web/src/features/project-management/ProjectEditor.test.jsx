@@ -83,3 +83,20 @@ test("S09 locks recruitment target when refreshed project data reports closure",
   expect(target.value).toBe("6");
   expect(screen.getByRole("button", { name: "변경사항 저장" }).disabled).toBe(true);
 });
+
+
+test("S07 allows an omitted target or at least two recruits", () => {
+  render(<QueryClientProvider client={new QueryClient()}><ProjectEditor /></QueryClientProvider>);
+  fireEvent.change(screen.getByRole("textbox", { name: "프로젝트 제목" }), { target: { value: "테스트 프로젝트" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "상세 설명" }), { target: { value: "테스트 프로젝트의 상세 설명입니다." } });
+  const target = screen.getByRole("textbox", { name: "모집 예정 인원" });
+  const create = screen.getByRole("button", { name: "프로젝트 만들기" });
+  expect(create.disabled).toBe(false);
+  for (const value of ["0", "1"]) {
+    fireEvent.change(target, { target: { value } });
+    expect(create.disabled).toBe(true);
+    expect(screen.getByText("모집 예정 인원은 2명 이상의 정수로 입력해 주세요.")).toBeTruthy();
+  }
+  fireEvent.change(target, { target: { value: "2" } });
+  expect(create.disabled).toBe(false);
+});

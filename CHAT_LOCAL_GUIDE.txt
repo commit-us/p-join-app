@@ -1,0 +1,82 @@
+PJOIN 채팅 로컬 실행 가이드
+
+1. 준비
+- Node.js 24.22.3 이상, npm 12.2.3 이상, Docker Desktop을 준비한다.
+- 채팅 브랜치는 feat/chat-support-mvp이다. 작업 중 변경을 보존한 뒤 checkout한다.
+- 현재 docker-compose.yml은 PostgreSQL만 실행한다. API와 웹은 각각 따로 실행해야 한다.
+- 운영/공유 DB를 대상으로 아래 개발 절차를 실행하지 않는다.
+
+2. 저장소 루트에서 설치 및 DB 실행 (PowerShell)
+git fetch origin
+git switch feat/chat-support-mvp
+git pull --ff-only
+npm.cmd ci
+docker compose up -d postgres
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+
+로컬 PostgreSQL이 이미 5432 포트를 사용 중이면 새 Docker DB를 동시에 실행하지 않는다.
+사용할 로컬 개발 DB와 .env의 DATABASE_URL이 일치하는지 확인한다. 연결 문자열은 공유하지 않는다.
+각 명령이 성공한 경우에만 다음 단계로 진행한다.
+
+3. 마이그레이션 및 Prisma Client
+npm.cmd exec --workspace=@pjoin/api -- prisma migrate status
+npm.cmd exec --workspace=@pjoin/api -- prisma migrate deploy
+npm.cmd run db:generate
+
+이번 첨부 마이그레이션: 20261211160000_add_chat_attachments
+기존 지원/문의/메시지를 삭제하거나 초기화하지 않는다. migrate reset을 실행하지 않는다.
+첨부 테이블이나 Client가 아직 없더라도 기존 메시지는 조회 가능하다. 첨부 업로드는 준비 전 503이다.
+
+4. 서버 실행 (별도 PowerShell 창 두 개)
+API: npm.cmd run dev:api
+웹:  npm.cmd run dev:web
+브라우저: http://localhost:3000
+API 상태: http://localhost:4000/health
+next.config.mjs의 업로드 프록시 한도 변경은 웹 서버를 재시작해야 반영된다.
+
+5. 계정 및 데이터
+- 일반 이메일/아이디 로그인으로 서로 다른 두 계정을 사용한다.
+- 팀 seed를 이미 사용한 DB라면 user01@example.test / 00000000 등의 테스트 계정을 쓸 수 있다.
+- 이 브랜치의 일반 설치 절차는 팀 seed를 실행하지 않는다. seed 브랜치를 무작정 병합하지 않는다.
+- 팀 seed는 기존 앱 데이터를 초기화하므로 이 가이드의 실행에 필요하지 않다.
+- Google 로그인은 별도의 개발용 OAuth 설정이 있을 때만 사용할 수 있다.
+
+6. 채팅 확인
+- A와 B는 서로 다른 Chrome 프로필 또는 일반/시크릿 창으로 로그인한다.
+- A가 B의 공고 상세에서 모집자 옆 채팅 버튼을 누르면 지원서 없이 프로젝트 문의가 열린다.
+- B는 우측 하단 채팅 목록 또는 지원자 관리의 프로젝트 대화에서 동일한 문의를 연다.
+- 지원 기반 대화는 applicationId, 지원 전 문의는 inquiryChatId로 구분한다. 가짜 지원서를 생성하지 않는다.
+- 전송 직후에는 '전송됨'만 표시한다. 상대가 대화를 열어 메시지 하단을 실제 확인한 뒤 '읽음' 체크가 표시된다.
+- 읽음 표시는 메시지 목록의 5초 폴링으로 갱신될 수 있다. 창이 백그라운드이거나 메시지 하단을 보지 않으면 읽음 처리하지 않는다.
+- Enter: 전송. Shift+Enter: 줄바꿈. 한글 IME 조합 중 Enter: 전송하지 않음.
+- 프로필 사진은 닉네임 옆에 표시한다. 사진이 없는 계정은 닉네임 첫 글자를 표시한다.
+- 인라인 코드는 `code`, 코드 블록은 세 개의 백틱으로 감싼다. HTML은 실행하지 않고 텍스트로 표시한다.
+
+7. 첨부 확인 및 저장소
+- 파일당 50 MiB(52,428,800 바이트), 메시지당 최대 5개다. 업로드는 파일별 요청으로 수행한다.
+- JPEG/PNG/GIF/WebP, PDF, UTF-8 텍스트/코드, ZIP을 지원한다. SVG와 실행 파일은 허용하지 않는다.
+- ZIP은 압축을 풀거나 실행하지 않는다. 파일명 확장자와 실제 콘텐츠를 서버에서 검사한다.
+- 첨부만 보내는 메시지도 지원한다. 실패 후 재시도는 동일한 메시지 키와 업로드 ID를 사용한다.
+- 미전송 첨부는 취소 버튼으로 삭제할 수 있다. 새로고침 후 같은 대화에서 미전송 첨부를 다시 불러와 취소/전송할 수 있다.
+- 업로드 전송 전에는 업로더만 파일을 다운로드할 수 있고, 메시지 전송 후에는 해당 대화의 고정 참여자만 다운로드할 수 있다.
+- 기본 개발 저장 경로는 apps/api/.uploads/chat-private이다. Git 및 공개 /uploads 경로로 제공하지 않는다.
+- CHAT_UPLOAD_DIR로 절대 경로를 지정할 수 있다. production에서는 영속 비공개 저장소의 절대 경로를 반드시 설정한다.
+- API를 컨테이너에서 실행하는 별도 구성을 사용한다면 CHAT_UPLOAD_DIR를 컨테이너 절대 경로로 설정하고 영속 볼륨을 연결한다.
+- DB 백업과 첨부 디렉터리를 함께 백업해야 한다. DB 마이그레이션은 파일 내용을 백업하지 않는다.
+- 메시지/프로젝트 삭제 후 디스크에 남은 참조 없는 파일은 아래 정리 명령으로 확인한다. 기본은 조회 전용이다.
+  node apps/api/src/modules/chat/cleanup-attachments.js
+  node apps/api/src/modules/chat/cleanup-attachments.js --apply
+- 정리 명령은 해당 저장소의 UUID 파일 중 24시간 이상 경과했고 DB에서 참조하지 않는 파일만 대상으로 한다.
+- 전송된 파일의 보존 기간이나 미전송 파일의 자동 만료 정책은 추가하지 않았다.
+
+8. 관련 검증
+node --test apps/api/src/modules/chat/service.test.js apps/api/src/modules/chat/router.test.js apps/api/src/modules/chat/repository.test.js apps/api/src/modules/chat/diagnostic.test.js apps/api/src/modules/chat/attachment-storage.test.js apps/api/src/modules/chat/attachment-router.test.js
+npm.cmd test --workspace=@pjoin/web -- --run src/features/chat
+
+실제 PostgreSQL 회귀 테스트는 localhost/127.0.0.1의 개발 DB에만 실행한다.
+DATABASE_URL을 로그에 출력하지 않고 현재 PowerShell 세션의 테스트 환경 변수에만 전달한다.
+node --input-type=module -e 'import dotenv from "dotenv"; import {spawnSync} from "node:child_process"; dotenv.config({quiet:true}); const u=new URL(process.env.DATABASE_URL); if(!["localhost","127.0.0.1"].includes(u.hostname)||u.searchParams.has("host")||u.searchParams.has("hostaddr"))throw new Error("Local DB only"); const r=spawnSync(process.execPath,["--test","apps/api/src/modules/chat/database.test.js","apps/api/src/modules/chat/concurrency.test.js"],{env:{...process.env,PJOIN_CHAT_TEST_DATABASE_URL:process.env.DATABASE_URL},stdio:"inherit"}); process.exitCode=r.status??1;'
+
+DB 연결 오류 또는 건너뜀은 검증 통과가 아니다. 단위/HTTP 테스트만으로 실제 DB 검증 완료라고 하지 않는다.
+첨부 전용 DB 검증은 같은 테스트 환경 변수로 apps/api/src/modules/chat/attachments.database.test.js도 실행한다.
+공용 Outbox/Kafka 연동은 별도 의존성이며 현재 로컬 채팅 검증의 필수 실행 요소는 아니다.

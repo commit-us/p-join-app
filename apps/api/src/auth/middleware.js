@@ -1,4 +1,4 @@
-import { clearSessionCookie, parseCookies, SESSION_COOKIE_NAME } from "./cookies.js";
+import { parseCookies, SESSION_COOKIE_NAME } from "./cookies.js";
 import { loadSession } from "./session.js";
 import { ApiError } from "../errors.js";
 
@@ -8,10 +8,8 @@ export function sessionMiddleware(prisma) {
       const sessionId = parseCookies(request.headers.cookie)[SESSION_COOKIE_NAME];
       if (!sessionId) return next();
       const session = await loadSession(prisma, sessionId);
-      if (!session) {
-        clearSessionCookie(request, response);
-        return next();
-      }
+      // A newer login may have replaced this cookie while the request was in flight.
+      if (!session) return next();
       request.auth = {
         sessionId: session.id,
         userId: session.userId,

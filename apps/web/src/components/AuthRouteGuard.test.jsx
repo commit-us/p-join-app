@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiClientError } from "../lib/api/client.js";
 import { AUTH_EXPIRED_EVENT } from "../lib/auth/navigation.js";
+import { AUTH_SESSION_CHANGE_KEY } from "../lib/auth/session-sync.js";
 
 const mocks = vi.hoisted(() => ({
   clearAuthenticated: vi.fn(),
@@ -89,8 +90,25 @@ describe("AuthRouteGuard", () => {
     expect(await screen.findByText("private content")).toBeTruthy();
   });
 
+  test("returns to the project list after another tab signs out", async () => {
+    mocks.getCurrentUser
+      .mockResolvedValueOnce({ data: { id: "user-1" } })
+      .mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
+    renderGuard();
+    expect(await screen.findByText("private content")).toBeTruthy();
+
+    window.dispatchEvent(new StorageEvent("storage", {
+      key: AUTH_SESSION_CHANGE_KEY, newValue: "signed-out:another-tab",
+    }));
+
+    await vi.waitFor(() => expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/project"));
+    expect(screen.queryByText("private content")).toBeNull();
+  });
+
   test("redirects when another authenticated request reports an expired session", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1" } });
+    mocks.getCurrentUser
+      .mockResolvedValueOnce({ data: { id: "user-1" } })
+      .mockRejectedValueOnce(new ApiClientError(401, "UNAUTHENTICATED", "로그인이 필요합니다."));
     renderGuard();
     expect(await screen.findByText("private content")).toBeTruthy();
 

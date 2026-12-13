@@ -1,6 +1,5 @@
 import { json, Router } from "express";
 import multer, { MulterError } from "multer";
-import { clearCsrfCookie, clearSessionCookie } from "../auth/cookies.js";
 import { requireAuthentication } from "../auth/middleware.js";
 import { touchSessionAfterCommit } from "../auth/session.js";
 import { ApiError } from "../errors.js";
@@ -50,8 +49,6 @@ export function createUsersRouter(prisma, storage, requireCsrf, context) {
 
   router.patch("/me/password", context, requireAuthentication, requireCsrf, json({ limit: "16kb" }), async (request, response) => {
     await changePassword(prisma, request.auth.userId, request.body);
-    clearSessionCookie(request, response);
-    clearCsrfCookie(request, response);
     response.status(204).end();
   });
 

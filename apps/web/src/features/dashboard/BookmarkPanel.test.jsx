@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, test, vi } from "vitest";
 import BookmarkPanel from "./BookmarkPanel";
 import { apiRequest } from "../../lib/api/client";
+import { projectMyStateQueryKey } from "../../lib/api/projects";
+import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
 
 vi.mock("../../components/auth-session", () => ({ useAuthSession: () => ({ user: { id: "user-1" } }) }));
 vi.mock("../../components/toast/ToastProvider", () => ({ useToast: () => vi.fn() }));
@@ -72,6 +74,38 @@ test("keeps loading near the end after a scroll without requiring another scroll
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(apiRequest).toHaveBeenCalledTimes(4);
     expect(apiRequest.mock.calls[3][0]).toBe("/api/me/bookmarks?limit=6&cursor=third");
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
+test("updates the cached project detail and retains the card after removing a bookmark", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const stateKey = projectMyStateQueryKey("user-1", "project-1");
+  client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: { id: "user-1" }, expired: false });
+  client.setQueryData(stateKey, { isLiked: true, isBookmarked: true });
+  apiRequest
+    .mockResolvedValueOnce(page("project-1", null))
+    .mockResolvedValueOnce({ data: { csrfToken: "token" } })
+    .mockResolvedValueOnce({ data: { projectId: "project-1", isBookmarked: false } });
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <BookmarkPanel>북마크 없음</BookmarkPanel>
+    </QueryClientProvider>,
+  );
+
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "북마크 해제" }));
+    await waitFor(() => {
+      expect(client.getQueryData(stateKey)).toEqual({ isLiked: true, isBookmarked: false });
+      expect(screen.getByRole("button", { name: "북마크 등록" }).disabled).toBe(false);
+    });
+    expect(screen.getByRole("link", { name: "project-1" })).toBeTruthy();
+    expect(apiRequest.mock.calls.map(([url]) => url)).toEqual([
+      "/api/me/bookmarks?limit=6", "/api/auth/csrf-token", "/api/projects/project-1/bookmark",
+    ]);
   } finally {
     view.unmount();
     client.clear();

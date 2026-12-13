@@ -295,6 +295,21 @@
   accent-color: var(--color-accent);
 }
 
+.nextPageRetry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.nextPageRetry p {
+  color: var(--color-placeholder);
+  font-size: 13px;
+}
+
 .feedback {
   padding: 24px;
   line-height: 1.5;

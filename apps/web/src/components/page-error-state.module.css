@@ -33,6 +33,13 @@
   display: block;
 }
 
+.serverErrorIcon {
+  width: 24px;
+  height: 24px;
+  background-color: var(--color-accent);
+  mask: url("/ic-alert-circle.svg") center / contain no-repeat;
+}
+
 .status {
   color: var(--color-accent);
   font-size: 42px;

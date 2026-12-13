@@ -102,7 +102,6 @@ test("createApp enforces CSRF and manages login/logout cookies", async () => {
   const password = "correct-password";
   const account = user(await hashPassword(password));
   let storedSession = null;
-  let destroyed = false;
   const prisma = {
     user: {
       findUnique: async () => account,
@@ -115,7 +114,11 @@ test("createApp enforces CSRF and manages login/logout cookies", async () => {
         storedSession = data;
         return data;
       },
-      deleteMany: async () => { destroyed = true; return { count: 1 }; },
+      deleteMany: async ({ where }) => {
+        if (where.id !== storedSession?.id) return { count: 0 };
+        storedSession = null;
+        return { count: 1 };
+      },
     },
   };
   const app = createApp({ prisma, storage: new MemoryObjectStorage() });
@@ -162,9 +165,14 @@ test("createApp enforces CSRF and manages login/logout cookies", async () => {
     .set("Cookie", `${sessionPair}; ${refreshedCsrfPair}`)
     .set("X-CSRF-Token", token);
   assert.equal(logout.status, 204);
-  assert.equal(destroyed, true);
-  assert.match(cookie(logout.headers["set-cookie"], "pjoin_session"), /Expires=Thu, 01 Jan 1970/i);
-  assert.match(cookie(logout.headers["set-cookie"], "pjoin_csrf"), /Expires=Thu, 01 Jan 1970/i);
+  assert.equal(storedSession, null);
+  assert.equal(logout.headers["set-cookie"], undefined);
+  const oldSession = await request(app).get("/api/auth/me").set("Cookie", sessionPair);
+  assert.equal(oldSession.status, 401);
+  const nextCsrf = await request(app).get("/api/auth/csrf-token")
+    .set("Cookie", `${sessionPair}; ${refreshedCsrfPair}`);
+  assert.equal(nextCsrf.status, 200);
+  assert.notEqual(nextCsrf.body.data.csrfToken, token);
 });
 
 test("createApp maps Multer size errors to the public image error contract", async () => {
@@ -268,6 +276,9 @@ test("local avatar uploads persist as WebP and replacement removes the old file"
   assert.equal(first.status, 200);
   assert.equal(new URL(first.body.data.avatarUrl).origin, "https://api.example.test");
   const firstPath = new URL(first.body.data.avatarUrl).pathname;
+  const currentSession = await request(app).get("/api/auth/me").set("Cookie", sessionPair);
+  assert.equal(currentSession.status, 200);
+  assert.equal(currentSession.body.data.avatarUrl, first.body.data.avatarUrl);
   const stored = await readFile(join(directory, account.profileImageKey));
   assert.equal((await sharp(stored).metadata()).format, "webp");
   const served = await request(app).get(firstPath);
@@ -471,6 +482,15 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(await prisma.session.count({ where: { userId: signup.body.data.id } }), 1);
   assert.equal(await prisma.session.findUnique({ where: { id: priorSessionId } }), null);
   const nextCsrf = cookiePair(sameBrowserLogin.headers["set-cookie"], "pjoin_csrf");
+  for (const recruitmentTarget of [0, 1]) {
+    const rejected = await request(app).post("/api/projects")
+      .set("Origin", ORIGIN)
+      .set("Cookie", `${nextSession}; ${nextCsrf}`)
+      .set("X-CSRF-Token", cookieValue(nextCsrf))
+      .send({ title: "모집 인원 검증", description: "프로젝트 생성의 모집 인원 하한을 검증합니다.", recruitmentTarget });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.error.code, "INVALID_PROJECT_INPUT");
+  }
   const project = await request(app).post("/api/projects")
     .set("Origin", ORIGIN)
     .set("Cookie", `${nextSession}; ${nextCsrf}`)
@@ -639,8 +659,9 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     .set("Origin", ORIGIN)
     .set("Cookie", `${nextSession}; ${nextCsrf}`)
     .set("X-CSRF-Token", cookieValue(nextCsrf))
-    .send({ title: emojiTitle, description: "이모지 제목 검색을 검증하는 프로젝트입니다." });
+    .send({ title: emojiTitle, description: "이모지 제목 검색을 검증하는 프로젝트입니다.", recruitmentTarget: 2 });
   assert.equal(emojiProject.status, 201);
+  assert.equal(emojiProject.body.data.recruitmentTarget, 2);
   createdProjectIds.push(emojiProject.body.data.id);
   const emojiSearch = await request(app).get("/api/projects").query({ q: `  ${emojiTitle}  ` });
   assert.equal(emojiSearch.status, 200);
@@ -1207,6 +1228,7 @@ test("withdrawal blocks active members and releases identifiers only after clean
     ownerClient.mutate("post", "/api/auth/withdrawal").send({ deleteProjectIds: [soloProject.id] }),
   ]);
   assert.deepEqual(withdrawals.map(({ status }) => status).sort(), [204, 401]);
+  assert.equal(withdrawals.find(({ status }) => status === 204).headers["set-cookie"], undefined);
   assert.equal(await prisma.project.findUnique({ where: { id: soloProject.id } }), null);
   await request(app).get("/api/auth/me").set("Cookie", `pjoin_session=${secondSession.id}`).expect(401);
   assert.equal(await prisma.session.count({ where: { userId: owner.id } }), 0);

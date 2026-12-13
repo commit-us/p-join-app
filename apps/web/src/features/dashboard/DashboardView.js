@@ -1,7 +1,10 @@
 import Link from "next/link";
 import BookmarkPanel from "./BookmarkPanel";
 import DashboardTabs from "./DashboardTabs";
+import ParticipatingPanel from "./ParticipatingPanel";
 import styles from "./UserDashboard.module.css";
+
+const listPanels = { participating: ParticipatingPanel, bookmarks: BookmarkPanel };
 
 const tabs = [
   {
@@ -44,6 +47,7 @@ export default function DashboardView({ tabFromUrl }) {
           </div>
         );
         const isSelected = id === selectedTab.id;
+        const ListPanel = listPanels[id];
 
         return (
           <section
@@ -55,7 +59,7 @@ export default function DashboardView({ tabFromUrl }) {
             role="tabpanel"
             tabIndex={0}
           >
-            {id === "bookmarks" ? isSelected && <BookmarkPanel>{emptyState}</BookmarkPanel> : emptyState}
+            {isSelected && (ListPanel ? <ListPanel>{emptyState}</ListPanel> : emptyState)}
           </section>
         );
       })}

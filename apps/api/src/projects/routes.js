@@ -16,6 +16,7 @@ import {
 } from "./service.js";
 
 import { membershipSettings, changeMembership } from "./membership.js";
+import { closeRecruitment } from "./recruitment.js";
 
 function projectRoute(prisma, operation, status = 200) {
   return async (request, response) => {
@@ -46,6 +47,10 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
   const router = Router();
   for (const path of ["/me", "/", "/:projectId", "/:projectId/status", "/:projectId/overview", "/:projectId/members", "/:projectId/membership", "/:projectId/members/me", "/:projectId/owner"]) router.options(path, context);
   const [publicContext] = context;
+  router.options("/:projectId/recruitment/close", context);
+  router.post("/:projectId/recruitment/close", context, requireAuthentication, requireCsrf, projectRoute(prisma,
+    (db, actorId, request) => closeRecruitment(db, actorId, request.params.projectId),
+  ));
   router.get("/", context, (_request, response, next) => {
     response.set("Cache-Control", "private, no-store");
     next();

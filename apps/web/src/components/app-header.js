@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { logout } from "../lib/auth/client";
 import { requestDiscardNavigation } from "../lib/use-discard-navigation";
@@ -12,7 +12,6 @@ import { useToast } from "./toast/ToastProvider";
 
 export default function AppHeader() {
   const pathname = usePathname();
-  const router = useRouter();
   const showToast = useToast();
   const { setUnauthenticated, status, user } = useAuthSession();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -22,9 +21,7 @@ export default function AppHeader() {
     setLoggingOut(true);
     try {
       await logout();
-      await setUnauthenticated();
-      router.replace("/");
-      router.refresh();
+      await setUnauthenticated({ signedOut: true });
     } catch {
       showToast("로그아웃하지 못했습니다. 다시 시도해 주세요.", { tone: "error" });
     } finally {

@@ -93,8 +93,8 @@ describe("AppHeader", () => {
     expect(screen.getAllByRole("banner")).toHaveLength(1);
   });
 
-  test("signs out from the button next to the profile and returns home", async () => {
-    mocks.pathname = "/account";
+  test.each(["/project", "/project/123"])("signs out without navigating away from %s", async (pathname) => {
+    mocks.pathname = pathname;
     mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });
     let finishLogout;
     mocks.logout.mockReturnValue(new Promise((resolve) => { finishLogout = resolve; }));
@@ -112,8 +112,8 @@ describe("AppHeader", () => {
     await screen.findByRole("link", { name: "로그인" });
     expect(screen.queryByRole("button", { name: "로그아웃" })).toBeNull();
     expect(mocks.clearAuthenticated).toHaveBeenCalledOnce();
-    expect(mocks.router.replace).toHaveBeenCalledWith("/");
-    expect(mocks.router.refresh).toHaveBeenCalledOnce();
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+    expect(mocks.router.refresh).not.toHaveBeenCalled();
   });
 
   test("waits for the editor's discard confirmation before signing out", async () => {

@@ -604,6 +604,9 @@ export async function createOwnedProject(prisma, actorId, input) {
   const ownerId = requireActor(actorId);
   const { data, techStackIds = [] } = parseProjectChanges(input);
   if (!data.title || !data.description) fail("INVALID_PROJECT_INPUT");
+  if (typeof data.recruitmentTarget === "number" && data.recruitmentTarget < 2) {
+    fail("INVALID_PROJECT_INPUT", "모집 예정 인원은 2명 이상의 정수로 입력해 주세요.");
+  }
   validateProjectPeriod(data.projectStartDate, data.projectEndDate);
 
   return prisma.$transaction(async (tx) => {

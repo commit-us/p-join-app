@@ -23,6 +23,22 @@ test("login returns the same public failure for a missing and withdrawn account"
   }
 });
 
+test("login rejects a session issued from credentials invalidated during the request", async () => {
+  const user = { id: "user-1", status: "ACTIVE", authVersion: 0, passwordHash: await hashPassword(validInput.password) };
+  let sessionId;
+  let deletedId;
+  const prisma = {
+    user: { findUnique: async ({ select }) => select ? { ...user, authVersion: 1 } : user },
+    session: {
+      create: async ({ data }) => { sessionId = data.id; return data; },
+      deleteMany: async ({ where }) => { deletedId = where.id; return { count: 1 }; },
+    },
+  };
+  await assert.rejects(login(prisma, validInput), { code: "INVALID_CREDENTIALS" });
+  assert.ok(sessionId);
+  assert.equal(deletedId, sessionId);
+});
+
 test("login accepts either ID or email and queries both case-insensitively", async () => {
   const passwordHash = await hashPassword(validInput.password);
   const user = {
@@ -41,7 +57,7 @@ test("login accepts either ID or email and queries both case-insensitively", asy
     let query;
     const prisma = {
       user: {
-        findUnique: async (input) => { query = input; return user; },
+        findUnique: async (input) => { if (!input.select) query = input; return user; },
         updateMany: async () => ({ count: 0 }),
       },
       session: { create: async ({ data }) => data },

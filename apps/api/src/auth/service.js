@@ -87,6 +87,14 @@ export async function login(prisma, input, previousSessionId) {
     }
   }
   const session = await createSession(prisma, user, new Date(), previousSessionId);
+  const current = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { status: true, authVersion: true },
+  });
+  if (current?.status !== "ACTIVE" || current.authVersion !== session.authVersion) {
+    await destroySession(prisma, session.id);
+    throw ApiError.fromCode("INVALID_CREDENTIALS");
+  }
   return { user, session };
 }
 
@@ -158,8 +166,13 @@ export async function googleLogin(prisma, identity, previousSessionId) {
   throw ApiError.fromCode("DUPLICATE_NICKNAME");
 }
 
-export function authenticationResult(user) {
-  return { id: user.id, loginId: user.loginId, nickname: user.nickname };
+export function authenticationResult(user, storage) {
+  return {
+    id: user.id,
+    loginId: user.loginId,
+    nickname: user.nickname,
+    avatarUrl: user.profileImageKey ? storage.publicUrl(user.profileImageKey) : null,
+  };
 }
 
 export async function logout(prisma, sessionId) {
