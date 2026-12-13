@@ -1,0 +1,12 @@
+.alerts { position: relative; }
+.alerts-toggle { position: relative; display: grid; width: 40px; height: 40px; place-items: center; padding: 0; background: white; border: 1px solid #e5e5e5; border-radius: 50%; cursor: pointer; }
+.alerts-badge { position: absolute; right: -3px; top: -3px; min-width: 16px; height: 16px; display: grid; place-items: center; padding: 0 3px; border-radius: 9px; color: white; background: #e52c2c; font-size: 10px; font-weight: 700; line-height: 1; }
+.alerts-heading button { background: white; border: 1px solid #dedee6; border-radius: 8px; cursor: pointer; padding: 10px 14px; }
+.alerts-panel { position: absolute; right: 0; z-index: 10; width: min(360px, calc(100vw - 32px)); margin-top: 8px; padding: 20px; background: white; border: 1px solid #e5e5eb; border-radius: 14px; box-shadow: 0 12px 30px #1112; }
+.alerts-full .alerts-panel { position: static; width: 100%; box-shadow: none; }
+.alerts-heading { display: flex; justify-content: space-between; align-items: center; }
+.alerts-heading h2 { font-size: 20px; margin: 0; }
+.alerts-panel ul { list-style: none; margin: 12px 0; padding: 0; }
+.alerts-panel li { border-bottom: 1px solid #eee; }
+.alerts-panel li button { display: flex; width: 100%; flex-direction: column; gap: 6px; padding: 14px 0; background: none; border: 0; cursor: pointer; text-align: left; }
+.alerts-panel li span { color: #666; font-size: 13px; }

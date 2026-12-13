@@ -1,0 +1,31 @@
+.main { width: min(1240px, calc(100% - 48px)); margin: 0 auto; padding: 48px 0 80px; color: #1c1c1c; }
+.heading h1 { margin: 0; font-size: 32px; font-weight: 600; line-height: 42px; }
+.heading p { margin: 4px 0 0; color: #777; font-size: 14px; line-height: 24px; }
+.summary { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; min-height: 24px; font-size: 13px; font-weight: 600; }
+.summary button { padding: 6px 0 6px 12px; border: 0; background: transparent; color: #616161; font-size: 13px; cursor: pointer; }
+.tabs { display: flex; gap: 32px; height: 47px; align-items: stretch; }
+.tabs button { padding: 0 0 10px; min-width: 54px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #777; font-size: 13px; cursor: pointer; }
+.tabs button.selected { color: #002cfa; border-bottom-color: #002cfa; font-weight: 600; }
+.card { border: 1px solid #e5e5e5; border-radius: 16px; padding: 0 24px; min-height: 104px; }
+.emptyCard { min-height: 520px; display: grid; place-items: center; }
+.list { margin: 0; padding: 0; list-style: none; }
+.row { min-height: 104px; display: grid; grid-template-columns: 8px minmax(0, 1fr) 128px 52px; gap: 16px; align-items: start; padding: 18px 0; border-bottom: 1px solid #e5e5e5; }
+.row:last-child { border-bottom: 0; }
+.dot { width: 8px; height: 8px; margin-top: 9px; border-radius: 50%; background: #858585; }
+.dotHidden { visibility: hidden; }
+.item { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0; text-align: left; background: none; border: 0; color: inherit; cursor: pointer; min-width: 0; }
+.item strong { font-size: 15px; font-weight: 600; line-height: 22px; }
+.item span { color: #777; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.time, .delete { color: #777; font-size: 13px; line-height: 22px; }
+.delete { padding: 0; border: 0; background: transparent; cursor: pointer; text-align: left; }
+.delete:disabled, .summary button:disabled { opacity: .5; cursor: wait; }
+.stateMessage { text-align: center; padding: 32px 16px; }
+.stateMessage h2 { margin: 0; font-size: 28px; font-weight: 600; line-height: 38px; }
+.stateMessage p { margin: 8px 0 0; color: #777; font-size: 14px; line-height: 22px; }
+.stateMessage button { margin-top: 40px; min-width: 120px; height: 48px; border: 0; border-radius: 12px; background: #1c1c1c; color: white; font-size: 13px; font-weight: 600; cursor: pointer; }
+.loading { padding: 30px 0; color: #777; font-size: 13px; }
+.footnote { margin: 24px 0 0; color: #777; font-size: 12px; line-height: 20px; }
+.pagination { display: flex; justify-content: center; align-items: center; gap: 20px; padding: 20px; font-size: 13px; }
+.pagination button { border: 0; background: transparent; cursor: pointer; }.pagination button:disabled { opacity: .4; }
+.toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 30; min-width: 240px; padding: 16px 24px; border-radius: 12px; background: #1c1c1c; color: white; text-align: center; font-size: 13px; box-shadow: 0 6px 20px #0002; }
+@media (max-width: 640px) { .main { width: calc(100% - 32px); padding-top: 32px; }.heading h1 { font-size: 28px; }.card { padding: 0 16px; }.row { grid-template-columns: 8px minmax(0, 1fr) 52px; gap: 10px; }.time { grid-column: 2; grid-row: 2; }.delete { grid-column: 3; grid-row: 1; }.emptyCard { min-height: 360px; }.stateMessage h2 { font-size: 22px; } }
