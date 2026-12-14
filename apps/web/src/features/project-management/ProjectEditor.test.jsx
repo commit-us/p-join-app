@@ -2,14 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectEditor from "./ProjectEditor";
-import { saveProject } from "./project-api";
+import { myProjectPath, saveProject } from "./project-api";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("../../components/auth-session", () => ({ useAuthSession: () => ({ user: { id: "owner" } }) }));
 vi.mock("../../components/toast/ToastProvider", () => ({ useToast: () => vi.fn() }));
 vi.mock("./project-api", async (importOriginal) => ({ ...await importOriginal(), saveProject: vi.fn() }));
 
 beforeEach(() => {
+  replace.mockClear();
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value() { this.open = true; } },
     close: { configurable: true, value() { this.open = false; } },
@@ -99,4 +102,68 @@ test("S07 allows an omitted target or at least two recruits", () => {
   }
   fireEvent.change(target, { target: { value: "2" } });
   expect(create.disabled).toBe(false);
+});
+
+test("S09 previews formatted Markdown and saves the original source", async () => {
+  const project = {
+    id: "project-markdown",
+    title: "마크다운 프로젝트",
+    description: "테스트 프로젝트의 상세 설명입니다.",
+    lifecycleStatus: "active",
+  };
+  const description = "# 함께 만들어요\n\n- **첫 번째 작업**\n\n[외부 링크](https://example.com)\n\n[위험 링크](javascript:alert%281%29)\n\n<script>alert(1)</script>";
+  saveProject.mockImplementation(async (_id, fields) => ({ ...project, ...fields }));
+  render(<QueryClientProvider client={new QueryClient()}><ProjectEditor project={project} /></QueryClientProvider>);
+
+  fireEvent.change(screen.getByRole("textbox", { name: "상세 설명" }), { target: { value: description } });
+  screen.getByText("마크다운 미리보기").closest("details").open = true;
+
+  expect(screen.getByRole("heading", { name: "함께 만들어요" })).toBeTruthy();
+  expect(screen.getByRole("listitem").querySelector("strong")?.textContent).toBe("첫 번째 작업");
+  expect(screen.getByRole("link", { name: "외부 링크" }).getAttribute("href")).toBe("https://example.com");
+  expect(screen.getByText("위험 링크").getAttribute("href")).toBeNull();
+  expect(screen.queryByText("alert(1)")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "변경사항 저장" }));
+  await waitFor(() => expect(saveProject).toHaveBeenLastCalledWith(project.id, { description }));
+  await screen.findByRole("dialog", { name: "저장되었습니다" });
+  expect(replace).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "확인" }));
+  expect(replace).toHaveBeenCalledWith(myProjectPath(project.id));
+});
+
+test("S07 creates a project with recruitment dates, project dates, and a collaboration link", async () => {
+  window.sessionStorage.removeItem("pjoin:project-draft:owner:new");
+  saveProject.mockImplementation(async (_id, fields) => ({ id: "created-project", ...fields }));
+  render(<QueryClientProvider client={new QueryClient()}><ProjectEditor /></QueryClientProvider>);
+
+  const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect(screen.getByRole("textbox", { name: "모집 시작일" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "지금 마감하기" })).toBeNull();
+  change("프로젝트 제목", "테스트 프로젝트");
+  change("상세 설명", "**테스트 프로젝트의 상세 설명입니다.**");
+  change("모집 마감일", "2099-01-31");
+  change("모집 예정 인원", "3");
+  change("프로젝트 시작일", "2099-02-01");
+  change("프로젝트 마감일", "2099-01-31");
+
+  const create = screen.getByRole("button", { name: "프로젝트 만들기" });
+  expect(create.disabled).toBe(true);
+  change("프로젝트 마감일", "2099-03-01");
+  fireEvent.click(screen.getByRole("button", { name: "+ 링크 추가" }));
+  change("링크 이름", "협업 문서");
+  change("링크 주소", "https://example.com/docs");
+  fireEvent.click(create);
+
+  await waitFor(() => expect(saveProject).toHaveBeenLastCalledWith(undefined, {
+    title: "테스트 프로젝트",
+    description: "**테스트 프로젝트의 상세 설명입니다.**",
+    techStackIds: [],
+    recruitmentEndAt: "2099-01-31",
+    recruitmentTarget: 3,
+    projectStartAt: "2099-02-01",
+    projectEndAt: "2099-03-01",
+    collaborationLinks: [{ title: "협업 문서", url: "https://example.com/docs" }],
+  }));
 });
