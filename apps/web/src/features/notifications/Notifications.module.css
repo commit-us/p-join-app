@@ -13,8 +13,20 @@
   text-align: center;
 }
 
-.panel { width: min(26rem, calc(100vw - 16px)); padding: 1rem; }
-.panel h2 { margin-bottom: .75rem; }
+.panel { width: min(26rem, calc(100vw - 16px)); padding: 6px; }
+.panel h2 { margin: 0; padding: 10px 12px 12px; font-size: 14px; line-height: 22px; font-weight: var(--font-weight-semibold); }
+.panel h2 a { color: var(--color-text); text-decoration: none; }
+.panel > p, .panel > div { padding: 10px 12px; font-size: var(--font-size-body); line-height: 1.6; }
+.panel .row { gap: 4px; padding: 0 6px; border: 0; border-radius: 16px; }
+.panel .row + .row { margin-top: 8px; }
+.panel .row:hover, .panel .row:focus-within { background: var(--color-subtle-background); }
+.panel .row[data-unread="true"] { background: var(--color-accent-10); }
+.panel .row[data-unread="true"] .item { color: var(--color-accent); }
+.panel .row[data-unread="true"] .item::before { background: var(--color-accent); }
+.panel .item { min-width: 0; gap: 4px; padding: 12px; font-size: var(--font-size-body); line-height: 1.6; }
+.panel .item time { font-size: 11px; font-weight: var(--font-weight-regular); }
+.panel .row > button:not(.item) { flex-shrink: 0; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--color-text-secondary); font-size: 12px; cursor: pointer; }
+.panel button:focus-visible, .panel a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .center { width: min(100% - 3rem, var(--page-max-width)); margin: 48px auto 64px; }
 .heading { margin-bottom: 24px; }
 .heading h1 { font-size: var(--font-size-page-title); font-weight: var(--font-weight-semibold); line-height: 42px; }
@@ -33,6 +45,7 @@
 .center .row { min-height: 88px; }
 .row:last-child { border-bottom: 0; }
 .row > button { min-height: 44px; }
+.markRead { opacity: 1; }
 .item {
   position: relative;
   display: grid;
@@ -51,10 +64,6 @@
 .center .item { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
 .item time { font-size: .85rem; color: var(--color-text-secondary); }
 .unreadLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) {
-  .markRead { opacity: 0; }
-  .row:hover .markRead, .row:focus-within .markRead { opacity: 1; }
-}
 
 @media (max-width: 48rem) {
   .center { width: calc(100% - 2rem); margin-top: 32px; }

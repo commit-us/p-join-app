@@ -21,7 +21,7 @@
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-page-title);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
   line-height: 42px;
 }
 

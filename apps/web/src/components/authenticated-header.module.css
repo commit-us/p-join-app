@@ -1,6 +1,10 @@
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   height: 76px;
   border-bottom: 1px solid var(--color-border);
+  background: var(--color-background);
 }
 
 .headerInner {
@@ -58,34 +62,20 @@
   cursor: pointer;
 }
 
-.logoutTooltip {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-end: 0;
-  visibility: hidden;
-  padding: 4px 8px;
-  border-radius: 4px;
-  color: var(--color-background);
-  background: var(--color-text);
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.logout:focus-visible .logoutTooltip {
-  visibility: visible;
-}
-
 @media (hover: hover) {
-  .logout:hover:not(:disabled) .logoutTooltip {
-    visibility: visible;
+  .notification:hover,
+  .navigation .headerAvatar:hover,
+  .logout:hover:not(:disabled) {
+    outline: 2px solid var(--color-brand-blue);
+    outline-offset: 0;
   }
 }
 
-.logout:hover:not(:disabled) {
-  border-color: var(--color-text-secondary);
+.notification:focus-visible,
+.navigation .headerAvatar:focus-visible,
+.logout:focus-visible {
+  outline: 2px solid var(--color-brand-blue);
+  outline-offset: 0;
 }
 
 .logout:disabled {
@@ -98,12 +88,20 @@
 }
 
 .navigation .headerAvatar {
-  overflow: hidden;
   border: 0;
   color: #ffffff;
   background: #707070;
   font-weight: var(--font-weight-semibold);
   line-height: 1;
+}
+
+.avatarContent {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  place-items: center;
 }
 
 .headerAvatar img {

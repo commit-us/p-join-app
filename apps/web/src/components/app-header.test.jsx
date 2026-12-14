@@ -77,7 +77,7 @@ describe("AppHeader", () => {
     mocks.getCurrentUser.mockResolvedValue({ data: { id: "user-1", nickname: "민지" } });
     renderHeader();
 
-    expect((await screen.findByRole("link", { name: "내 프로필" })).textContent).toBe("민");
+    expect(within(await screen.findByRole("link", { name: "내 프로필" })).getByText("민")).toBeTruthy();
     expect(screen.getAllByRole("banner")).toHaveLength(1);
     expect(mocks.getCurrentUser).toHaveBeenCalledOnce();
   });

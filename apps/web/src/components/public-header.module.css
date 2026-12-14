@@ -1,4 +1,7 @@
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   height: 76px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-background);
@@ -41,18 +44,4 @@
   white-space: nowrap;
 }
 
-.header[data-auth-entry] {
-  border-bottom-color: #e3e3e3;
-}
-
-@media (min-width: 768px) {
-  .header[data-auth-entry] .inner {
-    display: grid;
-    grid-template-columns: 1fr 576px 1fr;
-    max-width: 1270px;
-  }
-
-  .header[data-auth-entry] .navigation {
-    grid-column: 3;
-  }
-}
+.loginPlaceholder { visibility: hidden; pointer-events: none; }

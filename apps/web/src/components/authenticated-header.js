@@ -62,9 +62,11 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", n
             aria-label="내 프로필"
             aria-current={accountActive ? "page" : undefined}
           >
-            {avatarUrl
-              ? <Image src={avatarImageSrc(avatarUrl)} width={40} height={40} unoptimized alt="" />
-              : profileInitial(nickname)}
+            <span className={styles.avatarContent} aria-hidden="true">
+              {avatarUrl
+                ? <Image src={avatarImageSrc(avatarUrl)} width={40} height={40} unoptimized alt="" />
+                : profileInitial(nickname)}
+            </span>
           </Link>
           <button
             className={styles.logout}
@@ -77,7 +79,6 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", n
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M10 17v3H4V4h6v3m5 1 4 4-4 4m4-4H8" />
             </svg>
-            <span className={styles.logoutTooltip} aria-hidden="true">로그아웃</span>
           </button>
         </nav>
       </div>

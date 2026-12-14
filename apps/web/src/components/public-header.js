@@ -16,6 +16,7 @@ export default function PublicHeader({ authEntry = false, showNavigation = true,
               프로젝트 탐색
             </Link>
             {showLogin && <Link className={styles.headerLink} href="/login">로그인</Link>}
+            {authEntry && !showLogin && <span className={`${styles.headerLink} ${styles.loginPlaceholder}`} aria-hidden="true">로그인</span>}
           </nav>
         )}
       </div>

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { ApiPageErrorState } from "../../components/page-error-state";
+import SelectDropdown from "../../components/dropdown/SelectDropdown";
 import ProjectDescription from "../projects/ProjectDescription";
 import CollaborationSpace from "./CollaborationSpace";
 import ProjectLayout from "./ProjectLayout";
@@ -133,14 +134,13 @@ export default function MyProjects() {
           <div className={styles.selectRow}>
             <div className={styles.field}>
               <label htmlFor="participating-project">프로젝트 선택</label>
-              <select
-                className={styles.control}
+              <SelectDropdown
                 id="participating-project"
+                label="프로젝트 선택"
                 value={project.id}
-                onChange={(event) => router.replace(myProjectPath(event.target.value), { scroll: false })}
-              >
-                {options.map((item) => <option key={item.projectId} value={item.projectId}>{item.title}</option>)}
-              </select>
+                options={options.map((item) => ({ value: item.projectId, label: item.title }))}
+                onChange={(value) => router.replace(myProjectPath(value), { scroll: false })}
+              />
             </div>
             <div className={styles.actions}>
               {list.hasNextPage && (

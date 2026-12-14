@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import Popover from "../../components/overlay/Popover";
+import dropdownStyles from "../../components/dropdown/Dropdown.module.css";
 import { useToast } from "../../components/toast/ToastProvider";
 import { apiRequest } from "../../lib/api/client";
 import { authenticatedMutation } from "../../lib/auth/client";
@@ -136,11 +137,12 @@ export function NotificationBell({ userId, className }) {
 
   return <>
     <button type="button" className={`${className} ${styles.bell}`} ref={anchorRef} aria-label={`알림 · 읽지 않은 알림 ${count}개`}
+      aria-haspopup="dialog"
       aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
       <Image src="/notification-bell.svg" width={20} height={20} alt="" />
       {count > 0 && <span className={styles.badge} aria-hidden="true">{count > 99 ? "99+" : count}</span>}
     </button>
-    <Popover id={panelId} open={open} onOpenChange={setOpen} anchorRef={anchorRef} align="end" aria-label="알림" className={styles.panel}>
+    <Popover id={panelId} open={open} onOpenChange={setOpen} anchorRef={anchorRef} align="end" aria-label="알림" className={`${dropdownStyles.surface} ${styles.panel}`}>
       <h2><Link href="/notifications" onClick={() => setOpen(false)}>알림</Link></h2>
       <NotificationList userId={userId} onNavigate={() => setOpen(false)} />
     </Popover>
