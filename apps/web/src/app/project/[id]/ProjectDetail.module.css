@@ -282,6 +282,12 @@
   font-weight: var(--font-weight-medium);
 }
 
+.applyButton.applyCancelButton {
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+}
+
 .applyButton.applyRetryButton {
   border-color: var(--color-error);
   background: var(--color-error);
@@ -293,6 +299,7 @@
 }
 
 .applyButton:disabled {
+  cursor: not-allowed;
   background: var(--color-disabled-background);
   color: var(--color-text-secondary);
 }

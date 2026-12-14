@@ -1,16 +1,21 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { meApplicationsQueryKey } from "../../lib/api/project-list-query-keys";
-import { getMyApplications } from "../applications/api";
+import { projectMyStateQueryKey } from "../../lib/api/projects";
+import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
+import { cancelProjectApplication, getMyApplications } from "../applications/api";
+import CancelApplicationDialog from "./CancelApplicationDialog";
 import DashboardCardStatus from "./DashboardCardStatus";
 import DashboardProjectList, { DASHBOARD_PAGE_SIZE, dashboardListQueryOptions } from "./DashboardProjectList";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
 import styles from "./UserDashboard.module.css";
 
-function ApplicationCard({ application, today }) {
+function ApplicationCard({ application, today, onCancel }) {
+  const [cancelOpen, setCancelOpen] = useState(false);
   const href = `/project/${encodeURIComponent(application.projectId)}`;
   const isPending = application.status === "pending";
 
@@ -27,7 +32,16 @@ function ApplicationCard({ application, today }) {
       </div>
       <div className={styles.cardFooter}>
         <DashboardCardStatus status={application.status} />
-        {!isPending && (
+        {isPending ? (
+          <button
+            type="button"
+            className={`${styles.secondaryButton} ${styles.cardAction}`}
+            aria-haspopup="dialog"
+            onClick={() => setCancelOpen(true)}
+          >
+            지원 취소
+          </button>
+        ) : (
           <Link
             className={`${styles.cardLink} ${styles.secondaryButton}`}
             href={href}
@@ -38,6 +52,13 @@ function ApplicationCard({ application, today }) {
           </Link>
         )}
       </div>
+      {cancelOpen && (
+        <CancelApplicationDialog
+          project={application}
+          onClose={() => setCancelOpen(false)}
+          onConfirm={() => onCancel(application)}
+        />
+      )}
     </article>
   );
 }
@@ -45,9 +66,11 @@ function ApplicationCard({ application, today }) {
 export default function ApplicationsPanel({ children }) {
   const { status, user } = useAuthSession();
   const userId = user?.userId ?? user?.id;
+  const queryClient = useQueryClient();
+  const queryKey = meApplicationsQueryKey(userId);
   const query = useInfiniteQuery({
     ...dashboardListQueryOptions,
-    queryKey: meApplicationsQueryKey(userId),
+    queryKey,
     enabled: status === "authenticated" && Boolean(userId),
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => getMyApplications({ page: pageParam, size: DASHBOARD_PAGE_SIZE, signal }),
@@ -56,6 +79,45 @@ export default function ApplicationsPanel({ children }) {
   });
   const applications = query.data?.pages.flatMap(page => page.items) ?? [];
   const today = getKoreaDate();
+
+  async function handleCancel(application) {
+    const sessionUser = queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user;
+    if (application.status !== "pending" || !userId || (sessionUser?.userId ?? sessionUser?.id) !== userId) {
+      throw new Error("취소할 수 있는 지원 내역이 없습니다.");
+    }
+    const stateKey = projectMyStateQueryKey(userId, application.projectId);
+    const listFilter = { queryKey, exact: true };
+    const stateFilter = { queryKey: stateKey, exact: true };
+    const isCurrentSession = () => queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user === sessionUser;
+
+    let result;
+    try {
+      result = await cancelProjectApplication(application.projectId, application.id);
+    } catch (error) {
+      if (isCurrentSession() && ["APPLICATION_ALREADY_HANDLED", "INVALID_RESPONSE"].includes(error.code)) {
+        void queryClient.invalidateQueries(listFilter);
+        void queryClient.invalidateQueries(stateFilter);
+      }
+      throw error;
+    }
+
+    if (!isCurrentSession()) return;
+    await Promise.all([queryClient.cancelQueries(listFilter), queryClient.cancelQueries(stateFilter)]);
+    if (!isCurrentSession()) return;
+    queryClient.setQueryData(queryKey, current => current && ({
+      ...current,
+      pages: current.pages.map(page => ({
+        ...page,
+        items: page.items.map(item => item.id === result.id ? { ...item, status: result.status } : item),
+      })),
+    }));
+    queryClient.setQueryData(stateKey, current => current?.myApplication?.applicationId === result.id ? {
+      ...current,
+      myApplication: { ...current.myApplication, status: result.status },
+    } : current);
+    void queryClient.invalidateQueries(listFilter);
+    void queryClient.invalidateQueries(stateFilter);
+  }
 
   return (
     <DashboardProjectList
@@ -68,7 +130,7 @@ export default function ApplicationsPanel({ children }) {
       hasItems={applications.length > 0}
     >
       {applications.length > 0 ? applications.map(application => (
-        <ApplicationCard key={application.id} application={application} today={today} />
+        <ApplicationCard key={application.id} application={application} today={today} onCancel={handleCancel} />
       )) : children}
     </DashboardProjectList>
   );

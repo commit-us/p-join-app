@@ -10,6 +10,24 @@ async function read(path, signal) {
   return data;
 }
 
+export async function submitProjectApplication(projectId, comment) {
+  const { data } = await authenticatedMutation(applicationsPath(projectId), { comment, privacyConsent: true });
+  if (typeof data?.id !== "string" || data.status !== "pending") {
+    throw new ApiClientError(201, "INVALID_RESPONSE", "지원 신청 응답을 확인할 수 없습니다. 지원 상태를 다시 확인해 주세요.");
+  }
+  return data;
+}
+
+export async function cancelProjectApplication(projectId, applicationId) {
+  const { data } = await authenticatedMutation(
+    `${applicationPath(projectId, applicationId)}/cancel`, undefined, { method: "PATCH" },
+  );
+  if (data?.id !== applicationId || data.status !== "cancelled") {
+    throw new ApiClientError(200, "INVALID_RESPONSE", "지원 취소 결과를 확인할 수 없습니다.");
+  }
+  return data;
+}
+
 export const projectApplicantsKey = (userId, projectId) => ["project-applicants", userId, projectId];
 
 export const decideApplication = (projectId, id, status) => authenticatedMutation(`${applicationPath(projectId, id)}/decision`, { status }, { method: "PATCH" });

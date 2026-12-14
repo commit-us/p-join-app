@@ -42,7 +42,10 @@ export async function getProjectMyState(projectId, signal) {
     signal, cache: "no-store",
   });
   const data = payload?.data;
-  if (typeof data?.isLiked !== "boolean" || typeof data?.isBookmarked !== "boolean") {
+  const application = data?.myApplication;
+  if (typeof data?.isLiked !== "boolean" || typeof data?.isBookmarked !== "boolean" ||
+      (application !== null && (typeof application?.applicationId !== "string" ||
+        !["pending", "approved", "rejected", "cancelled"].includes(application.status)))) {
     throw new ApiClientError(200, "INVALID_RESPONSE", "프로젝트 내 상태 응답을 확인해 주세요.");
   }
   return data;
