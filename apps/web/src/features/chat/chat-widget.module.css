@@ -14,7 +14,8 @@
 .header div { flex: 1; min-width: 0; }
 .header strong { font-size: 16px; }
 .header p { color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 3px 0 0; }
-.header button { border: 0; background: transparent; width: 36px; height: 36px; font-size: 24px; border-radius: 12px; }
+.header button { display: inline-grid; place-items: center; flex: 0 0 36px; padding: 0; border: 0; background: transparent; color: inherit; width: 36px; height: 36px; font-size: 24px; line-height: 1; border-radius: 12px; }
+.header button svg { display: block; width: 20px; height: 20px; }
 .list, .messages { flex: 1; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .list { padding: 8px; }
 .chat { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 16px 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; }

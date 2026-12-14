@@ -90,8 +90,9 @@ function identity(actorId) {
   return id(actorId);
 }
 
-function delivery(message, actor, readPosition) {
-  if (message.senderId !== actor) return message;
+function delivery(message, actor, readPosition, ownReadPosition) {
+  if (message.senderId !== actor) return { ...message,
+    readByMe: Boolean(ownReadPosition && comparePosition(message, ownReadPosition) <= 0) };
   const read = Boolean(readPosition && comparePosition(message, readPosition) <= 0);
   return { ...message, deliveryState: read ? "read" : "sent", recipientCount: 1, unreadCount: read ? 0 : 1 };
 }
@@ -270,9 +271,10 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         const chat = await conversation(tx, app, actor);
         const peer = chat.applicantId === actor ? chat.ownerParticipantId : chat.applicantId;
         const read = await tx.getReadPosition(app, peer);
+        const ownRead = await tx.getReadPosition(app, actor);
         const rows = await tx.listMessages(app, { ...page, take: page.limit + 1 });
         const selected = await withAttachments(tx, rows.slice(0, page.limit), "application");
-        return { ...lifecycle(chat), attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await messageResult(tx, row), actor, read))),
+        return { ...lifecycle(chat), attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await messageResult(tx, row), actor, read, ownRead))),
           nextCursor: rows.length > page.limit ? cursor(app, selected.at(-1)) : null };
       });
     },
@@ -284,9 +286,10 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         const chat = await inquiryConversation(tx, chatId, actor);
         const peer = chat.requesterId === actor ? chat.participantId : chat.requesterId;
         const read = await tx.getInquiryReadPosition(chatId, peer);
+        const ownRead = await tx.getInquiryReadPosition(chatId, actor);
         const rows = await tx.listInquiryMessages(chatId, { ...page, take: page.limit + 1 });
         const selected = await withAttachments(tx, rows.slice(0, page.limit), "inquiry");
-        return { ...lifecycle(chat), attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await inquiryMessageResult(tx, row), actor, read))),
+        return { ...lifecycle(chat), attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await inquiryMessageResult(tx, row), actor, read, ownRead))),
           nextCursor: rows.length > page.limit ? cursor(scope, selected.at(-1)) : null };
       });
     },

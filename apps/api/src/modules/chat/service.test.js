@@ -21,6 +21,24 @@ function fixture(status = "pending", projectStatus = "active", beforeApplying = 
 const input = (n, body = "hello") => ({ clientMessageId: key(n), body });
 const error = (code) => (e) => e.code === code;
 
+for (const kind of ["application", "inquiry"]) test(`${kind}: incoming read flags use my pointer and outgoing receipts use the peer's pointer`, async () => {
+  const { service } = fixture("pending", "active", kind === "inquiry");
+  const target = kind === "inquiry" ? (await service.openProjectInquiryChat(applicant, key(6), owner)).inquiryChatId : app;
+  const send = (actor, n) => kind === "inquiry" ? service.sendInquiryMessage(actor, target, input(n)) : service.sendMessage(actor, target, input(n));
+  const list = (actor) => kind === "inquiry" ? service.listInquiryMessages(actor, target) : service.listMessages(actor, target);
+  const read = (actor, lastReadMessageId) => kind === "inquiry"
+    ? service.markInquiryRead(actor, target, { lastReadMessageId }) : service.markRead(actor, target, { lastReadMessageId });
+  const first = (await send(owner, 20)).message;
+  await send(owner, 21);
+  await read(owner, first.id);
+  assert.deepEqual((await list(applicant)).items.map((m) => m.readByMe), [false, false]);
+  assert.deepEqual((await list(owner)).items.map((m) => m.deliveryState), ["sent", "sent"]);
+  await read(applicant, first.id);
+  assert.deepEqual((await list(applicant)).items.map((m) => m.readByMe), [true, false]);
+  assert.deepEqual((await list(owner)).items.map((m) => m.deliveryState), ["read", "sent"]);
+  assert.equal((await service.unreadCount(applicant)).unreadCount, 1);
+});
+
 test("a sender's own read position cannot mark their message read by the peer", async () => {
   const { service } = fixture();
   const { message } = await service.sendMessage(applicant, app, input(20));

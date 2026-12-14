@@ -7,6 +7,55 @@ import OpenChatButton from "./open-chat-button.jsx";
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const app = "application-1";
 
+test("both read indicators update only after their server confirmation and do not regress on a stale poll", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const api = client();
+  const incoming = { id: "incoming", senderId: "other", sender: { nickname: "상대" }, body: "받은 메시지", readByMe: false, createdAt: "2026-12-07T00:00:00.000Z" };
+  const own = { id: "own", senderId: "me", sender: { nickname: "나" }, body: "보낸 메시지", deliveryState: "sent", createdAt: "2026-12-07T00:01:00.000Z" };
+  api.listMessages.mockResolvedValue({ items: [incoming, own], nextCursor: null });
+  let acknowledge;
+  api.read.mockImplementation(() => new Promise((resolve) => { acknowledge = resolve; }));
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("받은 메시지");
+  expect(screen.getByLabelText("내가 안 읽음")).toBeTruthy();
+  expect(screen.getByLabelText("상대방 안 읽음")).toBeTruthy();
+  expect(api.read).not.toHaveBeenCalled();
+  focused.mockReturnValue(true);
+  fireEvent.focus(window);
+  await waitFor(() => expect(api.read).toHaveBeenCalled());
+  expect(screen.queryByLabelText("내가 읽음")).toBeNull();
+  await act(async () => acknowledge({ lastReadMessageId: "own", unreadCount: 0 }));
+  expect(screen.getByLabelText("내가 읽음")).toBeTruthy();
+  expect(screen.getByLabelText("상대방 안 읽음")).toBeTruthy();
+  api.listMessages.mockResolvedValue({ items: [incoming, { ...own, deliveryState: "read", unreadCount: 0 }], nextCursor: null });
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(screen.getByLabelText("내가 읽음")).toBeTruthy();
+  expect(screen.getByLabelText("상대방 읽음")).toBeTruthy();
+  api.listMessages.mockResolvedValue({ items: [incoming, own], nextCursor: null });
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(screen.getByLabelText("상대방 읽음")).toBeTruthy();
+});
+
+test.each(["network", "missing-pointer"])("an unconfirmed read save leaves received messages unread: %s", async (failure) => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const api = client();
+  api.listMessages.mockResolvedValue({ items: [{ id: "incoming", senderId: "other", sender: { nickname: "상대" },
+    body: "읽음 저장 실패 테스트", readByMe: false, createdAt: "2026-12-07T00:00:00.000Z" }], nextCursor: null });
+  if (failure === "network") api.read.mockRejectedValue({ message: "연결 실패" });
+  else api.read.mockResolvedValue({ unreadCount: 0 });
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("읽음 저장 실패 테스트");
+  fireEvent.focus(window);
+  await screen.findByText(failure === "network" ? /읽음 저장 실패: 연결 실패/ : /읽음 저장 실패: 읽음 저장 응답을 확인할 수 없습니다/);
+  expect(screen.getByLabelText("내가 안 읽음")).toBeTruthy();
+  expect(screen.queryByLabelText("내가 읽음")).toBeNull();
+});
+
 test("a 40-message polling burst fills the gap while retaining the original older-history cursor", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const api = client();

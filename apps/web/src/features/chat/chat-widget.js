@@ -13,7 +13,13 @@ import MessageAttachments from "./message-attachments.jsx";
 import styles from "./chat-widget.module.css";
 
 function merge(previous, incoming) {
-  return [...new Map([...previous, ...incoming].map((item) => [item.id, item])).values()]
+  const known = new Map(previous.map((item) => [item.id, item]));
+  for (const item of incoming) {
+    const old = known.get(item.id);
+    known.set(item.id, { ...item, ...(old?.readByMe ? { readByMe: true } : {}),
+      ...(old?.deliveryState === "read" ? { deliveryState: "read", unreadCount: 0 } : {}) });
+  }
+  return [...known.values()]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 const chatId = (chat) => chat?.kind === "inquiry" ? chat.inquiryChatId : chat?.applicationId;
@@ -195,11 +201,17 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         !document.hasFocus() || !el || el.scrollHeight - el.scrollTop - el.clientHeight > 8 ||
         lastRead.current[chatKey(app)] === latest.id) return;
     readBusy.current = true;
+    const actor = sessionUser.current;
     try {
-      await client.read(app, latest.id);
+      const receipt = await client.read(app, latest.id);
+      if (typeof receipt?.lastReadMessageId !== "string") throw new Error("읽음 저장 응답을 확인할 수 없습니다.");
+      if (!alive.current || sessionUser.current !== actor) return;
       lastRead.current[chatKey(app)] = latest.id;
+      if (chatKey(active.current) === chatKey(app)) setMessages((old) => old.map((message) =>
+        message.senderId !== actor && (message.createdAt.localeCompare(latest.createdAt) || message.id.localeCompare(latest.id)) <= 0
+          ? { ...message, readByMe: true } : message));
       await refreshUnread();
-    } catch (e) { if (alive.current && chatKey(active.current) === chatKey(app)) setError(`읽음 저장 실패: ${errorText(e)}`); }
+    } catch (e) { if (alive.current && sessionUser.current === actor && chatKey(active.current) === chatKey(app)) setError(`읽음 저장 실패: ${errorText(e)}`); }
     finally { readBusy.current = false; }
   }, [client, loading, messages, refreshUnread]);
   useEffect(() => {
@@ -378,9 +390,11 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         <div><strong>{selected ? selected.participant.nickname : "메시지"}</strong><p>{selected ? selected.project.title : "PJOIN · 지원 및 프로젝트 문의"}</p></div>
         {selected && <button type="button" aria-label="채팅방 메뉴" aria-haspopup="menu" aria-expanded={Boolean(menu)}
           disabled={changingChat || sending || uploading} onClick={(event) => menu ? setMenu(null) : showMenu(event, selected)}>
-          <svg width="20" height="24" viewBox="0 0 20 24" fill="currentColor" aria-hidden="true"><circle cx="10" cy="5" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
         </button>}
-        <button type="button" aria-label="채팅 닫기" onClick={close}>×</button>
+        <button type="button" aria-label="채팅 닫기" onClick={close}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+        </button>
       </header>
       {error && !leaveTarget && <p className={styles.error} role="alert">{error}</p>}
       {!user ? <div className={styles.empty}>로그인 후 채팅을 이용해 주세요.<button onClick={async () => {
@@ -405,7 +419,9 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
             </div>
             <div className={styles.meta}>
               <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
-              {m.senderId === user.id && (renderMessageStatus ? renderMessageStatus(m) : <MessageStatus state={m.deliveryState ?? "sent"} unreadCount={m.unreadCount} recipientCount={m.recipientCount} />)}
+              {m.senderId === user.id
+                ? renderMessageStatus ? renderMessageStatus(m) : <MessageStatus state={m.deliveryState ?? "sent"} unreadCount={m.unreadCount} recipientCount={m.recipientCount} />
+                : <MessageStatus incoming state={m.readByMe === undefined ? "unknown" : m.readByMe ? "read" : "sent"} />}
             </div>
           </article>)}
         </div>
