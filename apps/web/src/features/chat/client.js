@@ -23,6 +23,9 @@ async function mutation(path, method, body) {
 export const chatClient = {
   async currentUser() { return (await getCurrentUser({ notifyOnUnauthenticated: false })).data; },
   listChats: (before) => request(`/api/me/chats${page(before)}`),
+  resolveApplicationChat: (id) => request(`/api/applications/${encodeURIComponent(id)}/chat`),
+  leaveChat: (chat) => mutation(`${messages(chat).replace(/\/messages$/, "/chat")}/leave`, "POST"),
+  pinChat: (chat, pinned) => mutation(`${messages(chat).replace(/\/messages$/, "/chat")}/pin`, "PATCH", { pinned }),
   openInquiryChat: (projectId, participantId) => mutation(`/api/projects/${encodeURIComponent(projectId)}/inquiry-chats`, "POST", { participantId }),
   listMessages: (chat, before) => request(`${messages(chat)}${page(before)}`),
   send: (chat, body) => mutation(messages(chat), "POST", body),

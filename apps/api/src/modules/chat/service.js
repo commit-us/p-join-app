@@ -29,6 +29,7 @@ function pagination(input = {}, scope) {
       if (typeof input.before !== "string" || input.before.length > 1024) throw new Error();
       before = JSON.parse(Buffer.from(input.before, "base64url").toString("utf8"));
       if (before.scope !== scope || !uuid.test(before.id) ||
+          (before.pinnedAt !== undefined && before.pinnedAt !== null && (typeof before.pinnedAt !== "string" || new Date(before.pinnedAt).toISOString() !== before.pinnedAt)) ||
           typeof before.createdAt !== "string" ||
           new Date(before.createdAt).toISOString() !== before.createdAt) throw new Error();
     } catch {
@@ -38,9 +39,9 @@ function pagination(input = {}, scope) {
   return { limit, before };
 }
 function cursor(scope, row) {
-  return Buffer.from(JSON.stringify({ scope, id: row.id, createdAt: row.createdAt })).toString("base64url");
+  return Buffer.from(JSON.stringify({ scope, id: row.id, createdAt: row.createdAt, pinnedAt: row.pinnedAt ?? null })).toString("base64url");
 }
-async function conversation(tx, applicationId, actorId) {
+async function conversation(tx, applicationId, actorId, allowLeft = false) {
   const chat = await tx.getConversation(applicationId);
   if (!chat) fail(404, "APPLICATION_NOT_FOUND", "지원 건을 찾을 수 없습니다.");
   // Never substitute Project.ownerId when this parent contract is unavailable.
@@ -50,16 +51,25 @@ async function conversation(tx, applicationId, actorId) {
   if (![chat.applicantId, chat.ownerParticipantId].includes(actorId)) {
     fail(403, "FORBIDDEN", "접근 권한이 없습니다.");
   }
-  return chat;
+  return { ...chat, ...await chatState(tx, { applicationId }, actorId, allowLeft) };
 }
-async function inquiryConversation(tx, inquiryChatId, actorId) {
+async function inquiryConversation(tx, inquiryChatId, actorId, allowLeft = false) {
   const chat = await tx.getInquiryConversation(inquiryChatId);
   if (!chat) fail(404, "INQUIRY_CHAT_NOT_FOUND", "프로젝트 문의 대화를 찾을 수 없습니다.");
   if (![chat.requesterId, chat.participantId].includes(actorId)) {
     fail(403, "FORBIDDEN", "접근 권한이 없습니다.");
   }
-  return chat;
+  return { ...chat, ...await chatState(tx, { inquiryChatId }, actorId, allowLeft) };
 }
+async function chatState(tx, scope, actor, allowLeft) {
+  const state = await tx.getChatState(scope, actor);
+  if (state.leftAt && !allowLeft) fail(410, "CHAT_LEFT", "이미 나간 채팅방입니다.");
+  return state;
+}
+function ensureOpen(chat) {
+  if (chat.closedAt) fail(409, "CHAT_READ_ONLY", "상대방이 채팅을 종료했습니다. 이전 기록만 확인할 수 있습니다.");
+}
+const lifecycle = (chat) => ({ closedAt: chat.closedAt, closedById: chat.closedById });
 async function publicUser(tx, userId) {
   const user = await tx.getUser(userId);
   if (!user || user.status === "WITHDRAWN") return { id: userId, nickname: "(알 수 없음)", avatarUrl: null };
@@ -80,8 +90,9 @@ function identity(actorId) {
   return id(actorId);
 }
 
-function delivery(message, actor, readPosition) {
-  if (message.senderId !== actor) return message;
+function delivery(message, actor, readPosition, ownReadPosition) {
+  if (message.senderId !== actor) return { ...message,
+    readByMe: Boolean(ownReadPosition && comparePosition(message, ownReadPosition) <= 0) };
   const read = Boolean(readPosition && comparePosition(message, readPosition) <= 0);
   return { ...message, deliveryState: read ? "read" : "sent", recipientCount: 1, unreadCount: read ? 0 : 1 };
 }
@@ -110,6 +121,7 @@ async function pendingAttachments(tx, ids, actor, scope) {
 async function attachmentConversation(tx, actor, scope, write = false) {
   const chat = scope.applicationId ? await conversation(tx, scope.applicationId, actor)
     : await inquiryConversation(tx, scope.inquiryChatId, actor);
+  if (write) ensureOpen(chat);
   if (write && (chat.projectStatus !== "active" || (scope.applicationId && !["pending", "approved"].includes(chat.applicationStatus)))) {
     fail(409, "CHAT_READ_ONLY", "현재 대화는 읽기 전용입니다.");
   }
@@ -125,6 +137,41 @@ function attachmentScope(target) {
 export function createChatService(repository, { now = () => new Date(), newId = randomUUID } = {}) {
   if (typeof repository?.transaction !== "function") throw new TypeError("Chat repository required");
   return {
+    async leaveChat(actorId, target) {
+      const actor = identity(actorId), scope = attachmentScope(target);
+      return repository.transaction(async (tx) => {
+        if (scope.applicationId) await conversation(tx, scope.applicationId, actor, true);
+        else await inquiryConversation(tx, scope.inquiryChatId, actor, true);
+        await tx.leaveChat(scope, actor, now().toISOString());
+        return { left: true };
+      }, scope);
+    },
+    async pinChat(actorId, target, input) {
+      const actor = identity(actorId), scope = attachmentScope(target);
+      fields(input, ["pinned"]);
+      if (typeof input.pinned !== "boolean") invalid();
+      return repository.transaction(async (tx) => {
+        if (scope.applicationId) await conversation(tx, scope.applicationId, actor);
+        else await inquiryConversation(tx, scope.inquiryChatId, actor);
+        await tx.pinChat(scope, actor, input.pinned, now().toISOString());
+        return { pinned: input.pinned };
+      }, scope);
+    },
+    async resolveApplicationChat(actorId, applicationId) {
+      const actor = identity(actorId), app = id(applicationId);
+      return repository.transaction(async (tx) => {
+        const chat = await conversation(tx, app, actor);
+        const peer = chat.applicantId === actor ? chat.ownerParticipantId : chat.applicantId;
+        const inquiryId = await tx.findExistingInquiry(chat.projectId, actor, peer);
+        if (inquiryId) {
+          const inquiry = await inquiryConversation(tx, inquiryId, actor);
+          return { kind: "inquiry", inquiryChatId: inquiryId, ...lifecycle(inquiry),
+            project: { id: chat.projectId, title: chat.projectTitle }, participant: await publicUser(tx, peer) };
+        }
+        return { kind: "application", applicationId: app, ...lifecycle(chat),
+          project: { id: chat.projectId, title: chat.projectTitle }, participant: await publicUser(tx, peer) };
+      });
+    },
     async pendingAttachments(actorId, target) {
       const actor = identity(actorId), scope = attachmentScope(target);
       return repository.transaction(async (tx) => {
@@ -193,11 +240,24 @@ export function createChatService(repository, { now = () => new Date(), newId = 
       const actor = identity(actorId), project = id(projectId), participant = id(participantId);
       if (actor === participant) fail(400, "INVALID_INPUT", "자기 자신에게 문의할 수 없습니다.");
       return repository.transaction(async (tx) => {
-        const chat = await tx.openProjectInquiryChat({ id: newId(), projectId: project,
-          requesterId: actor, participantId: participant, createdAt: now().toISOString() });
+        const existingId = await tx.findExistingInquiry(project, actor, participant);
+        if (!existingId) {
+          const application = await tx.findExistingApplication(project, actor, participant);
+          if (application) {
+            const chat = await conversation(tx, application, actor);
+            const latest = (await tx.listMessages(application, { take: 1 }))[0];
+            return { kind: "application", applicationId: application, ...lifecycle(chat),
+              project: { id: chat.projectId, title: chat.projectTitle }, participant: await publicUser(tx, participant),
+              lastMessage: latest ? await messageResult(tx, latest) : null, unreadCount: await tx.countUnread(application, actor) };
+          }
+        }
+        const chat = existingId ? await inquiryConversation(tx, existingId, actor)
+          : await tx.openProjectInquiryChat({ id: newId(), projectId: project,
+            requesterId: actor, participantId: participant, createdAt: now().toISOString() });
+        const state = await chatState(tx, { inquiryChatId: chat.id }, actor);
         const peerId = chat.requesterId === actor ? chat.participantId : chat.requesterId;
         const latest = (await tx.listInquiryMessages(chat.id, { take: 1 }))[0];
-        return { kind: "inquiry", inquiryChatId: chat.id,
+        return { kind: "inquiry", inquiryChatId: chat.id, ...lifecycle(state),
           project: { id: chat.projectId, title: chat.projectTitle },
           participant: await publicUser(tx, peerId),
           lastMessage: latest ? await inquiryMessageResult(tx, latest) : null,
@@ -211,9 +271,10 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         const chat = await conversation(tx, app, actor);
         const peer = chat.applicantId === actor ? chat.ownerParticipantId : chat.applicantId;
         const read = await tx.getReadPosition(app, peer);
+        const ownRead = await tx.getReadPosition(app, actor);
         const rows = await tx.listMessages(app, { ...page, take: page.limit + 1 });
         const selected = await withAttachments(tx, rows.slice(0, page.limit), "application");
-        return { attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await messageResult(tx, row), actor, read))),
+        return { ...lifecycle(chat), attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await messageResult(tx, row), actor, read, ownRead))),
           nextCursor: rows.length > page.limit ? cursor(app, selected.at(-1)) : null };
       });
     },
@@ -225,9 +286,10 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         const chat = await inquiryConversation(tx, chatId, actor);
         const peer = chat.requesterId === actor ? chat.participantId : chat.requesterId;
         const read = await tx.getInquiryReadPosition(chatId, peer);
+        const ownRead = await tx.getInquiryReadPosition(chatId, actor);
         const rows = await tx.listInquiryMessages(chatId, { ...page, take: page.limit + 1 });
         const selected = await withAttachments(tx, rows.slice(0, page.limit), "inquiry");
-        return { attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await inquiryMessageResult(tx, row), actor, read))),
+        return { ...lifecycle(chat), attachmentsAvailable: await tx.attachmentsAvailable(), items: await Promise.all([...selected].reverse().map(async (row) => delivery(await inquiryMessageResult(tx, row), actor, read, ownRead))),
           nextCursor: rows.length > page.limit ? cursor(scope, selected.at(-1)) : null };
       });
     },
@@ -247,6 +309,7 @@ export function createChatService(repository, { now = () => new Date(), newId = 
           if (JSON.stringify(message.attachments.map((file) => file.id).sort()) !== JSON.stringify([...ids].sort())) fail(409, "IDEMPOTENCY_CONFLICT", "재시도 첨부가 다릅니다.");
           return { created: false, message: await messageResult(tx, message) };
         }
+        ensureOpen(chat);
         if (!["pending", "approved"].includes(chat.applicationStatus) || chat.projectStatus !== "active") {
           fail(409, "CHAT_READ_ONLY", "현재 대화에서는 메시지를 보낼 수 없습니다.");
         }
@@ -283,6 +346,7 @@ export function createChatService(repository, { now = () => new Date(), newId = 
           if (JSON.stringify(message.attachments.map((file) => file.id).sort()) !== JSON.stringify([...ids].sort())) fail(409, "IDEMPOTENCY_CONFLICT", "재시도 첨부가 다릅니다.");
           return { created: false, message: await inquiryMessageResult(tx, message) };
         }
+        ensureOpen(chat);
         if (chat.projectStatus !== "active") fail(409, "CHAT_READ_ONLY", "모집이 종료되어 메시지를 보낼 수 없습니다.");
         const peer = chat.requesterId === actor ? chat.participantId : chat.requesterId;
         if ((await tx.getUser(peer))?.status === "WITHDRAWN") {

@@ -8,6 +8,26 @@ export function createChatRouter({ service, context, requireCsrf, afterMutation,
   if (!service || !Array.isArray(context) || typeof requireCsrf !== "function" ||
       typeof afterMutation !== "function") throw new TypeError("Chat dependencies required");
   const router = Router();
+  for (const [base, scopeKey] of [["/applications/:applicationId/chat", "applicationId"],
+    ["/inquiry-chats/:inquiryChatId/chat", "inquiryChatId"]]) {
+    router.options([base, `${base}/leave`, `${base}/pin`], context);
+    router.use(base, context, requireAuthentication, (_req, res, next) => {
+      res.set("Cache-Control", "private, no-store"); next();
+    });
+    if (scopeKey === "applicationId") router.get(base, async (req, res) => {
+      res.json({ data: await service.resolveApplicationChat(req.auth.userId, req.params.applicationId) });
+    });
+    router.post(`${base}/leave`, requireCsrf, async (req, res) => {
+      const data = await service.leaveChat(req.auth.userId, { [scopeKey]: req.params[scopeKey] });
+      await afterMutation(req.auth.sessionId);
+      res.json({ data });
+    });
+    router.patch(`${base}/pin`, requireCsrf, json({ limit: "16kb" }), async (req, res) => {
+      const data = await service.pinChat(req.auth.userId, { [scopeKey]: req.params[scopeKey] }, req.body);
+      await afterMutation(req.auth.sessionId);
+      res.json({ data });
+    });
+  }
   for (const [base, scopeKey] of [["/applications/:applicationId/attachments", "applicationId"],
     ["/inquiry-chats/:inquiryChatId/attachments", "inquiryChatId"]]) {
     router.options([base, `${base}/:attachmentId`], context);

@@ -7,6 +7,55 @@ import OpenChatButton from "./open-chat-button.jsx";
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const app = "application-1";
 
+test("both read indicators update only after their server confirmation and do not regress on a stale poll", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const api = client();
+  const incoming = { id: "incoming", senderId: "other", sender: { nickname: "상대" }, body: "받은 메시지", readByMe: false, createdAt: "2026-12-07T00:00:00.000Z" };
+  const own = { id: "own", senderId: "me", sender: { nickname: "나" }, body: "보낸 메시지", deliveryState: "sent", createdAt: "2026-12-07T00:01:00.000Z" };
+  api.listMessages.mockResolvedValue({ items: [incoming, own], nextCursor: null });
+  let acknowledge;
+  api.read.mockImplementation(() => new Promise((resolve) => { acknowledge = resolve; }));
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("받은 메시지");
+  expect(screen.getByLabelText("내가 안 읽음")).toBeTruthy();
+  expect(screen.getByLabelText("상대방 안 읽음")).toBeTruthy();
+  expect(api.read).not.toHaveBeenCalled();
+  focused.mockReturnValue(true);
+  fireEvent.focus(window);
+  await waitFor(() => expect(api.read).toHaveBeenCalled());
+  expect(screen.queryByLabelText("내가 읽음")).toBeNull();
+  await act(async () => acknowledge({ lastReadMessageId: "own", unreadCount: 0 }));
+  expect(screen.getByLabelText("내가 읽음")).toBeTruthy();
+  expect(screen.getByLabelText("상대방 안 읽음")).toBeTruthy();
+  api.listMessages.mockResolvedValue({ items: [incoming, { ...own, deliveryState: "read", unreadCount: 0 }], nextCursor: null });
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(screen.getByLabelText("내가 읽음")).toBeTruthy();
+  expect(screen.getByLabelText("상대방 읽음")).toBeTruthy();
+  api.listMessages.mockResolvedValue({ items: [incoming, own], nextCursor: null });
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(screen.getByLabelText("상대방 읽음")).toBeTruthy();
+});
+
+test.each(["network", "missing-pointer"])("an unconfirmed read save leaves received messages unread: %s", async (failure) => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const api = client();
+  api.listMessages.mockResolvedValue({ items: [{ id: "incoming", senderId: "other", sender: { nickname: "상대" },
+    body: "읽음 저장 실패 테스트", readByMe: false, createdAt: "2026-12-07T00:00:00.000Z" }], nextCursor: null });
+  if (failure === "network") api.read.mockRejectedValue({ message: "연결 실패" });
+  else api.read.mockResolvedValue({ unreadCount: 0 });
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("읽음 저장 실패 테스트");
+  fireEvent.focus(window);
+  await screen.findByText(failure === "network" ? /읽음 저장 실패: 연결 실패/ : /읽음 저장 실패: 읽음 저장 응답을 확인할 수 없습니다/);
+  expect(screen.getByLabelText("내가 안 읽음")).toBeTruthy();
+  expect(screen.queryByLabelText("내가 읽음")).toBeNull();
+});
+
 test("a 40-message polling burst fills the gap while retaining the original older-history cursor", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const api = client();
@@ -19,7 +68,7 @@ test("a 40-message polling burst fills the gap while retaining the original olde
   });
   render(<ChatWidget client={api} />);
   fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
-  fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
   await screen.findByText("message 59");
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   for (let index = 60; index < 100; index++) rows.push({ id: `m${index}`, senderId: "other", sender: { nickname: "상대" },
@@ -57,13 +106,68 @@ function client() {
     listMessages: vi.fn().mockResolvedValue({ items: [{ id: "m1", senderId: "other", sender: { nickname: "(알 수 없음)" },
       body: "<script>hello</script>", createdAt: "2026-12-07T00:00:00.000Z" }], nextCursor: null }),
     send: vi.fn(), read: vi.fn().mockResolvedValue({ unreadCount: 0 }),
+    leaveChat: vi.fn().mockResolvedValue({ left: true }),
+    pinChat: vi.fn().mockResolvedValue({ pinned: true }),
   };
 }
+
+test("conversation menu confirms leaving, removes the conversation and preserves history until confirmed", async () => {
+  const api = client();
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("<script>hello</script>");
+  fireEvent.click(screen.getByRole("button", { name: "채팅방 메뉴" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "채팅방 나가기" }));
+  expect(api.leaveChat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expect(screen.getByText("<script>hello</script>")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "채팅방 메뉴" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "채팅방 나가기" }));
+  api.listChats.mockResolvedValue({ items: [], nextCursor: null });
+  fireEvent.click(screen.getByRole("button", { name: "나가기", exact: true }));
+  await screen.findByText("아직 대화가 없습니다.");
+  expect(api.leaveChat).toHaveBeenCalledWith(expect.objectContaining({ applicationId: app }));
+});
+
+test("right-click and keyboard list menus expose personal pin and leave actions", async () => {
+  const api = client();
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  const row = await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ });
+  fireEvent.contextMenu(row, { clientX: 200, clientY: 300 });
+  expect(screen.getByRole("menuitem", { name: "채팅방 나가기" })).toBeTruthy();
+  const original = (await api.listChats()).items[0];
+  api.listChats.mockResolvedValue({ items: [{ ...original, pinnedAt: "2026-12-12T00:00:00.000Z" }], nextCursor: null });
+  fireEvent.click(screen.getByRole("menuitem", { name: "상단 고정", exact: true }));
+  await screen.findByLabelText("상단 고정됨");
+  expect(api.pinChat).toHaveBeenCalledWith(expect.objectContaining({ applicationId: app }), true);
+  fireEvent.keyDown(screen.getByRole("button", { name: /^지원자(?! 대화 메뉴)/ }), { key: "F10", shiftKey: true });
+  expect(screen.getByRole("menuitem", { name: "상단 고정 해제" })).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "상단 고정 해제" }), { key: "Escape" });
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("a peer closure received by polling disables sending and retains history and leave menu", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const api = client();
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("<script>hello</script>");
+  api.listMessages.mockResolvedValue({ items: [], nextCursor: null, closedAt: "2026-12-12T00:00:00.000Z", closedById: "other" });
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(await screen.findByText(/상대방이 채팅을 종료했습니다/)).toBeTruthy();
+  expect(screen.getByText("<script>hello</script>")).toBeTruthy();
+  expect(screen.getByRole("textbox").disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "채팅방 메뉴" }));
+  expect(screen.getByRole("menuitem", { name: "채팅방 나가기" })).toBeTruthy();
+});
 async function openChat(api) {
   render(<ChatWidget client={api} />);
   await waitFor(() => expect(api.currentUser).toHaveBeenCalled());
   fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
-  fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
   await screen.findByText("<script>hello</script>");
 }
 test("opens list and chat, renders text safely, closes without navigating or losing draft", async () => {
@@ -77,7 +181,7 @@ test("opens list and chat, renders text safely, closes without navigating or los
   fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
   expect(screen.getByLabelText("메시지").value).toBe("작성 중");
   fireEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
-  expect(await screen.findByRole("button", { name: /지원자/ })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ })).toBeTruthy();
   expect(window.location.href).toBe(href);
 });
 test("failed send retry reuses clientMessageId and read-only error blocks new sends", async () => {
@@ -96,7 +200,7 @@ test("unregistered API shows unavailable state without fabricated conversations"
   render(<ChatWidget client={api} />);
   fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
   expect(await screen.findByRole("alert")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /지원자/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^지원자(?! 대화 메뉴)/ })).toBeNull();
 });
 
 test("a send completing while closed clears the draft on reopening", async () => {
@@ -120,7 +224,7 @@ test("draft is retained after going back to the conversation list", async () => 
   await openChat(api);
   fireEvent.change(screen.getByLabelText("메시지"), { target: { value: "돌아와서 작성" } });
   fireEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
-  fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
   expect(screen.getByLabelText("메시지").value).toBe("돌아와서 작성");
 });
 
@@ -140,7 +244,8 @@ test("project owner button creates or opens a project inquiry before applying", 
   const api = client();
   render(<><OpenChatButton projectId="project" participantId="new-owner" /><ChatWidget client={api} /></>);
   fireEvent.click(screen.getByRole("button", { name: "메시지 보내기" }));
-  expect(await screen.findByText("프로젝트 문의")).toBeTruthy();
+  await screen.findByText("<script>hello</script>");
+  expect(screen.queryByText("프로젝트 문의", { exact: true })).toBeNull();
   expect(api.openInquiryChat).toHaveBeenCalledWith("project", "new-owner");
   expect(api.listMessages).toHaveBeenCalledWith(expect.objectContaining({ inquiryChatId: "inquiry-1" }));
 });
@@ -156,6 +261,25 @@ test("page chat button rechecks authentication and never loads messages for a lo
   expect(api.listMessages).not.toHaveBeenCalled();
 });
 
+test("own messages omit nickname and avatar while incoming messages retain both", async () => {
+  const api = client();
+  api.listMessages.mockResolvedValue({ items: [
+    { id: "own", senderId: "me", sender: { nickname: "내 표시 이름", avatarUrl: "/own.webp" },
+      body: "내 메시지", createdAt: "2026-12-07T00:00:00.000Z" },
+    { id: "peer", senderId: "other", sender: { nickname: "상대 표시 이름", avatarUrl: "/peer.webp" },
+      body: "상대 메시지", createdAt: "2026-12-07T00:01:00.000Z" },
+  ], nextCursor: null });
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await screen.findByText("내 메시지");
+  expect(screen.queryByText("내 표시 이름")).toBeNull();
+  expect(document.querySelector('img[src="/own.webp"]')).toBeNull();
+  expect(screen.getByText("상대 표시 이름")).toBeTruthy();
+  expect(document.querySelector('img[src="/peer.webp"]')).toBeTruthy();
+  expect(screen.getByText("내 메시지").closest("article").querySelector("time")).toBeTruthy();
+});
+
 test("real bubbles render inline code and fenced blocks alongside the sender's profile photo", async () => {
   const api = client();
   api.listMessages.mockResolvedValue({ items: [{ id: "formatted", senderId: "other",
@@ -163,7 +287,7 @@ test("real bubbles render inline code and fenced blocks alongside the sender's p
     body: "Use `npm.cmd`\n```js\nconst text = '<script>safe</script>';\n```", createdAt: "2026-12-07T00:00:00.000Z" }], nextCursor: null });
   render(<ChatWidget client={api} />);
   fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
-  fireEvent.click(await screen.findByRole("button", { name: /지원자/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
   expect(await screen.findByText("npm.cmd")).toHaveProperty("tagName", "CODE");
   expect(document.querySelector("pre code").textContent).toContain("<script>safe</script>");
   expect(document.querySelector("script")).toBeNull();

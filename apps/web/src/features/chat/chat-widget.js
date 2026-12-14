@@ -13,7 +13,13 @@ import MessageAttachments from "./message-attachments.jsx";
 import styles from "./chat-widget.module.css";
 
 function merge(previous, incoming) {
-  return [...new Map([...previous, ...incoming].map((item) => [item.id, item])).values()]
+  const known = new Map(previous.map((item) => [item.id, item]));
+  for (const item of incoming) {
+    const old = known.get(item.id);
+    known.set(item.id, { ...item, ...(old?.readByMe ? { readByMe: true } : {}),
+      ...(old?.deliveryState === "read" ? { deliveryState: "read", unreadCount: 0 } : {}) });
+  }
+  return [...known.values()]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 const chatId = (chat) => chat?.kind === "inquiry" ? chat.inquiryChatId : chat?.applicationId;
@@ -36,6 +42,9 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
   const [draft, setDraft] = useState(""), [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(null), [readOnly, setReadOnly] = useState(false);
   const [files, setFiles] = useState([]), [uploading, setUploading] = useState(false);
+  const [menu, setMenu] = useState(null), [leaveTarget, setLeaveTarget] = useState(null);
+  const [changingChat, setChangingChat] = useState(false), [closed, setClosed] = useState(null);
+  const menuRef = useRef(null), menuReturn = useRef(null), confirmRef = useRef(null);
   const fileDrafts = useRef({}), uploadingFile = useRef(false);
   const userId = user?.id;
   const button = useRef(null), panel = useRef(null), scroller = useRef(null);
@@ -45,6 +54,22 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
   const viewing = useRef(null);
   const opening = useRef(0), returnFocus = useRef(null);
   const messageSync = useRef(null);
+  useEffect(() => {
+    if (!menu) return;
+    menuRef.current?.querySelector("button")?.focus();
+    const dismiss = (event) => {
+      if (!menuRef.current?.contains(event.target) && !menuReturn.current?.contains(event.target)) setMenu(null);
+    };
+    const key = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault(); event.stopPropagation(); setMenu(null); menuReturn.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", key, true); };
+  }, [menu]);
+  useEffect(() => { if (leaveTarget) confirmRef.current?.querySelector("button")?.focus(); }, [leaveTarget]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     viewing.current = selected ? chatKey(selected) : null;
@@ -61,6 +86,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         const current = await client.currentUser();
         if (cancelled) return;
         if (sessionUser.current !== current.id) {
+          setMenu(null); setLeaveTarget(null);
           setChats([]); setMessages([]); setSelected(null); setDraft(""); setFailed(null);
           drafts.current = {}; pending.current = {}; lastRead.current = {}; fileDrafts.current = {}; setFiles([]);
           setLoading(true);
@@ -72,6 +98,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
       } catch (e) {
         if (cancelled) return;
         if (e.status === 401) {
+          setMenu(null); setLeaveTarget(null);
           setError("");
           setUser(null); setChats([]); setMessages([]); setSelected(null); setUnread(null);
           drafts.current = {}; lastRead.current = {}; setDraft(""); setFailed(null);
@@ -111,10 +138,12 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
     if (!open || !userId) return;
     let cancelled = false;
     if (!selected) {
-      client.listChats().then((result) => {
+      const loadList = () => client.listChats().then((result) => {
         if (!cancelled) { setChats(result.items); setChatCursor(result.nextCursor); }
       }).catch((e) => { if (!cancelled) setError(errorText(e)); })
         .finally(() => { if (!cancelled) setLoading(false); });
+      void loadList();
+      // Do not replace an expanded, paginated list during a poll.
       return () => { cancelled = true; };
     }
     const chat = selected;
@@ -129,6 +158,9 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         const result = initial ? await client.listMessages(chat)
           : await fetchMessageUpdates(client, chat, { anchorId, isCancelled: () => cancelled });
         if (cancelled || !result) return;
+        if (result.closedAt) {
+          setClosed({ at: result.closedAt, by: result.closedById }); setReadOnly(true);
+        }
         anchorId = initial ? result.items.at(-1)?.id ?? null : result.newestId;
         setMessages((old) => initial ? result.items : merge(old, result.items));
         if (initial && client.pendingAttachments && fileDrafts.current[chatKey(chat)] === undefined) {
@@ -144,7 +176,12 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         if (initial) requestAnimationFrame(() => {
           if (!cancelled && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
         });
-      } catch (e) { if (!cancelled) setError(errorText(e)); }
+      } catch (e) {
+        if (!cancelled) {
+          setError(errorText(e));
+          if (e.code === "CHAT_LEFT") setSelected(null);
+        }
+      }
       finally {
         fetching = false;
         if (messageSync.current === sync) messageSync.current = null;
@@ -164,11 +201,17 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         !document.hasFocus() || !el || el.scrollHeight - el.scrollTop - el.clientHeight > 8 ||
         lastRead.current[chatKey(app)] === latest.id) return;
     readBusy.current = true;
+    const actor = sessionUser.current;
     try {
-      await client.read(app, latest.id);
+      const receipt = await client.read(app, latest.id);
+      if (typeof receipt?.lastReadMessageId !== "string") throw new Error("읽음 저장 응답을 확인할 수 없습니다.");
+      if (!alive.current || sessionUser.current !== actor) return;
       lastRead.current[chatKey(app)] = latest.id;
+      if (chatKey(active.current) === chatKey(app)) setMessages((old) => old.map((message) =>
+        message.senderId !== actor && (message.createdAt.localeCompare(latest.createdAt) || message.id.localeCompare(latest.id)) <= 0
+          ? { ...message, readByMe: true } : message));
       await refreshUnread();
-    } catch (e) { if (alive.current && chatKey(active.current) === chatKey(app)) setError(`읽음 저장 실패: ${errorText(e)}`); }
+    } catch (e) { if (alive.current && sessionUser.current === actor && chatKey(active.current) === chatKey(app)) setError(`읽음 저장 실패: ${errorText(e)}`); }
     finally { readBusy.current = false; }
   }, [client, loading, messages, refreshUnread]);
   useEffect(() => {
@@ -181,7 +224,8 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
     opening.current += 1;
     const key = chatKey(chat);
     setSelected(chat); setMessages([]); setDraft(drafts.current[key] ?? "");
-    setFailed(pending.current[key] ?? null); setReadOnly(false); setError(""); setLoading(true);
+    setFailed(pending.current[key] ?? null); setReadOnly(Boolean(chat.closedAt)); setError(""); setLoading(true);
+    setClosed(chat.closedAt ? { at: chat.closedAt, by: chat.closedById } : null); setMenu(null);
     setFiles(fileDrafts.current[key] ?? []);
   }, []);
   useEffect(() => {
@@ -195,6 +239,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         const current = await client.currentUser();
         if (cancelled || request !== opening.current) return;
         if (sessionUser.current !== current.id) {
+          setMenu(null); setLeaveTarget(null);
           drafts.current = {}; pending.current = {}; lastRead.current = {}; fileDrafts.current = {}; setFiles([]);
           setChats([]); setMessages([]); setDraft(""); setFailed(null);
         }
@@ -220,6 +265,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
   function close() {
     opening.current += 1;
     setOpen(false);
+    setMenu(null); setLeaveTarget(null);
     (returnFocus.current?.isConnected ? returnFocus.current : button.current)?.focus();
     returnFocus.current = null;
   }
@@ -304,16 +350,53 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
     } catch (e) { if (alive.current) setError(errorText(e)); }
     finally { if (alive.current) setLoading(false); }
   }
+  function showMenu(event, chat, context = false) {
+    event.preventDefault();
+    menuReturn.current = event.currentTarget;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMenu({ chat, x: context && event.clientX ? event.clientX : rect.right - 180,
+      y: context && event.clientY ? event.clientY : rect.bottom });
+  }
+  async function changeChat(chat, leave) {
+    if (changingChat) return;
+    const actor = sessionUser.current;
+    setChangingChat(true); setError("");
+    try {
+      if (leave) await client.leaveChat(chat);
+      else await client.pinChat(chat, !chat.pinnedAt);
+      if (!alive.current || sessionUser.current !== actor) return;
+      setMenu(null); setLeaveTarget(null);
+      if (leave) {
+        const key = chatKey(chat);
+        delete drafts.current[key]; delete pending.current[key]; delete fileDrafts.current[key];
+        setChats((old) => old.filter((item) => chatKey(item) !== key));
+        if (viewing.current === key) { setSelected(null); setMessages([]); setFailed(null); setDraft(""); setFiles([]); }
+        panel.current?.focus();
+      }
+      const result = await client.listChats();
+      if (!alive.current || sessionUser.current !== actor) return;
+      setChats(result.items); setChatCursor(result.nextCursor);
+      await refreshUnread();
+      if (!leave) menuReturn.current?.focus();
+    } catch (e) { if (alive.current && sessionUser.current === actor) setError(errorText(e)); }
+    finally { if (alive.current) setChangingChat(false); }
+  }
   return <aside className={styles.widget} data-open={open} aria-label="PJOIN 채팅">
     {open && <section id="pjoin-chat" ref={panel} tabIndex={-1} role="dialog" aria-label="채팅" className={styles.panel}
-      onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+      onKeyDown={(e) => { if (e.key === "Escape" && !leaveTarget) close(); }}>
       <header className={styles.header}>
         {selected && <button type="button" aria-label="대화 목록으로" onClick={() => { setSelected(null); setError(""); setLoading(true); }}>←</button>}
         {selected && <ChatAvatar user={selected.participant} />}
         <div><strong>{selected ? selected.participant.nickname : "메시지"}</strong><p>{selected ? selected.project.title : "PJOIN · 지원 및 프로젝트 문의"}</p></div>
-        <button type="button" aria-label="채팅 닫기" onClick={close}>×</button>
+        {selected && <button type="button" aria-label="채팅방 메뉴" aria-haspopup="menu" aria-expanded={Boolean(menu)}
+          disabled={changingChat || sending || uploading} onClick={(event) => menu ? setMenu(null) : showMenu(event, selected)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+        </button>}
+        <button type="button" aria-label="채팅 닫기" onClick={close}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+        </button>
       </header>
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && !leaveTarget && <p className={styles.error} role="alert">{error}</p>}
       {!user ? <div className={styles.empty}>로그인 후 채팅을 이용해 주세요.<button onClick={async () => {
         try {
           const current = await client.currentUser();
@@ -324,18 +407,21 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
           sessionUser.current = current.id; setLoading(true); setUser(current); setError("");
         } catch (e) { setError(e.status === 401 ? "" : errorText(e)); }
       }}>로그인 상태 다시 확인</button></div> : selected ? <>
-        <p className={styles.application}>{selected.kind === "inquiry" ? "프로젝트 문의" : `지원 ID · ${selected.applicationId}`}</p>
+        {closed && <p className={styles.closedNotice} role="status">{closed.by === user.id ? "종료된 채팅방입니다." : "상대방이 채팅을 종료했습니다."} 이전 기록은 확인할 수 있습니다.</p>}
+        {selected.kind !== "inquiry" && <p className={styles.application}>지원 ID · {selected.applicationId}</p>}
         <div ref={scroller} className={styles.messages} onScroll={() => void markVisible()} aria-label="메시지 목록" aria-busy={loading}>
           {cursor && <button className={styles.more} onClick={older} disabled={loading}>이전 메시지 보기</button>}
           {!loading && !messages.length && <p className={styles.empty}>아직 메시지가 없습니다. 첫 인사를 건네보세요.</p>}
           {messages.map((m) => <article key={m.id} className={`${styles.message} ${m.senderId === user.id ? styles.mine : ""}`}>
-            <span className={styles.senderIdentity}><ChatAvatar user={m.sender} small />{m.sender.nickname}</span><div className={styles.bubble}>
+            {m.senderId !== user.id && <span className={styles.senderIdentity}><ChatAvatar user={m.sender} small />{m.sender.nickname}</span>}<div className={styles.bubble}>
               {renderMessage ? renderMessage(m) : <MessageBody body={m.body} />}
               <MessageAttachments files={m.attachments} chat={selected} client={client} />
             </div>
             <div className={styles.meta}>
+              {m.senderId === user.id
+                ? renderMessageStatus ? renderMessageStatus(m) : <MessageStatus state={m.deliveryState ?? "sent"} unreadCount={m.unreadCount} recipientCount={m.recipientCount} />
+                : <MessageStatus incoming state={m.readByMe === undefined ? "unknown" : m.readByMe ? "read" : "sent"} />}
               <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
-              {m.senderId === user.id && (renderMessageStatus ? renderMessageStatus(m) : <MessageStatus state={m.deliveryState ?? "sent"} unreadCount={m.unreadCount} recipientCount={m.recipientCount} />)}
             </div>
           </article>)}
         </div>
@@ -347,13 +433,50 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
           ComposerTools={ComposerTools} applicationId={selected.applicationId} />
       </> : <div className={styles.list} aria-busy={loading}>
         {!loading && !chats.length && <p className={styles.empty}>{error ? "대화 목록을 불러오지 못했습니다." : "아직 대화가 없습니다."}</p>}
-        {chats.map((chat) => <button key={chatKey(chat)} className={styles.chat} onClick={() => choose(chat)}>
+        {chats.map((chat) => <div className={styles.chatRow} key={chatKey(chat)}>
+          <button className={styles.chat} onClick={() => choose(chat)} onContextMenu={(event) => showMenu(event, chat, true)}
+            onKeyDown={(event) => { if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) showMenu(event, chat); }}>
           <ChatAvatar user={chat.participant} />
-          <span><strong>{chat.participant.nickname}</strong><small>{chat.project.title}</small><p>{chat.lastMessage?.body ?? "대화를 시작해 보세요"}</p></span>
+          <span><strong>{chat.participant.nickname}</strong>{chat.pinnedAt && <span className={styles.pin} aria-label="상단 고정됨">📌</span>}<small>{chat.project.title}</small><p>{chat.closedAt ? "종료된 채팅방" : chat.lastMessage?.body ?? "대화를 시작해 보세요"}</p></span>
           {chat.unreadCount > 0 && <span className={styles.badge} aria-label={`안 읽은 메시지 ${chat.unreadCount}개`}>{chat.unreadCount > 99 ? "99+" : chat.unreadCount}</span>}
-        </button>)}
+          </button>
+          <button className={styles.rowMenu} type="button" aria-label={`${chat.participant.nickname} 대화 메뉴`} aria-haspopup="menu"
+            onClick={(event) => showMenu(event, chat)}>⋮</button>
+        </div>)}
         {chatCursor && <button className={styles.more} disabled={loading} onClick={moreChats}>대화 더 보기</button>}
         {error && <button className={styles.more} onClick={() => { setOpen(false); requestAnimationFrame(() => setOpen(true)); }}>다시 시도</button>}
+      </div>}
+      {menu && <div ref={menuRef} role="menu" aria-label="채팅방 작업" className={styles.contextMenu}
+        style={{ left: `clamp(8px, ${menu.x}px, calc(100vw - 196px))`, top: `clamp(8px, ${menu.y}px, calc(100dvh - 110px))` }}
+        onKeyDown={(event) => {
+          const buttons = [...menuRef.current.querySelectorAll("button")];
+          const index = buttons.indexOf(document.activeElement);
+          if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+            event.preventDefault();
+            buttons[event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+          }
+          if (event.key === "Tab") setMenu(null);
+        }}>
+        {!selected && <button role="menuitem" disabled={changingChat} onClick={() => changeChat(menu.chat, false)}>{menu.chat.pinnedAt ? "상단 고정 해제" : "상단 고정"}</button>}
+        <button role="menuitem" disabled={changingChat} onClick={() => { setLeaveTarget(menu.chat); setMenu(null); }}>채팅방 나가기</button>
+      </div>}
+      {leaveTarget && <div className={styles.confirmBackdrop}>
+        <div ref={confirmRef} role="alertdialog" aria-modal="true" aria-labelledby="chat-leave-title" aria-describedby="chat-leave-description" className={styles.confirm}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !changingChat) { event.stopPropagation(); setLeaveTarget(null); menuReturn.current?.focus(); }
+            if (event.key === "Tab") {
+              const buttons = [...confirmRef.current.querySelectorAll("button:not(:disabled)")];
+              event.preventDefault();
+              const index = buttons.indexOf(document.activeElement);
+              buttons[(index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+            }
+          }}>
+          <h3 id="chat-leave-title">채팅방에서 나갈까요?</h3>
+          <p id="chat-leave-description">내 목록에서 사라지며 다시 열 수 없습니다. 대화가 종료되어 상대방도 새 메시지를 보낼 수 없지만 이전 기록은 확인할 수 있습니다.</p>
+          {error && <p role="alert">{error}</p>}
+          <button disabled={changingChat} onClick={() => { setLeaveTarget(null); menuReturn.current?.focus(); }}>취소</button>
+          <button disabled={changingChat} onClick={() => changeChat(leaveTarget, true)}>{changingChat ? "처리 중…" : "나가기"}</button>
+        </div>
       </div>}
       {loading && <p className={styles.status} role="status">불러오는 중…</p>}
     </section>}

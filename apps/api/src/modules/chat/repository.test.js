@@ -8,6 +8,7 @@ test("receiver history remains readable when attachment Prisma support is not ye
   const actor = "10000000-0000-4000-8000-000000000002";
   const peer = "10000000-0000-4000-8000-000000000003";
   const db = { application: {}, applicationMessage: {}, applicationChatRead: {},
+    chatLifecycle: { findUnique: async () => null }, chatPreference: {},
     projectInquiryChat: { findUnique: async () => ({ id: chatId, requesterId: peer, participantId: actor,
       projectId: chatId, createdAt: new Date(), project: { title: "Project", lifecycleStatus: "active" } }) },
     projectInquiryChatRead: { findUnique: async () => null },

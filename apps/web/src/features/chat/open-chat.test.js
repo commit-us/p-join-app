@@ -4,6 +4,14 @@ import { listProjectChats, resolveSupportChat } from "./open-chat.js";
 const chat = (applicationId, projectId, participantId) => ({ applicationId,
   project: { id: projectId }, participant: { id: participantId } });
 
+test("application entry uses the authorized server resolution to continue a prior inquiry", async () => {
+  const inquiry = { kind: "inquiry", inquiryChatId: "prior-inquiry" };
+  const api = { resolveApplicationChat: vi.fn().mockResolvedValue(inquiry), listChats: vi.fn() };
+  expect(await resolveSupportChat(api, { applicationId: "application" })).toEqual(inquiry);
+  expect(api.resolveApplicationChat).toHaveBeenCalledWith("application");
+  expect(api.listChats).not.toHaveBeenCalled();
+});
+
 test("resolves the actual application across pages, scoped to both project and fixed peer", async () => {
   const target = chat("application-b", "project-b", "original-owner");
   const api = { listChats: vi.fn()

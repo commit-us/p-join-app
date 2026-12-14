@@ -11,6 +11,7 @@ model ProjectInquiryChat {
   messages   ProjectInquiryMessage[]
   attachments ChatAttachment[]
   chatReads  ProjectInquiryChatRead[]
+  chatLifecycle ChatLifecycle?
 
   // PostgreSQL truncated the explicitly named migration constraint to 63 bytes.
   @@unique([projectId, requesterId, participantId], map: "project_inquiry_chats_project_id_requester_id_participant_id_ke")
