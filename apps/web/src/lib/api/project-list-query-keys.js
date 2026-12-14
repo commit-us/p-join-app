@@ -1,5 +1,7 @@
+export const PROJECT_LIST_QUERY_KEY = ["projects"];
+
 export function projectListScopeKey(scope) {
-  return ["projects", scope];
+  return [...PROJECT_LIST_QUERY_KEY, scope];
 }
 
 export function projectListQueryKey(scope, { q, sort, recruitmentStatus }, technologyIds) {

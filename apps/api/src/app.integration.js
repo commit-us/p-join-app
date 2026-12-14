@@ -819,15 +819,37 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   assert.equal(closedAgain.status, 200);
   assert.equal(closedAgain.body.data.recruitmentClosedAt, closedAt);
   assert.equal((await closeEarly({ recruitmentTarget: 6 })).status, 409);
-  for (const sort of ["createdAt_desc", "likeCount_desc"]) {
-    const params = { q: emojiTitle, sort };
-    const open = await request(app).get("/api/projects").query({ ...params, recruitmentStatus: "open" });
-    assert.equal(open.status, 200);
-    assert.deepEqual(open.body.data.items, []);
-    const closed = await request(app).get("/api/projects").query({ ...params, recruitmentStatus: "closed" });
-    assert.equal(closed.status, 200);
-    assert.equal(closed.body.data.items[0].recruitmentClosedAt, closedAt);
+  async function assertPublicRecruitmentClosed(expectedClosedAt) {
+    const detail = await request(app).get(closedEarlyPath);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.recruitmentClosedAt, expectedClosedAt);
+    assert.equal(detail.body.data.recruitmentEndAt, "2099-12-31");
+    assert.equal(Object.hasOwn(detail.body.data, "recruitmentManuallyClosedAt"), false);
+
+    for (const sort of ["createdAt_desc", "likeCount_desc"]) {
+      const params = { q: emojiTitle, sort };
+      const all = await request(app).get("/api/projects").query(params);
+      assert.equal(all.status, 200);
+      assert.equal(all.body.data.items[0].recruitmentClosedAt, expectedClosedAt);
+      const open = await request(app).get("/api/projects").query({ ...params, recruitmentStatus: "open" });
+      assert.equal(open.status, 200);
+      assert.deepEqual(open.body.data.items, []);
+      const closed = await request(app).get("/api/projects").query({ ...params, recruitmentStatus: "closed" });
+      assert.equal(closed.status, 200);
+      assert.equal(closed.body.data.items[0].recruitmentClosedAt, expectedClosedAt);
+    }
   }
+
+  await assertPublicRecruitmentClosed(closedAt);
+  await prisma.project.update({
+    where: { id: emojiProject.body.data.id },
+    data: { recruitmentClosedAt: null, recruitmentManuallyClosedAt: new Date(closedAt) },
+  });
+  await assertPublicRecruitmentClosed(closedAt);
+  await prisma.project.update({
+    where: { id: emojiProject.body.data.id },
+    data: { recruitmentClosedAt: new Date(closedAt), recruitmentManuallyClosedAt: null },
+  });
   const closedTargetUpdate = await updateProjectFields({ recruitmentTarget: 6 });
   assert.equal(closedTargetUpdate.status, 409);
   assert.equal(closedTargetUpdate.body.error.code, "RECRUITMENT_CLOSED");

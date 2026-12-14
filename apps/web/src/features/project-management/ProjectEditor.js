@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { meParticipatingProjectsQueryKey } from "../../lib/api/project-list-query-keys";
+import { meParticipatingProjectsQueryKey, PROJECT_LIST_QUERY_KEY } from "../../lib/api/project-list-query-keys";
 import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
@@ -315,8 +315,12 @@ export default function ProjectEditor({ project }) {
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       if (project) {
         queryClient.setQueryData(["project-settings", user.id, project.id], (current) => ({ ...current, ...saved }));
-        if (recruitmentOnly) toast("모집을 마감했습니다.");
-        else setSavedOpen(true);
+        if (recruitmentOnly) {
+          void queryClient.invalidateQueries({ queryKey: PROJECT_LIST_QUERY_KEY });
+          toast("모집을 마감했습니다.");
+        } else {
+          setSavedOpen(true);
+        }
       } else {
         toast("프로젝트를 만들었습니다.");
         router.replace(myProjectPath(saved.id));
