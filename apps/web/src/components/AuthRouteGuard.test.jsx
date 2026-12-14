@@ -32,13 +32,17 @@ import AuthRouteGuard from "./AuthRouteGuard";
 import { AuthSessionCacheBridge } from "./auth-session";
 import QueryProvider from "../providers/QueryProvider";
 
-function renderGuard() {
-  return render(
+function protectedScreen() {
+  return (
     <QueryProvider>
       <AuthSessionCacheBridge />
       <AuthRouteGuard><p>private content</p></AuthRouteGuard>
-    </QueryProvider>,
+    </QueryProvider>
   );
+}
+
+function renderGuard() {
+  return render(protectedScreen());
 }
 
 beforeEach(() => {
@@ -88,6 +92,21 @@ describe("AuthRouteGuard", () => {
     expect(await screen.findByText("일시적으로 세션을 확인할 수 없습니다")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByText("private content")).toBeTruthy();
+  });
+
+  test("verifies the session before rendering a different protected page", async () => {
+    mocks.getCurrentUser.mockImplementation(async () => {
+      if (mocks.pathname === "/admin/project") throw new ApiClientError(503, "SERVICE_UNAVAILABLE", "unavailable");
+      return { data: { id: "user-1" } };
+    });
+    const view = renderGuard();
+    expect(await screen.findByText("private content")).toBeTruthy();
+
+    mocks.pathname = "/admin/project";
+    view.rerender(protectedScreen());
+    expect(screen.queryByText("private content")).toBeNull();
+    expect(await screen.findByText("일시적으로 세션을 확인할 수 없습니다")).toBeTruthy();
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
   });
 
   test("returns to the project list after another tab signs out", async () => {

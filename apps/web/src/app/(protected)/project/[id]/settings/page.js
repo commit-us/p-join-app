@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import ConfirmDialog from "../../../../../components/overlay/ConfirmDialog";
+import WorkspaceMembers from "../../../../../features/project-management/WorkspaceMembers";
+import styles from "../../../../../features/project-management/ProjectWorkspace.module.css";
 import { getMembershipSettings, updateMembership } from "../../../../../lib/auth/client.js";
 import { buildLoginHref } from "../../../../../lib/auth/navigation.js";
 
@@ -62,9 +64,25 @@ function MembershipSettings({ id }) {
     }
   }
 
+  async function refreshSettings() {
+    try {
+      const { data } = await getMembershipSettings(id);
+      setSettings(data);
+      setTargetId(current => data.candidates.some(({ id }) => id === current) ? current : "");
+    } catch (failure) {
+      setSettings(null);
+      setError(failure);
+    }
+  }
+
   return (
-    <main className="page">
-      <h1>멤버 설정</h1>
+    <main className={styles.workspace}>
+      <header className={styles.pageHeading}>
+        <h1>프로젝트 멤버 설정</h1>
+        {settings?.title && <p>{settings.title}</p>}
+      </header>
+      {settings && error?.status !== 401 && <WorkspaceMembers projectId={id} actorId={settings.actorId}
+        isOwner={settings.isOwner} onChanged={refreshSettings} />}
       {settings && error?.status !== 401 && (
         <form onSubmit={(event) => {
           event.preventDefault();
@@ -93,7 +111,7 @@ function MembershipSettings({ id }) {
         title={settings?.isOwner ? "소유권을 이전할까요?" : "프로젝트에서 나갈까요?"}
         description={settings?.isOwner
           ? `${target?.nickname} 님이 새 소유자가 됩니다. 이전 후에는 일반 멤버로 남습니다.`
-          : `${settings?.title}에서 나가면 프로젝트 내부 정보에 접근할 수 없습니다.`}
+          : `${settings?.title}에서 나가면 프로젝트 내부 정보에 접근할 수 없습니다. 기존 지원 기록은 보존됩니다.`}
         confirmLabel={operationLabel}
         onConfirm={confirmMembership}
         destructive

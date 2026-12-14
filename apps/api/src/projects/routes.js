@@ -15,8 +15,9 @@ import {
   updateOwnedProject,
 } from "./service.js";
 
-import { membershipSettings, changeMembership } from "./membership.js";
+import { membershipSettings, changeMembership, removeProjectMember } from "./membership.js";
 import { closeRecruitment } from "./recruitment.js";
+import { getProjectDashboard, getProjectMemberDetail, listProjectActivities, saveWeeklyGoals } from "./dashboard.js";
 
 function projectRoute(prisma, operation, status = 200) {
   return async (request, response) => {
@@ -69,6 +70,20 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
     (db, actorId, request) => getProjectOverview(db, actorId, request.params.projectId),
   ));
 
+  for (const path of ["/:projectId/dashboard", "/:projectId/activities", "/:projectId/weekly-goals"]) router.options(path, context);
+  router.get("/:projectId/dashboard", context, requireAuthentication, privateRead, projectRoute(prisma,
+    (db, actorId, request) => getProjectDashboard(db, actorId, request.params.projectId, storage),
+  ));
+  router.get("/:projectId/activities", context, requireAuthentication, privateRead, projectRoute(prisma,
+    (db, actorId, request) => listProjectActivities(db, actorId, request.params.projectId, request.query),
+  ));
+  router.get("/:projectId/members/:userId", context, requireAuthentication, privateRead, projectRoute(prisma,
+    (db, actorId, request) => getProjectMemberDetail(db, actorId, request.params.projectId, request.params.userId, request.query, storage),
+  ));
+  router.put("/:projectId/weekly-goals", context, requireAuthentication, requireCsrf, json(), privateRead, projectRoute(prisma,
+    (db, actorId, request) => saveWeeklyGoals(db, actorId, request.params.projectId, request.body),
+  ));
+
   router.get("/:projectId", publicContext, (_request, response, next) => {
     response.set("Cache-Control", "no-store");
     next();
@@ -102,6 +117,11 @@ export function createProjectsRouter(prisma, requireCsrf, context, storage) {
 
   router.delete("/:projectId/members/me", context, requireAuthentication, requireCsrf, projectRoute(prisma,
     (db, actorId, request) => changeMembership(db, actorId, request.params.projectId, { action: "leave" }),
+    204,
+  ));
+  router.options("/:projectId/members/:userId", context);
+  router.delete("/:projectId/members/:userId", context, requireAuthentication, requireCsrf, projectRoute(prisma,
+    (db, actorId, request) => removeProjectMember(db, actorId, request.params.projectId, request.params.userId),
     204,
   ));
 

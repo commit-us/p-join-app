@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock("../../../../../lib/auth/client.js", () => mocks);
+vi.mock("../../../../../features/project-management/WorkspaceMembers", () => ({ default: () => null }));
 
 import Page from "./page";
 

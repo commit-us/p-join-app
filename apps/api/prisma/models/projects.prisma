@@ -25,6 +25,7 @@ model Project {
   lifecycleStatus      ProjectLifecycleStatus @map("lifecycle_status")
   projectTechStacks    ProjectTechStack[]
   projectMembers       ProjectMember[]
+  projectMemberRemovals ProjectMemberRemoval[]
   applications         Application[]
   inquiryChats         ProjectInquiryChat[]
   weeklyGoals          Json?                  @map("weekly_goals") @db.JsonB

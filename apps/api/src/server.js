@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import { createGitHubClient } from "./github/client.js";
 import { startFeaturedRepositorySync } from "./github/repositories.js";
 import { prisma } from "./db/client.js";
+import { startNotificationCleanup } from "./modules/notifications/cleanup.js";
 import { createAvatarFilesRouter, localAvatarConfiguration, LocalAvatarStorage } from "./storage/local.js";
 
 const port = Number(process.env.API_PORT ?? 4000);
@@ -15,6 +16,7 @@ const app = createApp({ prisma, storage, github, publicUploads: createAvatarFile
 
 app.listen(port, () => {
   startFeaturedRepositorySync(prisma, github);
+  startNotificationCleanup(prisma);
   console.log(`P Join API listening on http://localhost:${port}`);
 });
 

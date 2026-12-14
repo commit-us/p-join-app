@@ -1,0 +1,22 @@
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientId String    @map("recipient_id") @db.Uuid
+  actorId     String?   @map("actor_id") @db.Uuid
+  eventId     String    @map("event_id")
+  type        String
+  message     String    @db.Text
+  targetUrl   String    @map("target_url")
+  targetType  String    @map("target_type")
+  targetId    String?   @map("target_id") @db.Uuid
+  readAt      DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+
+  recipient User  @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, recipientId])
+  @@index([recipientId, readAt, createdAt])
+  @@index([expiresAt])
+  @@map("notifications")
+}

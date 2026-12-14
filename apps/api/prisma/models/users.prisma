@@ -39,6 +39,10 @@ model User {
   receivedProjectInquiryChats ProjectInquiryChat[] @relation("ProjectInquiryParticipant")
   sentProjectInquiryMessages ProjectInquiryMessage[]
   projectInquiryChatReads ProjectInquiryChatRead[]
+  notificationsReceived Notification[] @relation("NotificationRecipient")
+  notificationsTriggered Notification[] @relation("NotificationActor")
+  projectRemovals ProjectMemberRemoval[] @relation("ProjectRemovedMember")
+  projectRemovalsHandled ProjectMemberRemoval[] @relation("ProjectRemovalActor")
   likes              Like[]
   bookmarks          Bookmark[]
 

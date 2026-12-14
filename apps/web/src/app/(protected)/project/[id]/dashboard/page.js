@@ -1,3 +1,6 @@
-export default function Page() {
-  return <main className="page"><h1>프로젝트 대시보드</h1></main>;
+import WorkspaceDashboard from "../../../../../features/project-management/WorkspaceDashboard";
+
+export default async function Page({ params }) {
+  const { id } = await params;
+  return <WorkspaceDashboard key={id} projectId={id} />;
 }

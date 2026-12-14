@@ -117,21 +117,22 @@ function inputErrors(values, baseline) {
   return errors;
 }
 
-function ProjectDateInput({ field, label, value, error, disabled, onChange }) {
+function ProjectDateInput({ field, label, caption, value, error, disabled, onChange }) {
   return (
-    <label className={styles.date}>
-      {!value && <span className={styles.datePlaceholder} aria-hidden="true">{label}</span>}
-      <input
-        type="date"
-        name={field}
-        aria-label={label}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? "project-period-error" : undefined}
-        data-empty={!value}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(field, event.target.value)}
-      />
+    <label className={styles.dateField}>
+      <span>{caption}</span>
+      <span className={styles.date}>
+        <input
+          type="date"
+          name={field}
+          aria-label={label}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "project-period-error" : undefined}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(field, event.target.value)}
+        />
+      </span>
     </label>
   );
 }
@@ -141,44 +142,24 @@ function ProjectPeriods({
 }) {
   const today = seoulDate.format(new Date());
   return (
-    <section className={styles.recruitmentSettings} id="recruitment">
+    <section className={`${styles.panel} ${styles.recruitmentSettings}`} id="recruitment" aria-labelledby="project-recruitment-heading">
       <div className={styles.field}>
-        <h2>프로젝트 기간</h2>
+        <h2 id="project-recruitment-heading">모집 기간</h2>
         <div className={styles.dateRow}>
-          <ProjectDateInput
-            field="projectStartAt"
-            label="프로젝트 시작일"
-            value={values.projectStartAt}
-            disabled={pending}
-            onChange={update}
-          />
-          <span aria-hidden="true">~</span>
-          <ProjectDateInput
-            field="projectEndAt"
-            label="프로젝트 마감일"
-            value={values.projectEndAt}
-            error={error}
-            disabled={pending}
-            onChange={update}
-          />
-        </div>
-        {error && <p id="project-period-error" className={styles.error} role="alert">{error}</p>}
-      </div>
-      {recruitmentTarget}
-      <div className={styles.field}>
-        <h2>모집 기간</h2>
-        <div className={styles.dateRow}>
-          <input
-            className={`${styles.control} ${styles.fixedDate}`}
-            aria-label="모집 시작일"
-            value={`${today.replaceAll("-", ". ")}. (오늘)`}
-            disabled
-            readOnly
-          />
-          <span aria-hidden="true">~</span>
+          <label className={styles.dateField}>
+            <span>시작일</span>
+            <input
+              className={`${styles.control} ${styles.fixedDate}`}
+              aria-label="모집 시작일"
+              value={`${today.replaceAll("-", ". ")}. (오늘)`}
+              disabled
+              readOnly
+            />
+          </label>
           <ProjectDateInput
             field="recruitmentEndAt"
             label="모집 마감일"
+            caption="마감일"
             value={values.recruitmentEndAt}
             disabled={pending}
             onChange={update}
@@ -190,15 +171,41 @@ function ProjectPeriods({
           </p>
         )}
       </div>
-      <button
-        className={`${styles.button} ${styles.primary} ${styles.closeRecruitment}`}
-        type="button"
-        disabled={pending || recruitmentClosed}
-        onClick={onCloseRecruitment}
-      >
-        지금 마감하기
-      </button>
-      <Link className={styles.button} href={applicantsPath(projectId)}>지원자 보러가기</Link>
+      {recruitmentTarget}
+      <div className={styles.recruitmentActions}>
+        <Link className={styles.button} href={applicantsPath(projectId)}>지원자 보러가기</Link>
+        <button
+          className={styles.button}
+          type="button"
+          disabled={pending || recruitmentClosed}
+          onClick={onCloseRecruitment}
+        >
+          지금 마감하기
+        </button>
+      </div>
+      <div className={styles.field}>
+        <h2>프로젝트 기간</h2>
+        <div className={styles.dateRow}>
+          <ProjectDateInput
+            field="projectStartAt"
+            label="프로젝트 시작일"
+            caption="시작일"
+            value={values.projectStartAt}
+            disabled={pending}
+            onChange={update}
+          />
+          <ProjectDateInput
+            field="projectEndAt"
+            label="프로젝트 마감일"
+            caption="마감일"
+            value={values.projectEndAt}
+            error={error}
+            disabled={pending}
+            onChange={update}
+          />
+        </div>
+        {error && <p id="project-period-error" className={styles.error} role="alert">{error}</p>}
+      </div>
     </section>
   );
 }
@@ -441,7 +448,10 @@ export default function ProjectEditor({ project }) {
               {descriptionError && <p id="project-description-error" className={styles.error} role="alert">{descriptionError}</p>}
             </div>
             {editing && techStacks}
-            {editing && (
+            {submitError && !techStackError && <p className={styles.error} role="alert">{submitError.message}</p>}
+          </section>
+          {editing ? (
+            <aside className={styles.settingsAside}>
               <ProjectPeriods
                 projectId={project.id}
                 values={values}
@@ -453,11 +463,6 @@ export default function ProjectEditor({ project }) {
                 recruitmentClosed={recruitmentClosed}
                 recruitmentClosedAt={recruitmentClosedAt}
               />
-            )}
-            {submitError && !techStackError && <p className={styles.error} role="alert">{submitError.message}</p>}
-          </section>
-          {editing ? (
-            <aside className={styles.settingsAside}>
               <CollaborationSpace
                 links={values.collaborationLinks}
                 onChange={(links) => update("collaborationLinks", links)}
@@ -487,19 +492,23 @@ export default function ProjectEditor({ project }) {
             </section>
           )}
           {editing && (
-            <div className={styles.settingsActions}>
-              <Link href={myProjectPath(project.id)}>내 프로젝트</Link>
-              {touched.submitted && firstError && <p className={styles.error} role="alert">{firstError}</p>}
-              {saveButton}
-              <button
-                className={`${styles.button} ${styles.deleteButton}`}
-                type="button"
-                disabled={pending}
-                onClick={() => setDeleteOpen(true)}
-              >
-                프로젝트 삭제
-              </button>
-            </div>
+            <>
+              <div className={`${styles.panel} ${styles.settingsSave}`}>
+                {touched.submitted && firstError && <p className={styles.error} role="alert">{firstError}</p>}
+                {saveButton}
+              </div>
+              <div className={styles.settingsActions}>
+                <Link href={myProjectPath(project.id)}>내 프로젝트</Link>
+                <button
+                  className={`${styles.button} ${styles.deleteButton}`}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  프로젝트 삭제
+                </button>
+              </div>
+            </>
           )}
         </div>
         {!editing && <div className={styles.createActions}>{saveButton}</div>}

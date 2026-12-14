@@ -41,7 +41,10 @@ function Overview({ project, viewerId }) {
                 <span>생성 {dateLabel(project.createdAt)}</span>
               </div>
             </div>
-            {isOwner && <Link className={styles.button} href={settings}>프로젝트 설정</Link>}
+            <div className={styles.actions}>
+              <Link className={styles.button} href={`/project/${project.id}/dashboard`}>프로젝트 대시보드</Link>
+              {isOwner && <Link className={styles.button} href={settings}>프로젝트 설정</Link>}
+            </div>
           </div>
           <p className={`${styles.muted} ${styles.projectCopy}`}>{project.description}</p>
           {project.detailDescription && (

@@ -166,9 +166,9 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               throw new ApiError(409, "CHAT_READ_ONLY", "종료된 프로젝트에는 새 문의를 시작할 수 없습니다.");
             }
             const isOwner = project.ownerId === participantId;
-            const member = isOwner || Boolean(await db.projectMember.findUnique({
+            const member = isOwner || (requesterId === project.ownerId && Boolean(await db.projectMember.findUnique({
               where: { projectId_userId: { projectId, userId: participantId } }, select: { userId: true },
-            }));
+            })));
             const peer = member ? await db.user.findUnique({ where: { id: participantId }, select: { status: true } }) : null;
             if (!member || peer?.status !== "ACTIVE") {
               throw ApiError.fromCode("FORBIDDEN", "프로젝트 참여자에게만 문의할 수 있습니다.");
