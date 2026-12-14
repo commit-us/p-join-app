@@ -13,12 +13,6 @@ import { AUTH_SESSION_QUERY_KEY } from "../../../../lib/auth/queries";
 import { buildLoginHref } from "../../../../lib/auth/navigation";
 import styles from "../ProjectDetail.module.css";
 
-const blockedLabels = {
-  closed: "모집이 마감됐어요",
-  stopped: "중단된 프로젝트예요",
-  completed: "완료된 프로젝트예요",
-};
-
 function selectApplySession({ user, expired }) {
   return { user: user ? { userId: user.userId ?? user.id } : null, expired };
 }
@@ -54,7 +48,7 @@ function ApplicationAction({ projectId, projectTitle, ownerId, recruitmentBlocke
     enabled: false,
   });
   const application = isAuthenticated ? myState.data?.myApplication : undefined;
-  const recruitmentLabel = blockedLabels[recruitmentBlockedReason] ?? (!ownerId ? "지원할 수 없어요" : undefined);
+  const recruitmentLabel = recruitmentBlockedReason ? "모집이 마감됐어요" : (!ownerId ? "지원할 수 없어요" : undefined);
 
   function isCurrentSession(sessionUser) {
     return queryClient.getQueryData(AUTH_SESSION_QUERY_KEY)?.user === sessionUser;

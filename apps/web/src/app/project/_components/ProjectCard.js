@@ -6,10 +6,6 @@ import styles from "./ProjectCard.module.css";
 
 const VISIBLE_TECH_STACK_LIMIT = 2;
 const likeCountFormat = new Intl.NumberFormat("ko-KR");
-const ENDED_PROJECT_LABELS = {
-  completed: "프로젝트 완료",
-  stopped: "프로젝트 중단",
-};
 
 function ProjectTechnology({ officialLogoUrl, name }) {
   return (
@@ -34,7 +30,7 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
   const open = lifecycleStatus === "active" && !recruitmentClosedAt && (remaining === null || remaining >= 0);
   const status = open
     ? (remaining === null ? "상시 모집" : "모집 중")
-    : (ENDED_PROJECT_LABELS[lifecycleStatus] ?? "모집 마감");
+    : "모집 마감";
   const deadline = open && remaining !== null
     ? (remaining === 0 ? "오늘 마감" : `D-${remaining}`)
     : null;

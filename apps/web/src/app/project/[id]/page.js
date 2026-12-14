@@ -16,13 +16,7 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
 });
 
 function getRecruitment({ lifecycleStatus, recruitmentEndAt, recruitmentClosedAt }) {
-  if (lifecycleStatus === "completed") {
-    return { label: "프로젝트 완료", blockedReason: "completed" };
-  }
-  if (lifecycleStatus === "stopped") {
-    return { label: "프로젝트 중단", blockedReason: "stopped" };
-  }
-  if (recruitmentClosedAt) {
+  if (lifecycleStatus === "completed" || lifecycleStatus === "stopped" || recruitmentClosedAt) {
     return { label: "모집 마감", blockedReason: "closed" };
   }
   if (!recruitmentEndAt) return { label: "상시 모집" };
