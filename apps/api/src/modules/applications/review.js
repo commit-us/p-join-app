@@ -18,6 +18,7 @@ async function getProject(db, projectId, ownerId) {
   if (!isUuid(projectId)) throw ApiError.fromCode("INVALID_PROJECT_ID");
   const project = await db.project.findUnique({ where: { id: projectId }, select: {
     id: true, ownerId: true, title: true, lifecycleStatus: true, recruitmentTarget: true,
+    recruitmentClosedAt: true, recruitmentManuallyClosedAt: true,
   } });
   if (!project) throw ApiError.fromCode("PROJECT_NOT_FOUND");
   if (ownerId && ownerId !== project.ownerId) throw ApiError.fromCode("FORBIDDEN");
@@ -166,12 +167,21 @@ export function decideApplication(db, actorId, projectId, id, input) {
       const actor = await tx.user.findUnique({ where: { id: application.applicantId }, select: { status: true } });
       const where = { projectId: project.id, userId: application.applicantId };
       const member = await tx.projectMember.findUnique({ where: { projectId_userId: where } });
-      if (actor?.status !== "ACTIVE" ||
-          (!member && project.recruitmentTarget !== null &&
-            await tx.projectMember.count({ where: { projectId: project.id } }) >= project.recruitmentTarget)) {
+      if (actor?.status !== "ACTIVE") {
         throw new ApiError(409, "APPLICATION_CLOSED", "현재 이 지원자를 멤버로 승인할 수 없습니다.");
       }
-      if (!member) await tx.projectMember.create({ data: { ...where, joinedAt: now } });
+      if (!member) {
+        const target = project.recruitmentTarget;
+        const memberCount = target === null ? null : await tx.projectMember.count({ where: { projectId: project.id } });
+        if (memberCount !== null && memberCount >= target) {
+          throw new ApiError(409, "APPLICATION_CLOSED", "현재 이 지원자를 멤버로 승인할 수 없습니다.");
+        }
+        await tx.projectMember.create({ data: { ...where, joinedAt: now } });
+        if (memberCount !== null && memberCount + 1 === target &&
+            !project.recruitmentClosedAt && !project.recruitmentManuallyClosedAt) {
+          await tx.project.update({ where: { id: project.id }, data: { recruitmentClosedAt: now } });
+        }
+      }
     }
     const updated = await tx.application.update({ where: { id: application.id }, data: { status, handledById: actorId, handledAt: now } });
     await notifyApplicationEvent(tx, updated, project, actorId, status, now);

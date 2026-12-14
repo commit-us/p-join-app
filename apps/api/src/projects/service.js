@@ -311,19 +311,18 @@ export async function getPublicProject(prisma, projectId, storage) {
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.findUnique({
       where: { id },
-      select: { ...PUBLIC_PROJECT_FIELDS, recruitmentTarget: true },
+      select: {
+        ...PUBLIC_PROJECT_FIELDS,
+        recruitmentTarget: true,
+        _count: { select: { ...PUBLIC_PROJECT_FIELDS._count.select, projectMembers: true } },
+      },
     });
     if (!project) fail("PROJECT_NOT_FOUND");
-    const [owner, currentRecruitmentCount] = await Promise.all([
-      tx.user.findUnique({
-        where: { id: project.ownerId },
-        select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
-      }),
-      tx.projectMember.count({
-        where: { projectId: id, userId: { not: project.ownerId }, user: { status: "ACTIVE" } },
-      }),
-    ]);
-    return { ...publicProjectResult(project, owner, storage), currentRecruitmentCount };
+    const owner = await tx.user.findUnique({
+      where: { id: project.ownerId },
+      select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
+    });
+    return { ...publicProjectResult(project, owner, storage), currentRecruitmentCount: project._count.projectMembers };
   }, { isolationLevel: "RepeatableRead" });
 }
 

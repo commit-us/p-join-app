@@ -567,7 +567,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
     assert.equal(owned.body.data.items[0].recruitmentTarget, target);
     const detail = await request(app).get(projectPath);
     assert.equal(detail.status, 200);
-    assert.equal(detail.body.data.currentRecruitmentCount, 0);
+    assert.equal(detail.body.data.currentRecruitmentCount, 1);
     assert.equal(detail.body.data.recruitmentTarget, target);
   }
   assert.deepEqual(project.body.data.collaborationLinks, []);
@@ -631,14 +631,14 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   await prisma.projectMember.create({ data: { ...recruitedMembership, joinedAt: new Date() } });
   const recruitedDetail = await request(app).get(projectPath);
   assert.equal(recruitedDetail.status, 200);
-  assert.equal(recruitedDetail.body.data.currentRecruitmentCount, 1);
+  assert.equal(recruitedDetail.body.data.currentRecruitmentCount, 2);
   await prisma.user.update({
     where: { id: recruitedMembership.userId },
     data: { status: "WITHDRAWN" },
   });
   const withdrawnMemberDetail = await request(app).get(projectPath);
   assert.equal(withdrawnMemberDetail.status, 200);
-  assert.equal(withdrawnMemberDetail.body.data.currentRecruitmentCount, 0);
+  assert.equal(withdrawnMemberDetail.body.data.currentRecruitmentCount, 2);
   await prisma.user.update({
     where: { id: recruitedMembership.userId },
     data: { status: "ACTIVE" },
@@ -646,7 +646,7 @@ test("PostgreSQL supports field-level signup errors, mixed-case login, and concu
   await prisma.projectMember.delete({ where: { projectId_userId: recruitedMembership } });
   const formerMemberDetail = await request(app).get(projectPath);
   assert.equal(formerMemberDetail.status, 200);
-  assert.equal(formerMemberDetail.body.data.currentRecruitmentCount, 0);
+  assert.equal(formerMemberDetail.body.data.currentRecruitmentCount, 1);
   assert.equal((await request(app).get("/api/projects/me")).status, 401);
   assert.equal((await request(app).get("/api/projects/invalid")).body.error.code, "INVALID_PROJECT_ID");
   assert.equal((await request(app).get("/api/projects").query({ limit: 0 })).body.error.code, "INVALID_QUERY");
