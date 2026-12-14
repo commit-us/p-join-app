@@ -17,3 +17,9 @@ export const ME_PARTICIPATING_PROJECTS_QUERY_KEY = ["participating-projects", "m
 export function meParticipatingProjectsQueryKey(userId) {
   return [...ME_PARTICIPATING_PROJECTS_QUERY_KEY, userId];
 }
+
+export const ME_APPLICATIONS_QUERY_KEY = ["applications", "me"];
+
+export function meApplicationsQueryKey(userId) {
+  return [...ME_APPLICATIONS_QUERY_KEY, userId];
+}

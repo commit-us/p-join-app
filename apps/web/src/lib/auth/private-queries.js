@@ -1,7 +1,9 @@
 import { ME_BOOKMARKS_QUERY_KEY, meBookmarksQueryKey } from "../api/bookmark-cache.js";
 import { projectMyStateScopeKey } from "../api/projects.js";
 import {
+  ME_APPLICATIONS_QUERY_KEY,
   ME_PARTICIPATING_PROJECTS_QUERY_KEY,
+  meApplicationsQueryKey,
   meParticipatingProjectsQueryKey,
   projectListScopeKey,
 } from "../api/project-list-query-keys.js";
@@ -20,6 +22,9 @@ export async function clearPrivateQueries(queryClient, userId) {
     userId
       ? { queryKey: meParticipatingProjectsQueryKey(userId), exact: true }
       : { queryKey: ME_PARTICIPATING_PROJECTS_QUERY_KEY },
+    userId
+      ? { queryKey: meApplicationsQueryKey(userId), exact: true }
+      : { queryKey: ME_APPLICATIONS_QUERY_KEY },
     { queryKey: projectMyStateScopeKey(userId) },
     { queryKey: projectListScopeKey(scope) },
     // A failed session check can still leave credentials on list requests.

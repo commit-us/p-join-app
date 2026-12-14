@@ -1,0 +1,15 @@
+@baseUrl = http://localhost:4000
+
+# bookmarks.http에서 로그인한 같은 HTTP 클라이언트로 실행합니다.
+
+### 내 지원 내역 조회 · 200
+# data.items, data.total, data.page=1, data.size=6을 확인합니다.
+# 각 항목의 status는 pending, rejected, cancelled 중 하나입니다.
+GET {{baseUrl}}/api/me/applications?page=1&size=6&status=pending&status=rejected&status=cancelled
+
+### 내 지원 내역 다음 페이지 조회 · 200
+GET {{baseUrl}}/api/me/applications?page=2&size=6&status=pending&status=rejected&status=cancelled
+
+### 미로그인 내 지원 내역 조회 · 401 UNAUTHENTICATED
+# 로그인 쿠키를 지운 뒤 실행합니다.
+GET {{baseUrl}}/api/me/applications?page=1&size=6

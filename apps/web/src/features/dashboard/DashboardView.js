@@ -1,10 +1,15 @@
 import Link from "next/link";
+import ApplicationsPanel from "./ApplicationsPanel";
 import BookmarkPanel from "./BookmarkPanel";
 import DashboardTabs from "./DashboardTabs";
 import ParticipatingPanel from "./ParticipatingPanel";
 import styles from "./UserDashboard.module.css";
 
-const listPanels = { participating: ParticipatingPanel, bookmarks: BookmarkPanel };
+const listPanels = {
+  participating: ParticipatingPanel,
+  applications: ApplicationsPanel,
+  bookmarks: BookmarkPanel,
+};
 
 const tabs = [
   {

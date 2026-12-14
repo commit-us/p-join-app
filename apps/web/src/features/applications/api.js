@@ -1,4 +1,4 @@
-import { apiRequest } from "../../lib/api/client.js";
+import { ApiClientError, apiRequest } from "../../lib/api/client.js";
 import { authenticatedMutation } from "../../lib/auth/client.js";
 
 const projectPath = projectId => `/api/projects/${encodeURIComponent(projectId)}`;
@@ -19,4 +19,20 @@ export const removeProjectMember = (projectId, userId) => authenticatedMutation(
 
 export function getProjectApplicants(projectId, filters, signal) {
   return read(`${applicationsPath(projectId)}?${new URLSearchParams(filters)}`, signal);
+}
+
+export async function getMyApplications({ page, size, signal }) {
+  const params = new URLSearchParams([
+    ["page", String(page)],
+    ["size", String(size)],
+    ["status", "pending"],
+    ["status", "rejected"],
+    ["status", "cancelled"],
+  ]);
+  const data = await read(`/api/me/applications?${params}`, signal);
+  if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.total) || data.total < 0 ||
+      data.page !== page || data.size !== size) {
+    throw new ApiClientError(200, "INVALID_RESPONSE", "지원한 프로젝트 목록 응답 형식이 올바르지 않습니다.");
+  }
+  return data;
 }
