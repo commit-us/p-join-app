@@ -1,12 +1,18 @@
 @baseUrl = http://localhost:4000
-@projectId = REPLACE_WITH_EXISTING_PROJECT_UUID
+@projectId = REPLACE_WITH_PROJECT_WITHOUT_APPLICATION_UUID
+@appliedProjectId = REPLACE_WITH_PROJECT_WITH_APPLICATION_UUID
 @missingProjectId = 00000000-0000-4000-8000-000000000001
 
 # bookmarks.http에서 로그인한 같은 HTTP 클라이언트로 실행합니다.
 
-### 프로젝트별 내 상태 조회 · 200
-# data.isLiked와 data.isBookmarked, Cache-Control: private, no-store를 확인합니다.
+### 프로젝트별 내 상태 조회 · 지원 이력 없음 · 200
+# data.isLiked, data.isBookmarked, data.myApplication=null과 Cache-Control: private, no-store를 확인합니다.
 GET {{baseUrl}}/api/projects/{{projectId}}/me
+
+### 프로젝트별 내 상태 조회 · 지원 이력 있음 · 200
+# 필요하면 applications.http에서 같은 계정으로 다른 모집 중 프로젝트에 먼저 지원합니다.
+# data.myApplication의 applicationId와 status가 해당 지원서의 값인지 확인합니다.
+GET {{baseUrl}}/api/projects/{{appliedProjectId}}/me
 
 # 오류 확인
 

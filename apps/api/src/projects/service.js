@@ -39,6 +39,7 @@ const OWNED_PROJECT_FIELDS = {
 
 const PUBLIC_PROJECT_FIELDS = {
   ...PROJECT_FIELDS,
+  recruitmentManuallyClosedAt: true,
   ownerId: true,
   _count: { select: { likes: true } },
   projectTechStacks: {
@@ -122,6 +123,7 @@ function recruitmentFilter(status, today) {
     return {
       lifecycleStatus: "active",
       recruitmentClosedAt: null,
+      recruitmentManuallyClosedAt: null,
       OR: [{ recruitmentEndDate: null }, { recruitmentEndDate: { gte: today } }],
     };
   }
@@ -130,6 +132,7 @@ function recruitmentFilter(status, today) {
       OR: [
         { lifecycleStatus: { in: ["completed", "stopped"] } },
         { recruitmentClosedAt: { not: null } },
+        { recruitmentManuallyClosedAt: { not: null } },
         { lifecycleStatus: "active", recruitmentEndDate: { lt: today } },
       ],
     };
@@ -161,10 +164,12 @@ async function findProjectsByLikes(prisma, { keyword, selectedIds, status, today
   const date = today.toISOString().slice(0, 10);
   if (status === "open") {
     filters.push(Prisma.sql`p.lifecycle_status = 'active' AND p.recruitment_closed_at IS NULL
+      AND p.recruitment_manually_closed_at IS NULL
       AND (p.recruitment_end_date IS NULL OR p.recruitment_end_date >= ${date}::date)`);
   }
   if (status === "closed") {
     filters.push(Prisma.sql`(p.lifecycle_status IN ('completed', 'stopped') OR p.recruitment_closed_at IS NOT NULL
+      OR p.recruitment_manually_closed_at IS NOT NULL
       OR (p.lifecycle_status = 'active' AND p.recruitment_end_date < ${date}::date))`);
   }
   const where = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, " AND ")}` : Prisma.empty;
@@ -197,10 +202,11 @@ async function findProjectsByLikes(prisma, { keyword, selectedIds, status, today
   }, { isolationLevel: "RepeatableRead" });
 }
 
-function publicProjectResult({ ownerId: _ownerId, _count, ...project }, owner, storage) {
+function publicProjectResult({ ownerId: _ownerId, _count, recruitmentManuallyClosedAt, ...project }, owner, storage) {
   const withdrawn = owner?.status === "WITHDRAWN";
   return {
     ...projectResult(project),
+    recruitmentClosedAt: project.recruitmentClosedAt ?? recruitmentManuallyClosedAt,
     owner: owner ? {
       userId: owner.id,
       nickname: withdrawn ? "탈퇴한 사용자" : owner.nickname,
@@ -305,19 +311,18 @@ export async function getPublicProject(prisma, projectId, storage) {
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.findUnique({
       where: { id },
-      select: { ...PUBLIC_PROJECT_FIELDS, recruitmentTarget: true },
+      select: {
+        ...PUBLIC_PROJECT_FIELDS,
+        recruitmentTarget: true,
+        _count: { select: { ...PUBLIC_PROJECT_FIELDS._count.select, projectMembers: true } },
+      },
     });
     if (!project) fail("PROJECT_NOT_FOUND");
-    const [owner, currentRecruitmentCount] = await Promise.all([
-      tx.user.findUnique({
-        where: { id: project.ownerId },
-        select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
-      }),
-      tx.projectMember.count({
-        where: { projectId: id, userId: { not: project.ownerId }, user: { status: "ACTIVE" } },
-      }),
-    ]);
-    return { ...publicProjectResult(project, owner, storage), currentRecruitmentCount };
+    const owner = await tx.user.findUnique({
+      where: { id: project.ownerId },
+      select: { ...PUBLIC_OWNER_FIELDS, bio: true, portfolioUrl: true, externalAccounts: featuredProfileSelect },
+    });
+    return { ...publicProjectResult(project, owner, storage), currentRecruitmentCount: project._count.projectMembers };
   }, { isolationLevel: "RepeatableRead" });
 }
 

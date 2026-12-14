@@ -11,6 +11,7 @@ export default function CancelApplicationDialog({ project, onClose, onConfirm })
       width={480}
       cancelLabel="돌아가기"
       confirmLabel="지원 취소"
+      destructive
       onOpenChange={onClose}
       onConfirm={onConfirm}
     />

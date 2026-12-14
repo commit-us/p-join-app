@@ -6,8 +6,7 @@ import { applicationConsentConfiguration } from "./config.js";
 const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const actor = id(1), projectId = id(2), owner = id(3), nextOwner = id(4);
 const input = { comment: "지원합니다", privacyConsent: true };
-// Explicit test policy, not a production consent/version/date decision.
-const policy = { consent: { text: "test-only submission consent", version: "test-only" }, readRecruitmentState: async () => ({ manuallyClosed: false, capacityReached: false }) };
+const policy = { readRecruitmentState: async () => ({ manuallyClosed: false, capacityReached: false }) };
 function fixture() {
   const state = { project: { id: projectId, ownerId: owner, lifecycleStatus: "active", recruitmentEndDate: new Date("2099-12-31Z") }, attempts: 0, writes: [] };
   const tx = { project: { findUnique: async ({ select }) => Object.fromEntries(Object.entries(state.project).filter(([key]) => select[key])) },
@@ -26,20 +25,17 @@ test("submission consent requires true; client timestamp, text and version canno
     await assert.rejects(createApplication(db, actor, projectId, { ...input, [field]: "spoofed" }, policy), { code: "INVALID_INPUT" });
   }
   const serverTime = new Date("2026-12-10T10:11:12.123Z");
-  const result = await createApplication(db, actor, projectId, input, policy, { now: () => serverTime });
+  await assert.rejects(createApplication(db, actor, projectId, { ...input, comment: " " }, policy), { code: "INVALID_INPUT" });
+  const result = await createApplication(db, actor, projectId, { ...input, comment: " 지원합니다 " }, policy, { now: () => serverTime });
+  assert.equal(result.comment, "지원합니다");
   assert.equal(result.privacyConsentAt, serverTime);
-  assert.equal(result.privacyConsentVersion, policy.consent.version);
+  assert.equal(result.privacyConsentVersion, "application-checkbox-v1");
   assert.equal(state.writes.length, 1);
 });
-test("server consent settings have no defaults and missing text/version rejects creation", async () => {
+test("optional consent text configuration requires both text and version", () => {
   assert.equal(applicationConsentConfiguration({}), undefined);
   assert.equal(applicationConsentConfiguration({ APPLICATION_PRIVACY_CONSENT_VERSION: "test" }), undefined);
   assert.deepEqual(applicationConsentConfiguration({ APPLICATION_PRIVACY_CONSENT_TEXT: " text ", APPLICATION_PRIVACY_CONSENT_VERSION: " test " }), { text: "text", version: "test" });
-  const { db, state } = fixture();
-  for (const consent of [{ text: "", version: "test" }, { text: "test" }]) {
-    await assert.rejects(createApplication(db, actor, projectId, input, { ...policy, consent }), { code: "SERVICE_UNAVAILABLE" });
-  }
-  assert.equal(state.writes.length, 0);
 });
 test("DATE deadline includes the whole Korean end date and closes at next midnight", async () => {
   for (const [time, closed] of [["2026-12-10T14:59:59.999Z", false], ["2026-12-10T15:00:00.000Z", true]]) {

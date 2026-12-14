@@ -1,5 +1,5 @@
 import { isCurrentReactionUser } from "./bookmark-cache.js";
-import { projectListLikesKey, projectListScopeKey } from "./project-list-query-keys.js";
+import { projectListScopeKey } from "./project-list-query-keys.js";
 import { projectLikeCountQueryKey, projectMyStateQueryKey } from "./projects.js";
 
 const pendingReactionUpdates = new WeakMap();
@@ -58,10 +58,6 @@ async function applyProjectReactionCache(queryClient, { id, reaction, scope }, r
       // The response updates one card, so preserve the list's freshness and error state.
       query.setState({ data: { ...data, pages } });
     }
-  }
-
-  if (reaction === "like") {
-    await queryClient.invalidateQueries({ queryKey: projectListLikesKey(scope) });
   }
 }
 

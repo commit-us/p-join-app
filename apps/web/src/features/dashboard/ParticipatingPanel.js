@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuthSession } from "../../components/auth-session";
 import { ApiClientError, apiRequest } from "../../lib/api/client";
 import { meParticipatingProjectsQueryKey } from "../../lib/api/project-list-query-keys";
+import ProjectDescriptionExcerpt from "../projects/ProjectDescriptionExcerpt";
 import DashboardCardStatus from "./DashboardCardStatus";
 import DashboardProjectList, { DASHBOARD_PAGE_SIZE, dashboardListQueryOptions, getDashboardNextCursor } from "./DashboardProjectList";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
@@ -27,7 +28,7 @@ function ParticipatingCard({ project, today }) {
     <article className={styles.card}>
       <div className={styles.cardContent}>
         <h2 className={styles.cardDescription}>{project.title}</h2>
-        <p className={styles.cardDescription}>{project.description}</p>
+        <ProjectDescriptionExcerpt className={styles.cardDescription}>{project.description}</ProjectDescriptionExcerpt>
         <p className={styles.recruitmentStatus}>{getRecruitmentLabel(project, today)}</p>
       </div>
       <div className={styles.cardFooter}>

@@ -1,10 +1,11 @@
 import { runSerializable } from "../../db/serializable.js";
 import { ApiError } from "../../errors.js";
 import { isUuid } from "../../projects/service.js";
-import { applicationConsentConfiguration } from "./config.js";
 
 const unavailable = () => ApiError.fromCode("SERVICE_UNAVAILABLE", "지원 생성 정책 또는 저장소가 준비되지 않았습니다.");
 const invalid = () => ApiError.fromCode("INVALID_INPUT", "지원 내용과 개인정보 동의 입력을 확인해 주세요.");
+// Version of the consent checkbox shown in the S02 application form.
+const APPLICATION_CONSENT_VERSION = "application-checkbox-v1";
 const koreaDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" });
 
 // Policy is a server-side dependency, never request data. Membership capacity
@@ -15,10 +16,7 @@ export async function createApplication(db, actorId, projectId, input, policy, {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some((key) => !["comment", "privacyConsent"].includes(key)) ||
       typeof input.comment !== "string" || !input.comment.trim() || input.privacyConsent !== true) throw invalid();
-  const consent = policy?.consent ?? applicationConsentConfiguration();
-  if (typeof consent?.text !== "string" || !consent.text.trim() ||
-      typeof consent?.version !== "string" || !consent.version.trim() ||
-      typeof policy?.readRecruitmentState !== "function") {
+  if (typeof policy?.readRecruitmentState !== "function") {
     throw unavailable();
   }
   try {
@@ -47,7 +45,7 @@ export async function createApplication(db, actorId, projectId, input, policy, {
       const application = await tx.application.create({ data: {
         projectId: project.id, applicantId: actorId.toLowerCase(), ownerParticipantId: project.ownerId,
         comment: input.comment.trim(), privacyConsentAt: submittedAt,
-        privacyConsentVersion: consent.version,
+        privacyConsentVersion: APPLICATION_CONSENT_VERSION,
       } });
       await policy.notify?.(tx, application, project, actorId.toLowerCase(), "received", submittedAt);
       return application;

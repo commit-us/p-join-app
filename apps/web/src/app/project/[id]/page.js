@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import ProjectDescription from "../../../features/projects/ProjectDescription";
 import { getPublicProject } from "../../../features/projects/public-project";
 import ApplyDialog from "./_components/ApplyDialog";
 import OwnerProfile from "./_components/OwnerProfile";
@@ -16,13 +17,7 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
 });
 
 function getRecruitment({ lifecycleStatus, recruitmentEndAt, recruitmentClosedAt }) {
-  if (lifecycleStatus === "completed") {
-    return { label: "프로젝트 완료", blockedReason: "completed" };
-  }
-  if (lifecycleStatus === "stopped") {
-    return { label: "프로젝트 중단", blockedReason: "stopped" };
-  }
-  if (recruitmentClosedAt) {
+  if (lifecycleStatus === "completed" || lifecycleStatus === "stopped" || recruitmentClosedAt) {
     return { label: "모집 마감", blockedReason: "closed" };
   }
   if (!recruitmentEndAt) return { label: "상시 모집" };
@@ -87,7 +82,7 @@ export default async function Page({ params }) {
                 <Image src="/ic-users.svg" width={18} height={18} alt="" unoptimized />
                 모집 인원
               </dt>
-              <dd title={`현재 인원 ${currentRecruitmentCount}명\n모집 인원 ${recruitmentTarget === null || recruitmentTarget === undefined ? "-" : `${recruitmentTarget}명`}`}>
+              <dd title="모집자를 포함한 인원입니다.">
                 {currentRecruitmentCount} / {recruitmentTarget ?? "-"} 명
               </dd>
             </dl>
@@ -101,7 +96,9 @@ export default async function Page({ params }) {
 
         <section className={styles.projectSection} aria-labelledby="project-introduction">
           <h2 id="project-introduction">프로젝트 소개</h2>
-          <p>{project.description}</p>
+          <ProjectDescription className={styles.projectCopy}>
+            {project.detailDescription ?? project.description}
+          </ProjectDescription>
         </section>
 
         <section className={styles.projectSection} aria-labelledby="project-tech-stacks">
