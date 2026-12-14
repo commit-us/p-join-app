@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import ProjectDescription from "../../../features/projects/ProjectDescription";
 import { getPublicProject } from "../../../features/projects/public-project";
 import ApplyDialog from "./_components/ApplyDialog";
 import OwnerProfile from "./_components/OwnerProfile";
@@ -95,7 +96,9 @@ export default async function Page({ params }) {
 
         <section className={styles.projectSection} aria-labelledby="project-introduction">
           <h2 id="project-introduction">프로젝트 소개</h2>
-          <p>{project.description}</p>
+          <ProjectDescription className={styles.projectCopy}>
+            {project.detailDescription ?? project.description}
+          </ProjectDescription>
         </section>
 
         <section className={styles.projectSection} aria-labelledby="project-tech-stacks">
