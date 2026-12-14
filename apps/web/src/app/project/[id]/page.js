@@ -87,7 +87,7 @@ export default async function Page({ params }) {
                 <Image src="/ic-users.svg" width={18} height={18} alt="" unoptimized />
                 모집 인원
               </dt>
-              <dd title={`현재 인원 ${currentRecruitmentCount}명\n모집 인원 ${recruitmentTarget == null ? "-" : `${recruitmentTarget}명`}`}>
+              <dd title={`현재 인원 ${currentRecruitmentCount}명\n모집 인원 ${recruitmentTarget === null || recruitmentTarget === undefined ? "-" : `${recruitmentTarget}명`}`}>
                 {currentRecruitmentCount} / {recruitmentTarget ?? "-"} 명
               </dd>
             </dl>

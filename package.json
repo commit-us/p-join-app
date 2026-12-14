@@ -12,6 +12,7 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
     "dev:web": "npm run dev --workspace=@pjoin/web",
     "dev:api": "npm run dev --workspace=@pjoin/api",
     "build": "npm run build --workspace=@pjoin/web",

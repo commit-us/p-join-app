@@ -18,7 +18,6 @@ export const PROJECT_FIELDS = {
   description: true,
   detailTitle: true,
   detailDescription: true,
-  coverImageUrl: true,
   lifecycleStatus: true,
   recruitmentEndDate: true,
   recruitmentClosedAt: true,
@@ -341,12 +340,13 @@ export async function getProjectOverview(prisma, actorId, projectId) {
   return { ...projectResult(fields), isOwner, memberCount: _count.projectMembers };
 }
 
-export async function listParticipatingProjects(prisma, actorId, { limit = "6", cursor, includeOwned }) {
+export async function listParticipatingProjects(prisma, actorId, { limit = "6", cursor, includeOwned, includeApproved }) {
   const userId = requireActor(actorId);
   if (typeof limit !== "string" || !/^\d{1,2}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50) {
     fail("INVALID_LIMIT", "limit은 1 이상 50 이하의 정수여야 합니다.");
   }
   if (includeOwned !== undefined && includeOwned !== "true") fail("INVALID_PAGINATION");
+  if (includeApproved !== undefined && includeApproved !== "true") fail("INVALID_PAGINATION");
   let after;
   if (cursor !== undefined) {
     try {
@@ -364,6 +364,7 @@ export async function listParticipatingProjects(prisma, actorId, { limit = "6", 
   const size = Number(limit);
   const fields = {
     title: true, description: true, lifecycleStatus: true, recruitmentEndDate: true, recruitmentClosedAt: true,
+    ...(includeApproved && { ownerId: true }),
   };
   const findMemberships = (db) => db.projectMember.findMany({
     where: {
@@ -378,11 +379,11 @@ export async function listParticipatingProjects(prisma, actorId, { limit = "6", 
     select: { projectId: true, joinedAt: true, project: { select: fields } },
   });
 
-  const projects = includeOwned === "true"
+  const projects = includeOwned || includeApproved
     ? await prisma.$transaction(async (tx) => {
       const memberships = await findMemberships(tx);
       // Legacy owners without membership rows use project creation time for sorting.
-      const owned = await tx.project.findMany({
+      const owned = includeOwned ? await tx.project.findMany({
         where: {
           ownerId: userId,
           projectMembers: { none: { userId } },
@@ -394,10 +395,23 @@ export async function listParticipatingProjects(prisma, actorId, { limit = "6", 
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: size + 1,
         select: { ...fields, id: true, createdAt: true },
-      });
+      }) : [];
+      const approved = includeApproved ? await tx.application.findMany({
+        where: {
+          applicantId: userId, status: "approved",
+          project: { projectMembers: { none: { userId } }, ...(includeOwned && { ownerId: { not: userId } }) },
+          ...(after && { OR: [
+            { updatedAt: { lt: after.joinedAt } },
+            { updatedAt: after.joinedAt, projectId: { lt: after.projectId } },
+          ] }),
+        },
+        orderBy: [{ updatedAt: "desc" }, { projectId: "desc" }], take: size + 1,
+        select: { projectId: true, updatedAt: true, project: { select: fields } },
+      }) : [];
       return [
         ...memberships,
         ...owned.map(({ id: projectId, createdAt: joinedAt, ...project }) => ({ projectId, joinedAt, project })),
+        ...approved.map(({ updatedAt: joinedAt, ...application }) => ({ ...application, joinedAt, approvedOnly: true })),
       ].sort((a, b) => Number(b.joinedAt) - Number(a.joinedAt) || b.projectId.localeCompare(a.projectId));
     }, { isolationLevel: "RepeatableRead" })
     : await findMemberships(prisma);
@@ -405,8 +419,9 @@ export async function listParticipatingProjects(prisma, actorId, { limit = "6", 
   const page = projects.slice(0, size);
   const last = page.at(-1);
   return {
-    items: page.map(({ projectId, project: { recruitmentEndDate, ...project } }) => ({
+    items: page.map(({ projectId, approvedOnly, project: { recruitmentEndDate, ownerId, ...project } }) => ({
       projectId, ...project, recruitmentEndAt: recruitmentEndDate?.toISOString().slice(0, 10) ?? null,
+      ...(includeApproved && { approvedOnly: Boolean(approvedOnly), isOwner: ownerId === userId }),
     })),
     nextCursor: projects.length > size
       ? Buffer.from(JSON.stringify({ projectId: last.projectId, joinedAt: last.joinedAt })).toString("base64url")

@@ -26,9 +26,11 @@ test("route requires authentication, Origin and CSRF, then uses session identity
   const actor = "10000000-0000-4000-8000-000000000001";
   const project = "10000000-0000-4000-8000-000000000002";
   const path = `/api/projects/${project}/applications`;
-  let inserted;
-  const tx = { project: { findUnique: async () => ({ id: project, ownerId: project, lifecycleStatus: "active",
-    recruitmentStartDate: new Date("2020-01-01Z"), recruitmentEndDate: new Date("2099-12-31Z") }) },
+  let inserted, notification;
+  const tx = { project: { findUnique: async () => ({ id: project, ownerId: project, title: "테스트 프로젝트", lifecycleStatus: "active",
+    recruitmentEndDate: null }) },
+    user: { findUnique: async () => ({ nickname: "민지" }) },
+    notification: { createMany: async ({ data }) => { notification = data; } },
     application: { create: async ({ data }) => { inserted = data; return { id: project, ...data, status: "pending" }; } } };
   const db = { $transaction: async (fn) => fn(tx), session: { updateMany: async () => ({ count: 1 }) } };
   const app = express();
@@ -53,4 +55,7 @@ test("route requires authentication, Origin and CSRF, then uses session identity
   assert.equal(result.status, 201);
   assert.equal(result.body.data.applicantId, actor);
   assert.equal(inserted.applicantId, actor);
+  assert.equal(notification.type, "APPLICATION_RECEIVED");
+  assert.equal(notification.recipientId, project);
+  assert.equal(notification.targetUrl, `/admin/applicants/${project}`);
 });

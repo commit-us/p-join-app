@@ -129,7 +129,7 @@ export default function LoginForm() {
             onClick={() => setPasswordVisible((visible) => !visible)}
           >
             <Image
-              src={passwordVisible ? "/password-visibility.svg" : "/password-hidden.svg"}
+              src={passwordVisible ? "/password-hidden.svg" : "/password-visibility.svg"}
               width={16}
               height={16}
               alt=""

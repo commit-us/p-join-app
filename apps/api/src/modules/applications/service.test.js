@@ -9,8 +9,8 @@ const input = { comment: "지원합니다", privacyConsent: true };
 // Explicit test policy, not a production consent/version/date decision.
 const policy = { consent: { text: "test-only submission consent", version: "test-only" }, readRecruitmentState: async () => ({ manuallyClosed: false, capacityReached: false }) };
 function fixture() {
-  const state = { project: { id: projectId, ownerId: owner, lifecycleStatus: "active", recruitmentStartDate: new Date("2020-01-01Z"), recruitmentEndDate: new Date("2099-12-31Z") }, attempts: 0, writes: [] };
-  const tx = { project: { findUnique: async () => ({ ...state.project }) },
+  const state = { project: { id: projectId, ownerId: owner, lifecycleStatus: "active", recruitmentEndDate: new Date("2099-12-31Z") }, attempts: 0, writes: [] };
+  const tx = { project: { findUnique: async ({ select }) => Object.fromEntries(Object.entries(state.project).filter(([key]) => select[key])) },
     application: { create: async ({ data }) => { state.writes.push(data); return { id: id(5), status: "pending", ...data }; } } };
   const db = { $transaction: async (fn, options) => {
     assert.equal(options.isolationLevel, "Serializable"); state.attempts++; return fn(tx);
@@ -97,6 +97,10 @@ test("only application composite unique violations become duplicate errors", asy
   const { db, tx } = fixture();
   tx.application.create = async () => { throw { code: "P2002", meta: { target: ["project_id", "applicant_id"] } }; };
   await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "DUPLICATE_APPLICATION", status: 409 });
+  tx.application.create = async () => { throw { code: "P2002", meta: { driverAdapterError: { cause: {
+    constraint: { fields: ["project_id", "applicant_id"] },
+  } } } }; };
+  await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "DUPLICATE_APPLICATION", status: 409 });
   tx.application.create = async () => { throw { code: "P2002", meta: { target: ["id"] } }; };
   await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "P2002" });
 });
@@ -113,13 +117,9 @@ test("existing P2034 retry rereads owner; exhausted retries return existing 503"
   await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "SERVICE_UNAVAILABLE" });
   assert.equal(state.attempts, 3);
 });
-test("missing recruitment period rejects; a missing start-date schema is explicit", async () => {
+test("no recruitment deadline permits applications immediately", async () => {
   const { db, state } = fixture();
-  state.project.recruitmentStartDate = null;
-  await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "APPLICATION_CLOSED" });
-  delete state.project.recruitmentStartDate;
-  await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "SERVICE_UNAVAILABLE" });
-  state.project.recruitmentStartDate = new Date("2099-01-01Z");
-  await assert.rejects(createApplication(db, actor, projectId, input, policy), { code: "APPLICATION_CLOSED" });
-  assert.equal(state.writes.length, 0);
+  state.project.recruitmentEndDate = null;
+  assert.equal((await createApplication(db, actor, projectId, input, policy)).status, "pending");
+  assert.equal(state.writes.length, 1);
 });

@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
 import styles from "./public-header.module.css";
 
-export default function PublicHeader({ showNavigation = true, showLogin = false }) {
+export default function PublicHeader({ authEntry = false, showNavigation = true, showLogin = false }) {
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-auth-entry={authEntry || undefined}>
       <div className={styles.inner}>
         <Link className={styles.logoLink} href="/project" onNavigate={notifyProjectListReentry} aria-label="P Join 홈">
           <Image src="/pjoin-logo.png" width={120} height={40} alt="P Join" priority />

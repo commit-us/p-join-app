@@ -1,4 +1,5 @@
 .widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 90; font-size: 13px; line-height: 1.5; }
+:global(header[data-auth-entry]) ~ .widget { display: none; }
 .widget button { font: inherit; cursor: pointer; }
 .widget button:disabled { cursor: default; opacity: .5; }
 .widget button:focus-visible, .widget textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }

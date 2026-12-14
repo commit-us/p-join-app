@@ -34,11 +34,13 @@ export default function AppHeader() {
       <AuthenticatedHeader
         avatarUrl={user?.avatarUrl ?? null}
         nickname={user?.nickname ?? ""}
+        notificationUserId={user?.userId ?? user?.id}
         loggingOut={loggingOut}
         onLogout={() => requestDiscardNavigation(handleLogout)}
       />
     );
   }
 
-  return <PublicHeader showNavigation={status !== "checking"} showLogin={!isAuthEntryPath(pathname)} />;
+  const authEntry = isAuthEntryPath(pathname);
+  return <PublicHeader authEntry={authEntry} showNavigation={status !== "checking"} showLogin={!authEntry} />;
 }

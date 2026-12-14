@@ -17,6 +17,7 @@ test("withdrawal deletes confirmed solo projects in the same transaction", async
       deleteMany: async ({ where }) => { actions.push(where.id.in); return { count: 1 }; },
     },
     session: { deleteMany: async () => actions.push("sessions") },
+    notification: { updateMany: async () => ({ count: 0 }) },
   };
   const prisma = { ...tx, $transaction: async (fn) => fn(tx) };
   assert.deepEqual(await withdrawalBlockers(prisma, "owner"), [

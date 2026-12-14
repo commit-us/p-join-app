@@ -9,3 +9,18 @@ model ProjectMember {
   @@id([projectId, userId])
   @@map("project_members")
 }
+
+model ProjectMemberRemoval {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  removedById String   @map("removed_by_id") @db.Uuid
+  removedAt   DateTime @default(now()) @map("removed_at") @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user User @relation("ProjectRemovedMember", fields: [userId], references: [id], onDelete: Restrict)
+  removedBy User @relation("ProjectRemovalActor", fields: [removedById], references: [id], onDelete: Restrict)
+
+  @@index([projectId, removedAt])
+  @@map("project_member_removals")
+}

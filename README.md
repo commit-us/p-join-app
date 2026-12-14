@@ -50,7 +50,15 @@ npm run seed:tech-stacks --workspace=@pjoin/api
 
 시드는 초기 카탈로그 54개를 등록합니다. 대표 이름과 별칭으로 기술을 검색할 수 있습니다. 예를 들어 `JS`, `자바스크립트`, `자바 스크립트`는 모두 JavaScript를 찾습니다. 시드를 다시 실행하면 기존 키워드는 유지하고 누락된 별칭을 추가합니다. 54개 기술에 로고 또는 카탈로그용 배지를 등록합니다. [로고 출처](apps/web/public/tech-stacks/ATTRIBUTION.md)
 
-웹과 API는 각각 별도 터미널에서 실행합니다.
+초기 설정을 마친 뒤 루트에서 웹과 API를 함께 실행합니다.
+
+```sh
+npm run dev
+```
+
+`.env`의 PostgreSQL에 연결하며, 기본 로컬 서버가 꺼져 있으면 Docker Compose로 시작합니다. `Ctrl+C`를 누르면 웹과 API가 함께 종료되고 PostgreSQL 컨테이너는 계속 실행됩니다. 의존성 설치, 마이그레이션, 시드는 위의 초기 설정 명령으로 실행합니다.
+
+웹이나 API만 실행할 수도 있습니다.
 
 ```sh
 npm run dev:web

@@ -21,6 +21,7 @@ import { createChatRouter } from "./modules/chat/router.js";
 import { createChatService } from "./modules/chat/service.js";
 import { createChatRepository } from "./modules/chat/repository.js";
 import { createApplicationsRouter } from "./modules/applications/router.js";
+import { createNotificationsRouter } from "./modules/notifications/router.js";
 
 export function createApp({ prisma, storage, publicUploads, github = createGitHubClient(), applicationChatService, applicationPolicy }) {
   validateCookieConfiguration();
@@ -51,7 +52,8 @@ export function createApp({ prisma, storage, publicUploads, github = createGitHu
   app.use("/api/users", createUsersRouter(prisma, storage, csrf.requireCsrf, context));
   app.use("/api/projects", createProjectsRouter(prisma, csrf.requireCsrf, context, storage));
   app.use("/api/me/projects", createParticipatingProjectsRouter(prisma, context));
-  app.use("/api", createApplicationsRouter(prisma, csrf.requireCsrf, context, applicationPolicy));
+  app.use("/api/notifications", createNotificationsRouter(prisma, csrf.requireCsrf, context));
+  app.use("/api", createApplicationsRouter(prisma, csrf.requireCsrf, context, applicationPolicy, storage));
   app.use("/api", createChatRouter({
     service: applicationChatService ?? createChatService(createChatRepository(prisma, {
       avatarUrl: (key) => storage.publicUrl(key),
