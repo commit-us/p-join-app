@@ -7,9 +7,13 @@ export async function get(request, response) {
     projectId: request.params.projectId,
   };
   const where = { userId_projectId: identity };
-  const [like, bookmark] = await Promise.all([
+  const [like, bookmark, application] = await Promise.all([
     prisma.like.findUnique({ where, select: { userId: true } }),
     prisma.bookmark.findUnique({ where, select: { userId: true } }),
+    prisma.application.findUnique({
+      where: { projectId_applicantId: { projectId: identity.projectId, applicantId: identity.userId } },
+      select: { id: true, status: true },
+    }),
   ]);
 
   response.set("Cache-Control", "private, no-store");
@@ -17,6 +21,7 @@ export async function get(request, response) {
     data: {
       isLiked: Boolean(like),
       isBookmarked: Boolean(bookmark),
+      myApplication: application ? { applicationId: application.id, status: application.status } : null,
     },
   });
 }
