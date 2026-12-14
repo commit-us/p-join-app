@@ -8,6 +8,7 @@ import { meApplicationsQueryKey } from "../../lib/api/project-list-query-keys";
 import { projectMyStateQueryKey } from "../../lib/api/projects";
 import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
 import { cancelProjectApplication, getMyApplications } from "../applications/api";
+import ProjectDescriptionExcerpt from "../projects/ProjectDescriptionExcerpt";
 import CancelApplicationDialog from "./CancelApplicationDialog";
 import DashboardCardStatus from "./DashboardCardStatus";
 import DashboardProjectList, { DASHBOARD_PAGE_SIZE, dashboardListQueryOptions } from "./DashboardProjectList";
@@ -27,7 +28,7 @@ function ApplicationCard({ application, today, onCancel }) {
             <Link className={styles.cardLink} href={href} prefetch={false}>{application.title}</Link>
           ) : application.title}
         </h2>
-        <p className={styles.cardDescription}>{application.description}</p>
+        <ProjectDescriptionExcerpt className={styles.cardDescription}>{application.description}</ProjectDescriptionExcerpt>
         <p className={styles.recruitmentStatus}>{getRecruitmentLabel(application, today)}</p>
       </div>
       <div className={styles.cardFooter}>

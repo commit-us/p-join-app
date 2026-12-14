@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { formatUpdatedAgo } from "../../../lib/format-updated-ago";
+import ProjectDescriptionExcerpt from "../../../features/projects/ProjectDescriptionExcerpt";
 import ReactionIcon from "./ReactionIcon";
 import styles from "./ProjectCard.module.css";
 
@@ -44,7 +45,7 @@ export default function ProjectCard({ project, onReaction, pending, motion }) {
         {deadline && <span>· {deadline}</span>}
       </div>
       <h2><Link href={`/project/${id}`} title={title}>{title}</Link></h2>
-      <p className={styles.description}>{description}</p>
+      <ProjectDescriptionExcerpt className={styles.description}>{description}</ProjectDescriptionExcerpt>
 
       <ul className={styles.technologies} aria-label="기술 스택">
         {techStacks.slice(0, VISIBLE_TECH_STACK_LIMIT).map(technology => (

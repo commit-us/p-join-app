@@ -16,6 +16,7 @@ import {
 import { updateProjectDetailReactionCache, updateProjectReactionCache } from "../../lib/api/project-reaction-cache";
 import { updateProjectReaction } from "../../lib/api/projects";
 import { AUTH_SESSION_QUERY_KEY } from "../../lib/auth/queries";
+import ProjectDescriptionExcerpt from "../projects/ProjectDescriptionExcerpt";
 import DashboardCardStatus from "./DashboardCardStatus";
 import DashboardProjectList, { DASHBOARD_PAGE_SIZE, dashboardListQueryOptions, getDashboardNextCursor } from "./DashboardProjectList";
 import { getKoreaDate, getRecruitmentLabel } from "./RecruitmentLabel";
@@ -118,7 +119,7 @@ function BookmarkCard({ project, today, userId, queryKey, retainProject }) {
     <article className={styles.card}>
       <div className={styles.cardContent}>
         <h2><Link className={styles.cardLink} href={href} prefetch={false}>{project.title}</Link></h2>
-        <p className={styles.cardDescription}>{project.description}</p>
+        <ProjectDescriptionExcerpt className={styles.cardDescription}>{project.description}</ProjectDescriptionExcerpt>
         <p className={styles.recruitmentStatus}>{getRecruitmentLabel(project, today)}</p>
       </div>
       <div className={styles.cardFooter}>
