@@ -138,6 +138,7 @@
   gap: 12px;
 }
 
+.withdrawalEntryButton,
 .modalActions .withdrawalConfirmButton {
   border-color: transparent;
   color: #ffffff;

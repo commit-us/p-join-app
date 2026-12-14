@@ -65,7 +65,7 @@ export function validatePasswords(passwords) {
   const newLength = textLength(passwords.newPassword);
   if (hasNullByte(passwords.newPassword) || newLength < AUTH_RULES.password.minLength ||
       newLength > AUTH_RULES.password.maxLength) {
-    errors.newPassword = AUTH_MESSAGES.passwordClient;
+    errors.newPassword = "8자 이상 입력해 주세요";
   }
   if (!passwords.confirmPassword) {
     errors.confirmPassword = "새 비밀번호를 한 번 더 입력해 주세요.";
