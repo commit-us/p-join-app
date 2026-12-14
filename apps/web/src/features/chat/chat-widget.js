@@ -8,6 +8,7 @@ import { fetchMessageUpdates } from "./message-sync.js";
 import ChatComposer from "./chat-composer.jsx";
 import MessageStatus from "./message-status.jsx";
 import ChatAvatar from "./chat-avatar.jsx";
+import ChatIcon from "./ChatIcon.jsx";
 import MessageBody from "./message-body.jsx";
 import MessageAttachments from "./message-attachments.jsx";
 import styles from "./chat-widget.module.css";
@@ -408,7 +409,6 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         } catch (e) { setError(e.status === 401 ? "" : errorText(e)); }
       }}>로그인 상태 다시 확인</button></div> : selected ? <>
         {closed && <p className={styles.closedNotice} role="status">{closed.by === user.id ? "종료된 채팅방입니다." : "상대방이 채팅을 종료했습니다."} 이전 기록은 확인할 수 있습니다.</p>}
-        {selected.kind !== "inquiry" && <p className={styles.application}>지원 ID · {selected.applicationId}</p>}
         <div ref={scroller} className={styles.messages} onScroll={() => void markVisible()} aria-label="메시지 목록" aria-busy={loading}>
           {cursor && <button className={styles.more} onClick={older} disabled={loading}>이전 메시지 보기</button>}
           {!loading && !messages.length && <p className={styles.empty}>아직 메시지가 없습니다. 첫 인사를 건네보세요.</p>}
@@ -481,7 +481,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
       {loading && <p className={styles.status} role="status">불러오는 중…</p>}
     </section>}
     <button ref={button} className={styles.launcher} aria-label={open ? "채팅 접기" : "채팅 열기"} aria-expanded={open} aria-controls={open ? "pjoin-chat" : undefined} onClick={toggleOpen}>
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-4 3V11a10 10 0 0 1 19 0Z" stroke="currentColor" strokeWidth="1.8"/><path d="M7 10h8M7 14h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+      <ChatIcon size={26} />
       {unread > 0 && <span className={styles.badge} aria-label={`안 읽은 메시지 ${unread}개`}>{unread > 99 ? "99+" : unread}</span>}
     </button>
   </aside>;

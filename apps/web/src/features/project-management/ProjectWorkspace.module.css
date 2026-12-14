@@ -104,7 +104,10 @@
 .applicantComment { min-width: 0; overflow: hidden; border: 0; padding: 4px 0; background: transparent; color: var(--color-text-secondary); text-align: start; text-overflow: ellipsis; white-space: nowrap; font: inherit; cursor: pointer; }
 .applicantActions { display: flex; align-items: center; gap: 8px; }
 .applicantActions > button:not(.chatIconButton) { min-height: 38px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-background); color: var(--color-text); font: inherit; cursor: pointer; }
-.applicantActions > .approve { border-color: var(--color-text); background: var(--color-text); color: var(--color-background); }
+.applicantActions > button.approve { border-color: #171717; background: #171717; color: #fff; }
+.applicantActions > button.destructive { border-color: #dc2626; background: #dc2626; color: #fff; }
+.applicantActions > button.approve:hover { border-color: #333; background: #333; }
+.applicantActions > button.destructive:hover { border-color: #b91c1c; background: #b91c1c; }
 .chatIconButton { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-background); color: var(--color-text); cursor: pointer; }
 .applicantPagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 18px; }
 .applicantPagination button { min-height: 36px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 9px; background: var(--color-background); color: var(--color-text); cursor: pointer; }

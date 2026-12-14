@@ -12,6 +12,7 @@ import { ApiPageErrorState } from "../../components/page-error-state";
 import { useToast } from "../../components/toast/ToastProvider";
 import { chatClient } from "../chat/client.js";
 import OpenChatButton from "../chat/open-chat-button";
+import ChatIcon from "../chat/ChatIcon";
 import styles from "../project-management/ProjectWorkspace.module.css";
 import projectListStyles from "../../app/project/ProjectList.module.css";
 import { bulkRejectApplications, decideApplication, getPendingApplicationIds, getProjectApplicants,
@@ -174,14 +175,12 @@ export default function ApplicantsPanel({ projectId }) {
           <div className={styles.applicantActions}>
             {row.status === "pending" && <>
               <button className={styles.approve} type="button" onClick={() => setConfirmation({ action: "approve", row, label: row.applicant.nickname })}>승인</button>
-              <button type="button" onClick={() => setConfirmation({ action: "reject", row, label: row.applicant.nickname })}>거절</button>
+              <button className={styles.destructive} type="button" onClick={() => setConfirmation({ action: "reject", row, label: row.applicant.nickname })}>거절</button>
             </>}
-            {row.status === "member" && <button type="button" onClick={() => setConfirmation({ action: "remove", row, label: row.applicant.nickname })}>추방</button>}
-            {row.applicationId && <OpenChatButton className={styles.chatIconButton} applicationId={row.applicationId}
+            {row.status === "member" && <button className={styles.destructive} type="button" onClick={() => setConfirmation({ action: "remove", row, label: row.applicant.nickname })}>추방</button>}
+            {(row.applicationId || row.status === "member") && <OpenChatButton className={styles.chatIconButton} applicationId={row.applicationId}
               projectId={projectId} participantId={row.applicant.userId} label={`${row.applicant.nickname}님과 채팅`}>
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z" />
-              </svg>
+              <ChatIcon />
             </OpenChatButton>}
           </div>
         </li>)}
