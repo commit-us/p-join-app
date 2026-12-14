@@ -40,3 +40,19 @@
   text-decoration: none;
   white-space: nowrap;
 }
+
+.header[data-auth-entry] {
+  border-bottom-color: #e3e3e3;
+}
+
+@media (min-width: 768px) {
+  .header[data-auth-entry] .inner {
+    display: grid;
+    grid-template-columns: 1fr 576px 1fr;
+    max-width: 1270px;
+  }
+
+  .header[data-auth-entry] .navigation {
+    grid-column: 3;
+  }
+}

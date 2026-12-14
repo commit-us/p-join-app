@@ -1,7 +1,8 @@
-import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ApplyDialog from "./ApplyDialog";
+import { projectMyStateQueryKey } from "../../../../lib/api/projects";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("../../../../components/auth-session", () => ({
@@ -29,8 +30,14 @@ afterEach(() => {
   delete HTMLDialogElement.prototype.close;
 });
 
+function renderDialog() {
+  const client = new QueryClient();
+  client.setQueryData(projectMyStateQueryKey("applicant", project.projectId), {});
+  return render(<QueryClientProvider client={client}><ApplyDialog {...project} /></QueryClientProvider>);
+}
+
 test("mounts the application form on first open and preserves the draft on reopen", () => {
-  const { container } = render(<ApplyDialog {...project} />);
+  const { container } = renderDialog();
   const openButton = screen.getByRole("button", { name: "지원하기" });
   expect(container.querySelector("dialog")).toBeNull();
 
@@ -50,7 +57,7 @@ test("mounts the application form on first open and preserves the draft on reope
 
 test("mounts and opens the form after returning from login", async () => {
   window.history.replaceState(null, "", "/project/project?apply=1");
-  render(<ApplyDialog {...project} />);
+  renderDialog();
 
   expect(await screen.findByRole("dialog", { name: "프로젝트 지원하기" })).toBeTruthy();
   expect(window.location.search).toBe("");

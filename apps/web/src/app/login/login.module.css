@@ -1,6 +1,6 @@
 .loginSection {
   width: min(460px, calc(100% - 48px));
-  margin: 47px auto 0;
+  margin: 48px auto 64px;
 }
 
 .title {
@@ -40,12 +40,11 @@
 }
 
 .form {
-  margin-top: 32px;
+  margin-top: 36px;
 }
 
 .fieldLabel {
   display: block;
-  margin-bottom: 6px;
   margin-left: 3px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
@@ -58,6 +57,7 @@
 }
 
 .input {
+  display: block;
   width: 100%;
   height: 42px;
   padding: 0 14px;
@@ -90,7 +90,7 @@
 .visibilityButton {
   position: absolute;
   top: 1px;
-  right: 3px;
+  right: 0;
   display: grid;
   width: 40px;
   height: 40px;
@@ -106,14 +106,15 @@
 }
 
 .messageSlot {
-  height: 47px;
+  display: flow-root;
+  min-height: 47px;
 }
 
 .error {
-  margin: 9px 0 0;
+  margin: 17px 0 0;
   color: var(--color-error);
-  font-size: 12px;
-  line-height: 22px;
+  font-size: var(--font-size-body);
+  line-height: 20px;
 }
 
 .loginButton,
@@ -126,6 +127,7 @@
 }
 
 .loginButton {
+  display: block;
   border: 0;
   color: var(--color-background);
   background: var(--color-text);
@@ -139,7 +141,7 @@
 }
 
 .or {
-  margin: 17px 0 18px;
+  margin: 20px 0 12px;
   color: var(--color-placeholder);
   font-size: 12px;
   line-height: 22px;
@@ -148,15 +150,15 @@
 
 .googleButton {
   display: grid;
-  border: 1px solid var(--color-border);
-  color: var(--color-text-muted);
+  border: 1px solid #e3e3e3;
+  color: var(--color-text);
   background: var(--color-background);
   text-decoration: none;
   place-items: center;
 }
 
 .signupPrompt {
-  margin: 24px 0 0;
+  margin: 28px 0 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
   line-height: 23px;

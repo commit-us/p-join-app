@@ -65,3 +65,20 @@ export function changeMembership(db, actorId, projectId, { action, newOwnerId })
     return projectResult(project);
   });
 }
+
+export function removeProjectMember(db, actorId, projectId, userId) {
+  if (!isUuid(userId)) throw ApiError.fromCode("INVALID_INPUT", "강퇴할 멤버를 확인해 주세요.");
+  userId = userId.toLowerCase();
+  return runSerializable(db, async tx => {
+    if (!isUuid(projectId)) throw ApiError.fromCode("INVALID_PROJECT_ID");
+    const project = await tx.project.findUnique({ where: { id: projectId }, select: { id: true, ownerId: true } });
+    if (!project) throw ApiError.fromCode("PROJECT_NOT_FOUND");
+    if (project.ownerId !== actorId) throw ApiError.fromCode("FORBIDDEN");
+    if (userId === project.ownerId) {
+      throw new ApiError(409, "OWNERSHIP_TRANSFER_REQUIRED", "현재 소유자는 강퇴할 수 없습니다.");
+    }
+    const { count } = await tx.projectMember.deleteMany({ where: { projectId: project.id, userId } });
+    if (!count) throw new ApiError(404, "PROJECT_MEMBER_NOT_FOUND", "프로젝트 멤버를 찾을 수 없습니다.");
+    await tx.projectMemberRemoval.create({ data: { projectId: project.id, userId, removedById: actorId } });
+  });
+}

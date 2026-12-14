@@ -43,6 +43,10 @@ export async function withdraw(prisma, userId, confirmedProjectIds = []) {
     });
     if (!result.count) throw ApiError.fromCode("UNAUTHENTICATED");
     await tx.session.deleteMany({ where: { userId } });
+    await tx.notification.updateMany({ where: { actorId: userId, type: "APPLICATION_RECEIVED" },
+      data: { message: "탈퇴한 사용자가 프로젝트에 지원했습니다." } });
+    await tx.notification.updateMany({ where: { actorId: userId, type: "APPLICATION_CANCELLED" },
+      data: { message: "탈퇴한 사용자가 프로젝트 지원을 취소했습니다." } });
     return [];
   });
 }

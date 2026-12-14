@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MY_PROJECTS_PATH } from "../features/project-management/project-api";
 import { notifyProjectListReentry } from "../lib/navigation/project-list-navigation";
+import { NotificationBell } from "../features/notifications/Notifications";
 import styles from "./authenticated-header.module.css";
 
 const DASHBOARD_PATH = "/dashboard";
@@ -18,7 +19,7 @@ function isPathActive(pathname, prefix) {
   return pathname === prefix || Boolean(pathname?.startsWith(`${prefix}/`));
 }
 
-export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", loggingOut, onLogout }) {
+export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", notificationUserId, loggingOut, onLogout }) {
   const pathname = usePathname();
   const exploreActive = isPathActive(pathname, "/project");
   const dashboardActive = pathname === DASHBOARD_PATH;
@@ -54,9 +55,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", l
           >
             내 프로젝트
           </Link>
-          <span className={styles.notification} aria-label="읽지 않은 알림 0개">
-            <Image src="/notification-bell.svg" width={20} height={20} alt="" />
-          </span>
+          {notificationUserId && <NotificationBell key={notificationUserId} userId={notificationUserId} className={styles.notification} />}
           <Link
             className={styles.headerAvatar}
             href="/account"

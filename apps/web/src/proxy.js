@@ -12,13 +12,12 @@ export const config = {
   matcher: [
     "/account/:path*",
     "/dashboard/:path*",
+    "/notifications/:path*",
     "/new-project/:path*",
     "/admin/project/:path*",
     "/admin/setting/:id/:path*",
     "/admin/applicants/:id/:path*",
     "/project/:id/settings/:path*",
     "/project/:id/dashboard/:path*",
-    "/project/:id/issues/:path*",
-    "/project/:id/pull-requests/:path*",
   ],
 };

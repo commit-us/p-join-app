@@ -1,4 +1,4 @@
-import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { getPublicProject } from "../../../features/projects/public-project";
@@ -33,7 +33,8 @@ test.each([null, "2099-12-31"])("blocks applications after immediate closure wit
     likeCount: 0,
   });
 
-  const { container } = render(await Page({ params: Promise.resolve({ id }) }));
+  const page = await Page({ params: Promise.resolve({ id }) });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>{page}</QueryClientProvider>);
 
   expect(screen.getByText("모집 마감", { exact: true })).toBeTruthy();
   const apply = screen.getByRole("button", { name: "모집이 마감됐어요" });

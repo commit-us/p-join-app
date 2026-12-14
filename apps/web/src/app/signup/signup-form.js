@@ -62,6 +62,7 @@ export default function SignupForm() {
   const validationErrors = validate(values);
   const canSubmit = Object.values(values).every((value) => value.length > 0) &&
     Object.keys(validationErrors).length === 0 && !submitting;
+  const showPasswordHint = !values.password && !errors.password;
   const displayedServiceError = serviceError || (status === "unavailable" ? SERVICE_MESSAGE : "");
   const loginHref = `/login?${new URLSearchParams({ returnTo: destination })}`;
 
@@ -123,7 +124,7 @@ export default function SignupForm() {
   return (
     <section className={styles.signupSection} aria-labelledby="signup-title">
       <h1 id="signup-title" className={styles.title}>회원가입</h1>
-      <p className={styles.description}>계정을 만들고 프로젝트 협업을 시작하세요.</p>
+      <p className={styles.description}>필요한 정보를 입력해 계정을 만들어주세요.</p>
       {displayedServiceError && <p className={styles.serviceError} role="alert">{displayedServiceError}</p>}
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
@@ -131,14 +132,14 @@ export default function SignupForm() {
           id="loginId"
           label="ID"
           autoComplete="username"
-          placeholder="영문 소문자, 숫자, 밑줄 4~20자"
+          placeholder="아이디 입력"
           value={values.loginId}
           error={errors.loginId}
           disabled={submitting}
           onChange={(value) => updateField("loginId", value)}
         />
 
-        <div className={styles.fieldGroup}>
+        <div>
           <label className={styles.fieldLabel} htmlFor="password">비밀번호</label>
           <div className={styles.passwordField}>
             <input
@@ -147,11 +148,12 @@ export default function SignupForm() {
               name="password"
               type={passwordVisible ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="8자 이상 입력"
+              placeholder="비밀번호 입력"
               value={values.password}
-              aria-describedby={errors.password ? "password-error" : undefined}
+              aria-describedby={errors.password || showPasswordHint ? "password-message" : undefined}
               aria-invalid={Boolean(errors.password)}
               onChange={(event) => updateField("password", event.target.value)}
+              required
               disabled={submitting}
             />
             <button
@@ -163,14 +165,15 @@ export default function SignupForm() {
               onClick={() => setPasswordVisible((visible) => !visible)}
             >
               <Image
-                src={passwordVisible ? "/password-visibility.svg" : "/password-hidden.svg"}
+                src={passwordVisible ? "/password-hidden.svg" : "/password-visibility.svg"}
                 width={16}
                 height={16}
                 alt=""
               />
             </button>
           </div>
-          <ErrorMessage id="password-error" message={errors.password} />
+          <ErrorMessage id="password-message" message={errors.password} />
+          {showPasswordHint && <p id="password-message" className={styles.passwordHint}>8자 이상 입력해 주세요.</p>}
         </div>
 
         <Field
@@ -178,7 +181,7 @@ export default function SignupForm() {
           label="이메일"
           type="email"
           autoComplete="email"
-          placeholder="example@email.com"
+          placeholder="name@example.com"
           value={values.email}
           error={errors.email}
           disabled={submitting}
@@ -188,7 +191,7 @@ export default function SignupForm() {
           id="nickname"
           label="닉네임"
           autoComplete="nickname"
-          placeholder="2~20자 입력"
+          placeholder="닉네임 입력"
           value={values.nickname}
           error={errors.nickname}
           disabled={submitting}
@@ -207,7 +210,7 @@ export default function SignupForm() {
 
 function Field({ id, label, type = "text", autoComplete, placeholder, value, error, disabled, onChange }) {
   return (
-    <div className={styles.fieldGroup}>
+    <div>
       <label className={styles.fieldLabel} htmlFor={id}>{label}</label>
       <input
         className={styles.input}
@@ -217,6 +220,7 @@ function Field({ id, label, type = "text", autoComplete, placeholder, value, err
         autoComplete={autoComplete}
         placeholder={placeholder}
         value={value}
+        required
         disabled={disabled}
         aria-describedby={error ? `${id}-error` : undefined}
         aria-invalid={Boolean(error)}
@@ -228,5 +232,5 @@ function Field({ id, label, type = "text", autoComplete, placeholder, value, err
 }
 
 function ErrorMessage({ id, message }) {
-  return <div className={styles.messageSlot}>{message && <p id={id} className={styles.error} role="alert">{message}</p>}</div>;
+  return message ? <p id={id} className={styles.error} role="alert">{message}</p> : null;
 }
