@@ -1,7 +1,7 @@
 import { runSerializable } from "../../db/serializable.js";
 import { ApiError } from "../../errors.js";
 import { isUuid } from "../../projects/service.js";
-import { notifyApplicationEvent } from "../notifications/application-events.js";
+import { notifyApplicationEvent, notifyRejectedApplications } from "../notifications/application-events.js";
 import { applicationConsentConfiguration } from "./config.js";
 
 const statusValues = ["pending", "approved", "rejected", "cancelled"];
@@ -248,7 +248,7 @@ export function bulkRejectApplications(db, actorId, projectId, input) {
     const now = new Date();
     await tx.application.updateMany({ where: { id: { in: pending.map(({ id }) => id) }, status: "pending" },
       data: { status: "rejected", handledById: actorId, handledAt: now } });
-    for (const application of pending) await notifyApplicationEvent(tx, application, project, actorId, "rejected", now);
+    await notifyRejectedApplications(tx, pending, project, actorId, now);
     return { rejectedCount: pending.length, skippedApplicationIds: rows.filter(({ status }) => status !== "pending").map(({ id }) => id) };
   });
 }

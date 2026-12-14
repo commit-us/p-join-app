@@ -295,6 +295,11 @@
 
 .savedDialog > div { gap: 16px; padding: 20px; }
 
+.capacityErrorDialog footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .deleteButton {
   border-color: var(--color-error);
   color: var(--color-error);

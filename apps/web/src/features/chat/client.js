@@ -30,7 +30,7 @@ export const chatClient = {
   listMessages: (chat, before) => request(`${messages(chat)}${page(before)}`),
   send: (chat, body) => mutation(messages(chat), "POST", body),
   read: (chat, lastReadMessageId) => mutation(`${messages(chat)}/read`, "PATCH", { lastReadMessageId }),
-  unread: () => request("/api/me/chats/unread-count"),
+  unread: (projectId) => request(`/api/me/chats/unread-count${projectId ? `?${new URLSearchParams({ projectId })}` : ""}`),
   attachmentUrl: (chat, id) => `${attachments(chat)}/${encodeURIComponent(id)}`,
   pendingAttachments: (chat) => request(attachments(chat)),
   async uploadAttachment(chat, file) {

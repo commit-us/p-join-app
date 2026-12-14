@@ -11,7 +11,6 @@ import SelectDropdown from "../../components/dropdown/SelectDropdown";
 import { ApiPageErrorState } from "../../components/page-error-state";
 import { useToast } from "../../components/toast/ToastProvider";
 import { chatClient } from "../chat/client.js";
-import { listProjectChats } from "../chat/open-chat.js";
 import OpenChatButton from "../chat/open-chat-button";
 import styles from "../project-management/ProjectWorkspace.module.css";
 import projectListStyles from "../../app/project/ProjectList.module.css";
@@ -55,8 +54,8 @@ export default function ApplicantsPanel({ projectId }) {
     queryFn: ({ signal }) => getProjectApplicants(projectId, { q, status, sort, page, size: pageSize }, signal) });
   const overviewQuery = useQuery({ queryKey: ["project-overview", userId, projectId], enabled: Boolean(userId), retry: false, gcTime: 0,
     queryFn: ({ signal }) => getProjectOverview(projectId, signal) });
-  const chatsQuery = useQuery({ queryKey: ["support-chat-project", userId, projectId], enabled: Boolean(userId), retry: false, gcTime: 0,
-    queryFn: () => listProjectChats(chatClient, projectId) });
+  const chatsQuery = useQuery({ queryKey: ["project-chat-unread", userId, projectId], enabled: Boolean(userId), retry: false, gcTime: 0,
+    queryFn: () => chatClient.unread(projectId), refetchInterval: 15_000 });
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: key });
@@ -102,7 +101,7 @@ export default function ApplicantsPanel({ projectId }) {
   if (!query.data) return <p role="status">지원자 목록을 불러오는 중입니다.</p>;
   const { items, total, counts = {} } = query.data;
   const project = overviewQuery.data;
-  const unreadMessages = chatsQuery.data?.reduce((sum, chat) => sum + (chat.unreadCount ?? 0), 0);
+  const unreadMessages = chatsQuery.data?.unreadCount;
   const weeklyChange = counts.weeklyChange ?? 0;
   const weeklyChangeLabel = weeklyChange > 0 ? `지난주보다 +${weeklyChange}`
     : weeklyChange < 0 ? `지난주보다 ${weeklyChange}` : "지난주와 동일";

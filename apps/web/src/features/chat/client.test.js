@@ -6,6 +6,12 @@ vi.mock("../../lib/auth/client.js", () => ({ getCurrentUser: vi.fn() }));
 import { chatClient } from "./client.js";
 
 afterEach(() => vi.resetAllMocks());
+test("project unread count uses one scoped request without loading conversation pages", async () => {
+  apiRequest.mockResolvedValue({ data: { unreadCount: 2 } });
+  expect(await chatClient.unread("project-id")).toEqual({ unreadCount: 2 });
+  expect(apiRequest).toHaveBeenCalledTimes(1);
+  expect(apiRequest.mock.calls[0][0]).toBe("/api/me/chats/unread-count?projectId=project-id");
+});
 test("application resolution and personal lifecycle mutations use the authenticated chat endpoints and CSRF", async () => {
   apiRequest.mockImplementation(async (path) => ({ data: path === "/api/auth/csrf-token" ? { csrfToken: "test-csrf" } : {} }));
   await chatClient.resolveApplicationChat("application");

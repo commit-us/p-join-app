@@ -240,6 +240,7 @@ export default function ProjectEditor({ project }) {
   const [pending, setPending] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
+  const [capacityErrorOpen, setCapacityErrorOpen] = useState(false);
   const submitting = useRef(false);
   const dirty = JSON.stringify(values) !== JSON.stringify(savedValues);
   const navigation = useDiscardNavigation(Boolean(project) && dirty, "pjoinProjectEdit");
@@ -326,6 +327,10 @@ export default function ProjectEditor({ project }) {
         router.replace(myProjectPath(saved.id));
       }
     } catch (error) {
+      if (error.code === "RECRUITMENT_TARGET_BELOW_MEMBER_COUNT") {
+        setCapacityErrorOpen(true);
+        return;
+      }
       if (error.code === "RECRUITMENT_CLOSED") {
         setRecruitmentRejectedAsClosed(true);
         void queryClient.invalidateQueries({ queryKey: ["project-settings", user.id, project.id] });
@@ -515,6 +520,11 @@ export default function ProjectEditor({ project }) {
           </button>
         )}
       />
+      <Dialog open={capacityErrorOpen} onOpenChange={setCapacityErrorOpen}
+        title="모집인원 변경 불가" description="현재 참여 인원보다 모집인원은 적을 수 없습니다."
+        width={400} className={styles.capacityErrorDialog} showCloseButton={false}
+        footer={<button className={`${styles.button} ${styles.primary}`} type="button"
+          onClick={() => setCapacityErrorOpen(false)}>확인</button>} />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

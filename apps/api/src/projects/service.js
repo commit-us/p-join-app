@@ -688,6 +688,15 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
           throw new ApiError(409, "RECRUITMENT_CLOSED", "모집이 마감된 프로젝트는 모집 예정 인원을 수정할 수 없습니다.");
         }
 
+        let capacityReached = false;
+        if (typeof data.recruitmentTarget === "number" && data.recruitmentTarget !== current.recruitmentTarget) {
+          const memberCount = await tx.projectMember.count({ where: { projectId: id } });
+          if (data.recruitmentTarget < memberCount) {
+            throw new ApiError(409, "RECRUITMENT_TARGET_BELOW_MEMBER_COUNT", "현재 참여 인원보다 모집인원은 적을 수 없습니다.");
+          }
+          capacityReached = data.recruitmentTarget === memberCount;
+        }
+
         const start = data.projectStartDate === undefined
           ? current.projectStartDate : data.projectStartDate;
         const end = data.projectEndDate === undefined
@@ -705,7 +714,7 @@ export async function updateOwnedProject(prisma, actorId, projectId, input) {
 
         const updated = await tx.project.update({
           where: { id, ownerId },
-          data: { ...data, ...(closeRecruitment && { recruitmentClosedAt: now }), projectTechStacks },
+          data: { ...data, ...((closeRecruitment || capacityReached) && { recruitmentClosedAt: now }), projectTechStacks },
           select: OWNED_PROJECT_FIELDS,
         });
         return projectResult(updated);

@@ -387,9 +387,10 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         return { inquiryChatId: chatId, ...position, unreadCount: await tx.countInquiryUnread(chatId, actor) };
       }, { inquiryChatId: chatId });
     },
-    async unreadCount(actorId) {
+    async unreadCount(actorId, query = {}) {
       const actor = identity(actorId);
-      return repository.transaction(async (tx) => ({ unreadCount: await tx.countAllUnread(actor) }));
+      const projectId = query.projectId === undefined ? null : id(query.projectId);
+      return repository.transaction(async (tx) => ({ unreadCount: await tx.countAllUnread(actor, projectId) }));
     },
   };
 }

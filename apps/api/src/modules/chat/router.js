@@ -76,7 +76,7 @@ export function createChatRouter({ service, context, requireCsrf, afterMutation,
     next();
   });
   router.get("/me/chats", async (req, res) => res.json({ data: await service.listChats(req.auth.userId, req.query) }));
-  router.get("/me/chats/unread-count", async (req, res) => res.json({ data: await service.unreadCount(req.auth.userId) }));
+  router.get("/me/chats/unread-count", async (req, res) => res.json({ data: await service.unreadCount(req.auth.userId, req.query) }));
   router.post("/projects/:projectId/inquiry-chats", requireCsrf, json({ limit: "16kb" }), async (req, res) => {
     const result = await service.openProjectInquiryChat(req.auth.userId, req.params.projectId, req.body?.participantId);
     await afterMutation(req.auth.sessionId);

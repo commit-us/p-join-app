@@ -6,6 +6,25 @@ import { myProjectPath, saveProject } from "./project-api";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 
+test("4/5 to 4/3 rejection shows the capacity popup and keeps the entered draft", async () => {
+  saveProject.mockReset();
+  saveProject.mockRejectedValue(Object.assign(new Error("현재 참여 인원보다 모집인원은 적을 수 없습니다."), {
+    code: "RECRUITMENT_TARGET_BELOW_MEMBER_COUNT", status: 409,
+  }));
+  const project = { id: "capacity-project", title: "인원 검증 프로젝트", description: "모집 정원을 검증하는 프로젝트입니다.",
+    lifecycleStatus: "active", recruitmentTarget: 5, memberCount: 4 };
+  render(<QueryClientProvider client={new QueryClient()}><ProjectEditor project={project} /></QueryClientProvider>);
+  const target = screen.getByRole("textbox", { name: "모집 예정 인원" });
+  fireEvent.change(target, { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "변경사항 저장" }));
+  const dialog = await screen.findByRole("dialog", { name: "모집인원 변경 불가" });
+  expect(dialog.textContent).toContain("현재 참여 인원보다 모집인원은 적을 수 없습니다.");
+  expect(saveProject).toHaveBeenCalledWith(project.id, expect.objectContaining({ recruitmentTarget: 3 }));
+  fireEvent.click(screen.getByRole("button", { name: "확인" }));
+  expect(target.value).toBe("3");
+  expect(replace).not.toHaveBeenCalled();
+});
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("../../components/auth-session", () => ({ useAuthSession: () => ({ user: { id: "owner" } }) }));
 vi.mock("../../components/toast/ToastProvider", () => ({ useToast: () => vi.fn() }));
