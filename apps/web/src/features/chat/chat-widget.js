@@ -418,10 +418,10 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
               <MessageAttachments files={m.attachments} chat={selected} client={client} />
             </div>
             <div className={styles.meta}>
-              <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
               {m.senderId === user.id
                 ? renderMessageStatus ? renderMessageStatus(m) : <MessageStatus state={m.deliveryState ?? "sent"} unreadCount={m.unreadCount} recipientCount={m.recipientCount} />
                 : <MessageStatus incoming state={m.readByMe === undefined ? "unknown" : m.readByMe ? "read" : "sent"} />}
+              <time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
             </div>
           </article>)}
         </div>
