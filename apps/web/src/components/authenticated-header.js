@@ -34,7 +34,7 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", n
         </Link>
         <nav className={styles.navigation} aria-label="주요 메뉴">
           <Link
-            className={exploreActive ? styles.active : undefined}
+            className={`${styles.menuLink} ${exploreActive ? styles.active : ""}`}
             href="/project"
             onNavigate={notifyProjectListReentry}
             aria-current={exploreActive ? "page" : undefined}
@@ -42,14 +42,14 @@ export default function AuthenticatedHeader({ avatarUrl = null, nickname = "", n
             프로젝트 탐색
           </Link>
           <Link
-            className={dashboardActive ? styles.active : undefined}
+            className={`${styles.menuLink} ${dashboardActive ? styles.active : ""}`}
             href={DASHBOARD_PATH}
             aria-current={dashboardActive ? "page" : undefined}
           >
             대시보드
           </Link>
           <Link
-            className={myProjectsActive ? styles.active : undefined}
+            className={`${styles.menuLink} ${myProjectsActive ? styles.active : ""}`}
             href={MY_PROJECTS_PATH}
             aria-current={myProjectsActive ? "page" : undefined}
           >

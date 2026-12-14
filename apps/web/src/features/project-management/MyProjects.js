@@ -148,7 +148,7 @@ export default function MyProjects() {
                   {list.isFetchNextPageError ? "목록 다시 시도" : list.isFetchingNextPage ? "불러오는 중…" : "프로젝트 더 보기"}
                 </button>
               )}
-              <Link className={styles.button} href={NEW_PROJECT_PATH}>프로젝트 만들기</Link>
+              <Link className={styles.projectRegister} href={NEW_PROJECT_PATH}>프로젝트 등록 <span aria-hidden="true">+</span></Link>
             </div>
           </div>
           <Overview key={project.id} project={project} viewerId={user.id} />
@@ -156,7 +156,7 @@ export default function MyProjects() {
       ) : (
         <section className={`${styles.panel} ${styles.empty}`}>
           <h2>참여 중인 프로젝트가 없습니다</h2>
-          <Link className={`${styles.button} ${styles.primary}`} href={NEW_PROJECT_PATH}>프로젝트 만들기</Link>
+          <Link className={styles.projectRegister} href={NEW_PROJECT_PATH}>프로젝트 등록 <span aria-hidden="true">+</span></Link>
         </section>
       )}
     </ProjectLayout>

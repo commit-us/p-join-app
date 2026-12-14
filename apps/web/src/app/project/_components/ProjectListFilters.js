@@ -27,12 +27,11 @@ export function ProjectListFilters({
   return (
     <aside className={styles.filters} aria-labelledby="project-filters-title">
       <div className={styles.filterHeading}>
-        <h2 id="project-filters-title">필터</h2>
+        <h2 id="project-filters-title">검색 필터</h2>
         <button type="button" onClick={onReset}>초기화</button>
       </div>
 
-      <fieldset className={styles.filterGroup}>
-        <legend>모집 상태</legend>
+      <fieldset className={styles.filterGroup} aria-label="모집 상태">
         <div className={styles.recruitmentOptions}>
           {recruitmentOptions.map(({ value, label }) => (
             <label key={value} className={styles.recruitmentChoice}>

@@ -9,6 +9,10 @@
   margin-bottom: 29px;
 }
 
+.projectRegister { display: inline-flex; width: 152px; min-height: 52px; flex: none; align-items: center; justify-content: center; gap: 6px; padding: 0 20px; border: 1px solid #1c1c1c; border-radius: 18px; background: #1c1c1c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.projectRegister:hover { background: #333; border-color: #333; }
+.projectRegister:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
 .heading h1 {
   margin: 0 0 6px;
   font-size: var(--font-size-page-title);
@@ -395,7 +399,7 @@
 .summaryHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .summaryHeader h2 { font-size: 22px; overflow-wrap: anywhere; }
 .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; color: var(--color-text-secondary); }
-.projectCopy { margin-top: 24px; font-size: 14px; }
+.projectCopy { margin-top: 24px; color: #000; font-size: 14px; }
 .detailCopy { margin-top: 20px; border-top: 1px solid var(--color-border); padding-top: 16px; }
 .detailCopy h3 { font-size: 16px; font-weight: var(--font-weight-semibold); }
 .detailCopy .projectCopy { margin-top: 8px; }
@@ -414,6 +418,7 @@
 }
 
 .collaborationHeading .button { min-height: 36px; padding: 4px 12px; }
+.collaborationPanel button.button:not(:disabled) { cursor: pointer; }
 .collaborationHeading + .muted { margin-top: 6px; }
 
 .collaborationEmpty {
