@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -70,7 +70,7 @@ describe("AuthenticatedHeader", () => {
   test("uses explicit avatarUrl and nickname props without fetching the profile", () => {
     render(<AuthenticatedHeader avatarUrl={null} nickname="민지" />);
 
-    expect(screen.getByRole("link", { name: "내 프로필" }).textContent).toBe("민");
+    expect(within(screen.getByRole("link", { name: "내 프로필" })).getByText("민")).toBeTruthy();
     expect(screen.getByRole("link", { name: "내 프로필" }).getAttribute("href")).toBe("/account");
     expect(screen.getByRole("link", { name: "내 프로필" }).getAttribute("aria-current")).toBe("page");
   });
@@ -80,7 +80,7 @@ describe("AuthenticatedHeader", () => {
     render(<AuthenticatedHeader />);
 
     expect(screen.getByRole("link", { name: "프로젝트 탐색" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: "내 프로필" }).textContent).toBe("P");
+    expect(within(screen.getByRole("link", { name: "내 프로필" })).getByText("P")).toBeTruthy();
   });
 
   test("cancels pending search when the project link points to the current URL", () => {

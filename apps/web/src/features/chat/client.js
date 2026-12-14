@@ -21,6 +21,13 @@ async function mutation(path, method, body) {
   return request(path, { method, headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(body) });
 }
 export const chatClient = {
+  subscribe(onChange) {
+    if (typeof EventSource === "undefined") return () => {};
+    const source = new EventSource("/api/me/chats/events", { withCredentials: true });
+    source.addEventListener("chat.changed", onChange);
+    source.addEventListener("open", onChange);
+    return () => source.close();
+  },
   async currentUser() { return (await getCurrentUser({ notifyOnUnauthenticated: false })).data; },
   listChats: (before) => request(`/api/me/chats${page(before)}`),
   resolveApplicationChat: (id) => request(`/api/applications/${encodeURIComponent(id)}/chat`),
@@ -30,7 +37,7 @@ export const chatClient = {
   listMessages: (chat, before) => request(`${messages(chat)}${page(before)}`),
   send: (chat, body) => mutation(messages(chat), "POST", body),
   read: (chat, lastReadMessageId) => mutation(`${messages(chat)}/read`, "PATCH", { lastReadMessageId }),
-  unread: () => request("/api/me/chats/unread-count"),
+  unread: (projectId) => request(`/api/me/chats/unread-count${projectId ? `?${new URLSearchParams({ projectId })}` : ""}`),
   attachmentUrl: (chat, id) => `${attachments(chat)}/${encodeURIComponent(id)}`,
   pendingAttachments: (chat) => request(attachments(chat)),
   async uploadAttachment(chat, file) {

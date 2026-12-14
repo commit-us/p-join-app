@@ -20,6 +20,8 @@ import { touchSessionAfterCommit } from "./auth/session.js";
 import { createChatRouter } from "./modules/chat/router.js";
 import { createChatService } from "./modules/chat/service.js";
 import { createChatRepository } from "./modules/chat/repository.js";
+import { createChatEventBus } from "./modules/chat/events.js";
+import { appendChatEvent } from "./modules/chat/outbox.js";
 import { createApplicationsRouter } from "./modules/applications/router.js";
 import { createNotificationsRouter } from "./modules/notifications/router.js";
 
@@ -27,6 +29,8 @@ export function createApp({ prisma, storage, publicUploads, github = createGitHu
   validateCookieConfiguration();
   const csrf = createCsrfProtection();
   const app = express();
+  const chatEventBus = createChatEventBus();
+  app.locals.chatEventBus = chatEventBus;
 
   app.disable("x-powered-by");
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
@@ -57,9 +61,12 @@ export function createApp({ prisma, storage, publicUploads, github = createGitHu
   app.use("/api", createChatRouter({
     service: applicationChatService ?? createChatService(createChatRepository(prisma, {
       avatarUrl: (key) => storage.publicUrl(key),
+      appendEvent: process.env.CHAT_EVENT_TRANSPORT === "kafka" ? appendChatEvent : undefined,
     })),
     context,
     requireCsrf: csrf.requireCsrf,
+    eventBus: chatEventBus,
+    publishMessagesLocally: process.env.CHAT_EVENT_TRANSPORT !== "kafka",
     afterMutation: (sessionId) => touchSessionAfterCommit(prisma, sessionId),
   }));
 

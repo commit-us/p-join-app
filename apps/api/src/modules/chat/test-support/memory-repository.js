@@ -171,9 +171,9 @@ export function createMemoryRepository(seed) {
           },
           countUnread: async (app, actor) => unread(app, actor),
           countInquiryUnread: async (chatId, actor) => inquiryUnread(chatId, actor),
-          countAllUnread: async (actor) => draft.conversations.filter((c) => participant(c, actor))
+          countAllUnread: async (actor, projectId = null) => draft.conversations.filter((c) => participant(c, actor) && (!projectId || c.projectId === projectId))
             .reduce((sum, c) => sum + unread(c.id, actor), 0) +
-            draft.inquiryChats.filter((c) => [c.requesterId, c.participantId].includes(actor))
+            draft.inquiryChats.filter((c) => [c.requesterId, c.participantId].includes(actor) && (!projectId || c.projectId === projectId))
               .reduce((sum, c) => sum + inquiryUnread(c.id, actor), 0),
         };
         const result = await callback(tx);

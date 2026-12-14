@@ -39,6 +39,10 @@ export function getProjectApplicants(projectId, filters, signal) {
   return read(`${applicationsPath(projectId)}?${new URLSearchParams(filters)}`, signal);
 }
 
+export function getProjectOverview(projectId, signal) {
+  return read(`${projectPath(projectId)}/overview`, signal);
+}
+
 export async function getMyApplications({ page, size, signal }) {
   const params = new URLSearchParams([
     ["page", String(page)],

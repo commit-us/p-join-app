@@ -21,6 +21,18 @@ function fixture(status = "pending", projectStatus = "active", beforeApplying = 
 const input = (n, body = "hello") => ({ clientMessageId: key(n), body });
 const error = (code) => (e) => e.code === code;
 
+test("project unread totals include only the actor's messages in the requested project", async () => {
+  const { service } = fixture();
+  await service.sendMessage(applicant, app, input(20));
+  const inquiry = await service.openProjectInquiryChat(outsider, key(6), owner);
+  await service.sendInquiryMessage(outsider, inquiry.inquiryChatId, input(21));
+  assert.equal((await service.unreadCount(owner, { projectId: key(6) })).unreadCount, 2);
+  assert.equal((await service.unreadCount(owner, { projectId: key(99) })).unreadCount, 0);
+  assert.equal((await service.unreadCount(applicant, { projectId: key(6) })).unreadCount, 0);
+  assert.equal((await service.unreadCount(owner)).unreadCount, 2);
+  await assert.rejects(service.unreadCount(owner, { projectId: "invalid" }), error("INVALID_INPUT"));
+});
+
 for (const kind of ["application", "inquiry"]) test(`${kind}: incoming read flags use my pointer and outgoing receipts use the peer's pointer`, async () => {
   const { service } = fixture("pending", "active", kind === "inquiry");
   const target = kind === "inquiry" ? (await service.openProjectInquiryChat(applicant, key(6), owner)).inquiryChatId : app;

@@ -8,6 +8,7 @@ import { fetchMessageUpdates } from "./message-sync.js";
 import ChatComposer from "./chat-composer.jsx";
 import MessageStatus from "./message-status.jsx";
 import ChatAvatar from "./chat-avatar.jsx";
+import ChatIcon from "./ChatIcon.jsx";
 import MessageBody from "./message-body.jsx";
 import MessageAttachments from "./message-attachments.jsx";
 import styles from "./chat-widget.module.css";
@@ -80,6 +81,10 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
     if (alive.current) setUnread(result.unreadCount);
   }, [client]);
   useEffect(() => {
+    if (!userId || open) return;
+    return client.subscribe?.(() => { void refreshUnread().catch(() => {}); });
+  }, [client, userId, open, refreshUnread]);
+  useEffect(() => {
     let cancelled = false;
     async function check() {
       try {
@@ -143,15 +148,21 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
       }).catch((e) => { if (!cancelled) setError(errorText(e)); })
         .finally(() => { if (!cancelled) setLoading(false); });
       void loadList();
-      // Do not replace an expanded, paginated list during a poll.
-      return () => { cancelled = true; };
+      const unsubscribe = client.subscribe?.(() => {
+        if (document.visibilityState === "visible") {
+          void loadList();
+          void refreshUnread().catch(() => {});
+        }
+      });
+      return () => { cancelled = true; unsubscribe?.(); };
     }
     const chat = selected;
     let fetching = false;
+    let queued = false;
     let anchorId = null;
     const sync = {};
     async function load(initial = false) {
-      if (fetching) return;
+      if (fetching) { queued = true; return; }
       fetching = true;
       messageSync.current = sync;
       try {
@@ -186,15 +197,25 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         fetching = false;
         if (messageSync.current === sync) messageSync.current = null;
         if (!cancelled) setLoading(false);
+        if (queued && !cancelled) { queued = false; void load(); }
       }
     }
     void load(true);
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 5000);
+    const unsubscribe = client.subscribe?.(() => {
+      if (document.visibilityState === "visible") {
+        void load();
+        void refreshUnread().catch(() => {});
+      }
+    });
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, client.subscribe ? 30000 : 5000);
+    const resume = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", resume);
     return () => {
-      cancelled = true; clearInterval(timer);
+      cancelled = true; clearInterval(timer); unsubscribe?.();
+      document.removeEventListener("visibilitychange", resume);
       if (messageSync.current === sync) messageSync.current = null;
     };
-  }, [client, open, userId, selected]);
+  }, [client, open, userId, selected, refreshUnread]);
   const markVisible = useCallback(async () => {
     const el = scroller.current, app = active.current, latest = messages.at(-1);
     if (!app || !latest || loading || messageSync.current || readBusy.current || document.visibilityState !== "visible" ||
@@ -408,7 +429,6 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         } catch (e) { setError(e.status === 401 ? "" : errorText(e)); }
       }}>로그인 상태 다시 확인</button></div> : selected ? <>
         {closed && <p className={styles.closedNotice} role="status">{closed.by === user.id ? "종료된 채팅방입니다." : "상대방이 채팅을 종료했습니다."} 이전 기록은 확인할 수 있습니다.</p>}
-        {selected.kind !== "inquiry" && <p className={styles.application}>지원 ID · {selected.applicationId}</p>}
         <div ref={scroller} className={styles.messages} onScroll={() => void markVisible()} aria-label="메시지 목록" aria-busy={loading}>
           {cursor && <button className={styles.more} onClick={older} disabled={loading}>이전 메시지 보기</button>}
           {!loading && !messages.length && <p className={styles.empty}>아직 메시지가 없습니다. 첫 인사를 건네보세요.</p>}
@@ -481,7 +501,7 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
       {loading && <p className={styles.status} role="status">불러오는 중…</p>}
     </section>}
     <button ref={button} className={styles.launcher} aria-label={open ? "채팅 접기" : "채팅 열기"} aria-expanded={open} aria-controls={open ? "pjoin-chat" : undefined} onClick={toggleOpen}>
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-4 3V11a10 10 0 0 1 19 0Z" stroke="currentColor" strokeWidth="1.8"/><path d="M7 10h8M7 14h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+      <ChatIcon size={26} />
       {unread > 0 && <span className={styles.badge} aria-label={`안 읽은 메시지 ${unread}개`}>{unread > 99 ? "99+" : unread}</span>}
     </button>
   </aside>;

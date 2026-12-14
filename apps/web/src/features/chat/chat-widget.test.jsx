@@ -7,6 +7,41 @@ import OpenChatButton from "./open-chat-button.jsx";
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const app = "application-1";
 
+test("SSE invalidation fetches new messages without waiting for the reconciliation timer", async () => {
+  const api = client();
+  let invalidate;
+  const disconnect = vi.fn();
+  api.subscribe = vi.fn((listener) => { invalidate = listener; return disconnect; });
+  const view = render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^지원자(?! 대화 메뉴)/ }));
+  await waitFor(() => expect(api.listMessages).toHaveBeenCalled());
+  api.listMessages.mockResolvedValue({ items: [{ id: "sse-new", senderId: "other", sender: { nickname: "Peer" },
+    body: "SSE live update", createdAt: "2026-12-15T00:00:00.000Z" }], nextCursor: null });
+  await act(async () => invalidate());
+  expect(await screen.findByText("SSE live update")).toBeTruthy();
+  view.unmount();
+  expect(disconnect).toHaveBeenCalled();
+});
+
+test.each(["application", "inquiry"])("%s chats hide internal identifiers below the header", async (kind) => {
+  const api = client();
+  const chat = { kind, applicationId: kind === "application" ? app : undefined,
+    inquiryChatId: kind === "inquiry" ? "inquiry-internal-id" : undefined,
+    project: { title: "PJOIN" }, participant: { nickname: "Peer" }, unreadCount: 0 };
+  api.listChats.mockResolvedValue({ items: [chat], nextCursor: null });
+  render(<ChatWidget client={api} />);
+  fireEvent.click(screen.getByRole("button", { name: "채팅 열기" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Peer(?! 대화 메뉴)/ }));
+  await waitFor(() => expect(api.listMessages).toHaveBeenCalled());
+  const panel = screen.getByRole("dialog", { name: "채팅" });
+  expect(panel.textContent).not.toContain(app);
+  expect(panel.textContent).not.toContain("inquiry-internal-id");
+  expect(panel.textContent).not.toContain("지원 ID");
+  expect(panel.querySelector("header").textContent).toContain("Peer");
+  expect(panel.querySelector("header").textContent).toContain("PJOIN");
+});
+
 test("both read indicators update only after their server confirmation and do not regress on a stale poll", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);

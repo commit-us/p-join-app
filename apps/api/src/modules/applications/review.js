@@ -1,7 +1,7 @@
 import { runSerializable } from "../../db/serializable.js";
 import { ApiError } from "../../errors.js";
 import { isUuid } from "../../projects/service.js";
-import { notifyApplicationEvent } from "../notifications/application-events.js";
+import { notifyApplicationEvent, notifyRejectedApplications } from "../notifications/application-events.js";
 import { applicationConsentConfiguration } from "./config.js";
 
 const statusValues = ["pending", "approved", "rejected", "cancelled"];
@@ -40,13 +40,19 @@ function pagination({ page = "1", size = "20" }) {
   return { page: Number(page), size: Number(size) };
 }
 
-const applicantFields = { id: true, nickname: true, status: true, bio: true, portfolioUrl: true, profileImageKey: true };
-function applicantProfile(user, storage) {
+const applicantFields = { id: true, nickname: true, status: true, bio: true, portfolioUrl: true, profileImageKey: true,
+  techStackIds: true, externalAccounts: { where: { provider: "GITHUB", status: "CONNECTED" }, take: 1,
+    select: { githubRepositories: { where: { unavailableAt: null }, orderBy: { position: "asc" },
+      select: { name: true, url: true, description: true, language: true } } } } };
+function applicantProfile(user, storage, techStacks = []) {
   const active = user.status === "ACTIVE";
   return {
     userId: user.id, nickname: active ? user.nickname : "탈퇴한 사용자",
     bio: active ? user.bio : null, websiteUrl: active ? user.portfolioUrl : null,
     profileImageUrl: active && user.profileImageKey ? storage?.publicUrl(user.profileImageKey) : null,
+    techStacks: active ? techStacks : [],
+    techStackIds: active && Array.isArray(user.techStackIds) ? user.techStackIds : [],
+    githubProjects: active ? user.externalAccounts?.[0]?.githubRepositories ?? [] : [],
   };
 }
 
@@ -105,21 +111,39 @@ export async function listApplicants(db, actorId, projectId, query, storage) {
     const applicationWhere = { ...projectWhere, applicantId: { not: actorId }, applicant: nickname,
       status: { in: status === "all" ? ["pending", "rejected"] : [status] } };
     const removalWhere = { ...projectWhere, user: nickname };
-    const [memberCount, applicationCount, removalCount] = await Promise.all([
-      ["all", "member"].includes(status) ? tx.projectMember.count({ where: memberWhere }) : 0,
-      ["all", "pending", "rejected"].includes(status) ? tx.application.count({ where: applicationWhere }) : 0,
-      ["all", "removed"].includes(status) ? tx.projectMemberRemoval.count({ where: removalWhere }) : 0,
+    const sort = query.sort ?? "newest";
+    if (!["newest", "oldest"].includes(sort)) throw ApiError.fromCode("INVALID_SORT");
+    const direction = sort === "oldest" ? "asc" : "desc";
+    const now = Date.now();
+    const recentStart = new Date(now - 7 * 24 * 60 * 60 * 1000);
+    const previousStart = new Date(now - 14 * 24 * 60 * 60 * 1000);
+    const [allMemberCount, pendingCount, rejectedCount, removalCount, recentApplicationCount, previousApplicationCount] = await Promise.all([
+      tx.projectMember.count({ where: memberWhere }),
+      tx.application.count({ where: { ...projectWhere, applicantId: { not: actorId }, applicant: nickname, status: "pending" } }),
+      tx.application.count({ where: { ...projectWhere, applicantId: { not: actorId }, applicant: nickname, status: "rejected" } }),
+      status === "removed" ? tx.projectMemberRemoval.count({ where: removalWhere }) : 0,
+      tx.application.count({ where: { ...projectWhere, applicantId: { not: actorId }, applicant: nickname,
+        createdAt: { gte: recentStart }, status: { in: ["pending", "approved", "rejected"] } } }),
+      tx.application.count({ where: { ...projectWhere, applicantId: { not: actorId }, applicant: nickname,
+        createdAt: { gte: previousStart, lt: recentStart }, status: { in: ["pending", "approved", "rejected"] } } }),
     ]);
+    const memberCount = ["all", "member"].includes(status) ? allMemberCount : 0;
+    const applicationCount = status === "all" ? pendingCount + rejectedCount
+      : status === "pending" ? pendingCount : status === "rejected" ? rejectedCount : 0;
+    const counts = { all: allMemberCount + pendingCount + rejectedCount, member: allMemberCount,
+      pending: pendingCount, rejected: rejectedCount, weeklyChange: recentApplicationCount - previousApplicationCount };
     const items = [];
     let skip = (page - 1) * size;
     if (skip < memberCount) {
       const members = await tx.projectMember.findMany({ where: memberWhere, skip, take: size,
-        orderBy: [{ joinedAt: "desc" }, { userId: "desc" }], include: { user: { select: {
+        orderBy: [{ joinedAt: direction }, { userId: direction }], include: { user: { select: {
           ...applicantFields, applicationsSubmitted: { where: projectWhere, take: 1,
-            select: { id: true, ownerParticipantId: true, status: true } },
+            select: { id: true, ownerParticipantId: true, status: true, comment: true, createdAt: true } },
         } } } });
       items.push(...members.map(({ user, joinedAt }) => ({
-        id: user.id, status: "member", createdAt: joinedAt, applicant: applicantProfile(user, storage),
+        id: user.id, status: "member", comment: user.applicationsSubmitted[0]?.comment ?? "",
+        createdAt: user.applicationsSubmitted[0]?.createdAt ?? joinedAt,
+        applicant: applicantProfile(user, storage, []),
         applicationId: user.applicationsSubmitted[0]?.ownerParticipantId === actorId &&
           user.applicationsSubmitted[0]?.status === "approved" ? user.applicationsSubmitted[0].id : null,
       })));
@@ -127,11 +151,12 @@ export async function listApplicants(db, actorId, projectId, query, storage) {
     skip = Math.max(0, skip - memberCount);
     if (items.length < size && skip < applicationCount) {
       const applications = await tx.application.findMany({ where: applicationWhere, skip, take: size - items.length,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { applicant: { select: applicantFields } } });
+        orderBy: [{ createdAt: direction }, { id: direction }], include: { applicant: { select: applicantFields } } });
       items.push(...applications.map(application => ({
         id: application.id, status: application.status, comment: application.comment, createdAt: application.createdAt,
-        applicant: applicantProfile(application.applicant, storage),
-        applicationId: application.ownerParticipantId === actorId && application.status === "pending" ? application.id : null,
+        applicant: applicantProfile(application.applicant, storage, []),
+        applicationId: application.ownerParticipantId === actorId && ["pending", "rejected"].includes(application.status)
+          ? application.id : null,
       })));
     }
     skip = Math.max(0, skip - applicationCount);
@@ -142,7 +167,14 @@ export async function listApplicants(db, actorId, projectId, query, storage) {
         id, status: "removed", createdAt: removedAt, applicant: applicantProfile(user, storage),
       })));
     }
-    return { items, total: memberCount + applicationCount + removalCount, page, size };
+    const techStackIds = [...new Set(items.flatMap(item => item.applicant.techStackIds))];
+    if (techStackIds.length) {
+      const stacks = await tx.techStack.findMany({ where: { id: { in: techStackIds } }, select: { id: true, name: true } });
+      const names = new Map(stacks.map(stack => [stack.id, stack.name]));
+      for (const item of items) item.applicant.techStacks = item.applicant.techStackIds.map(id => names.get(id)).filter(Boolean);
+    }
+    for (const item of items) delete item.applicant.techStackIds;
+    return { items, total: memberCount + applicationCount + removalCount, counts, page, size };
   }, { isolationLevel: "RepeatableRead" });
 }
 
@@ -216,7 +248,7 @@ export function bulkRejectApplications(db, actorId, projectId, input) {
     const now = new Date();
     await tx.application.updateMany({ where: { id: { in: pending.map(({ id }) => id) }, status: "pending" },
       data: { status: "rejected", handledById: actorId, handledAt: now } });
-    for (const application of pending) await notifyApplicationEvent(tx, application, project, actorId, "rejected", now);
+    await notifyRejectedApplications(tx, pending, project, actorId, now);
     return { rejectedCount: pending.length, skippedApplicationIds: rows.filter(({ status }) => status !== "pending").map(({ id }) => id) };
   });
 }

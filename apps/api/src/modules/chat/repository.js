@@ -362,7 +362,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
             }
             return { lastReadMessageId: pointer.lastReadMessageId, readAt: pointer.readAt.toISOString() };
           },
-          async countAllUnread(actor) {
+          async countAllUnread(actor, projectId = null) {
             const [applicationRow] = await db.$queryRaw`
               SELECT count(*)::int AS unread_count FROM application_messages m
               JOIN applications a ON a.id = m.application_id
@@ -371,6 +371,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               LEFT JOIN application_chat_reads r ON r.application_id = a.id AND r.user_id = ${actor}::uuid
               LEFT JOIN application_messages rm ON rm.application_id = a.id AND rm.id = r.last_read_message_id
               WHERE (a.applicant_id = ${actor}::uuid OR a.owner_participant_id = ${actor}::uuid)
+                  AND (${projectId}::uuid IS NULL OR a.project_id = ${projectId}::uuid)
                 AND cp.left_at IS NULL
                 AND m.sender_id <> ${actor}::uuid
                 AND (r.last_read_message_id IS NULL OR (m.created_at, m.id) > (rm.created_at, rm.id))`;
@@ -382,6 +383,7 @@ export function createChatRepository(prisma, { avatarUrl = () => null, appendEve
               LEFT JOIN project_inquiry_chat_reads r ON r.inquiry_chat_id = c.id AND r.user_id = ${actor}::uuid
               LEFT JOIN project_inquiry_messages rm ON rm.inquiry_chat_id = c.id AND rm.id = r.last_read_message_id
               WHERE (c.requester_id = ${actor}::uuid OR c.participant_id = ${actor}::uuid)
+                  AND (${projectId}::uuid IS NULL OR c.project_id = ${projectId}::uuid)
                 AND cp.left_at IS NULL
                 AND m.sender_id <> ${actor}::uuid
                 AND (r.last_read_message_id IS NULL OR (m.created_at, m.id) > (rm.created_at, rm.id))`;

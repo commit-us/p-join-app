@@ -1,5 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+
+test("project unread aggregation uses two filtered queries regardless of chat count", async () => {
+  const actor = "10000000-0000-4000-8000-000000000001";
+  const projectId = "10000000-0000-4000-8000-000000000002";
+  const calls = [];
+  const db = { application: {}, applicationMessage: {}, applicationChatRead: {},
+    $queryRaw: async (parts, ...values) => {
+      calls.push({ sql: parts.join("?"), values });
+      return [{ unread_count: calls.length }];
+    } };
+  const repository = createChatRepository({ $transaction: callback => callback(db) });
+  const count = await repository.transaction(tx => tx.countAllUnread(actor, projectId));
+  assert.equal(count, 3);
+  assert.equal(calls.length, 2);
+  for (const { sql, values } of calls) {
+    assert.match(sql, /project_id = \?::uuid/);
+    assert.match(sql, /cp.left_at IS NULL/);
+    assert.match(sql, /m.sender_id <> \?::uuid/);
+    assert.ok(values.includes(projectId));
+    assert.ok(values.includes(actor));
+    assert.ok(!sql.includes(projectId));
+  }
+});
 import { createChatService } from "./service.js";
 import { createChatRepository } from "./repository.js";
 

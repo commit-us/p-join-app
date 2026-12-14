@@ -134,7 +134,7 @@ describe("LoginForm", () => {
     render(<LoginForm />);
     expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href"))
       .toBe("/signup?returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
-    expect(screen.getByRole("link", { name: "Google로 계속하기" }).getAttribute("href"))
+    expect(screen.getByRole("link", { name: "Google 로그인" }).getAttribute("href"))
       .toBe("/api/auth/google?returnTo=%2Fproject%2F123%3Ftab%3Dissues%23open");
   });
 

@@ -16,8 +16,10 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-function getRecruitment({ lifecycleStatus, recruitmentEndAt, recruitmentClosedAt }) {
-  if (lifecycleStatus === "completed" || lifecycleStatus === "stopped" || recruitmentClosedAt) {
+function getRecruitment({ lifecycleStatus, recruitmentEndAt, recruitmentClosedAt, currentRecruitmentCount, recruitmentTarget }) {
+  const capacityReached = Number.isFinite(recruitmentTarget) && Number.isFinite(currentRecruitmentCount) &&
+    currentRecruitmentCount >= recruitmentTarget;
+  if (lifecycleStatus === "completed" || lifecycleStatus === "stopped" || recruitmentClosedAt || capacityReached) {
     return { label: "모집 마감", blockedReason: "closed" };
   }
   if (!recruitmentEndAt) return { label: "상시 모집" };

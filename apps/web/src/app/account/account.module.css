@@ -21,7 +21,7 @@
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-page-title);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
   line-height: 42px;
 }
 
@@ -140,10 +140,15 @@
 
 .withdrawalEntryButton,
 .modalActions .withdrawalConfirmButton {
-  border-color: transparent;
-  color: #ffffff;
-  background: var(--color-error);
+  border-color: var(--color-error);
+  color: var(--color-error);
+  background: var(--color-background);
 }
+
+.withdrawalEntryButton:hover:not(:disabled),
+.modalActions .withdrawalConfirmButton:hover:not(:disabled) { background: #fef2f2; }
+.withdrawalEntryButton:disabled,
+.modalActions .withdrawalConfirmButton:disabled { border-color: var(--color-border); color: var(--color-text-muted); cursor: not-allowed; }
 
 .profileCard {
   display: grid;

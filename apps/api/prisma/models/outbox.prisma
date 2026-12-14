@@ -1,0 +1,18 @@
+model OutboxEvent {
+  id String @id @db.Uuid
+  aggregatetype String
+  aggregateid String
+  type String
+  payload Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@index([createdAt])
+  @@map("outbox_events")
+}
+
+model ChatEventReceipt {
+  consumerId String @map("consumer_id")
+  eventId String @map("event_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+  @@id([consumerId, eventId])
+  @@map("chat_event_receipts")
+}

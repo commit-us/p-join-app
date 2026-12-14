@@ -143,13 +143,16 @@ export default function LoginForm() {
           )}
         </div>
 
-        <button className={styles.loginButton} type="submit" disabled={!canSubmit}>
-          {submitting ? "로그인 중" : "로그인"}
-        </button>
+        <div className={styles.loginActions}>
+          <button className={styles.loginButton} type="submit" disabled={!canSubmit}>
+            {submitting ? "로그인 중" : "로그인"}
+          </button>
+          <a className={styles.googleButton} href={googleHref}>
+            <Image src="/google-g.svg" width={20} height={20} alt="" />
+            <span>Google 로그인</span>
+          </a>
+        </div>
       </form>
-
-      <p className={styles.or}>또는</p>
-      <a className={styles.googleButton} href={googleHref}>Google로 계속하기</a>
       <p className={styles.signupPrompt}>계정이 없으신가요? <Link href={signupHref}>회원가입</Link></p>
     </section>
   );

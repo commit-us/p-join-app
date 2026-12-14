@@ -2,11 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import ProjectOwnerProfile from "./ProjectOwnerProfile";
+import Image from "next/image";
+import { avatarImageSrc } from "../../lib/profile/avatar-url.js";
 import Dialog from "../../components/overlay/Dialog";
 import { getProjectMembers } from "./project-api";
 import styles from "./project-management.module.css";
 import OpenChatButton from "../chat/open-chat-button.jsx";
+import ChatIcon from "../chat/ChatIcon.jsx";
 
 function ProjectMembers({ projectId, viewerId, onOpenChat }) {
   const [page, setPage] = useState(1);
@@ -30,14 +32,25 @@ function ProjectMembers({ projectId, viewerId, onOpenChat }) {
   return (
     <>
       {items.length
-        ? items.map((profile) => <ProjectOwnerProfile
-          key={profile.userId}
-          profile={{ ...profile, avatarUrl: profile.profileImageUrl }}
-          roleLabel={profile.role === "OWNER" ? "프로젝트 소유자" : "멤버"}
-        >
-          {profile.userId !== viewerId && <OpenChatButton projectId={projectId} participantId={profile.userId}
-            className={styles.button} label={`${profile.nickname}님에게 메시지 보내기`} onOpen={onOpenChat} />}
-        </ProjectOwnerProfile>)
+        ? <ul className={styles.dialogMemberList}>{items.map((profile) => (
+          <li className={styles.dialogMemberRow} key={profile.userId}>
+            <div className={styles.dialogMemberIdentity}>
+              {profile.profileImageUrl
+                ? <Image className={styles.memberAvatar} src={avatarImageSrc(profile.profileImageUrl)} width={44} height={44} alt="" unoptimized />
+                : <span className={`${styles.memberAvatar} ${styles.dialogMemberInitial}`} aria-hidden="true">{[...(profile.nickname ?? "")][0] ?? "P"}</span>}
+              <strong className={styles.dialogMemberName}>{profile.nickname}</strong>
+            </div>
+            <span className={profile.role === "OWNER" ? styles.dialogOwnerBadge : styles.dialogMemberBadge}>
+              {profile.role === "OWNER" ? "오너" : "멤버"}
+            </span>
+            <div className={styles.dialogMemberAction}>
+              {profile.userId !== viewerId && <OpenChatButton projectId={projectId} participantId={profile.userId}
+                className={styles.dialogMemberChat} label={`${profile.nickname}님에게 메시지 보내기`} onOpen={onOpenChat}>
+                <ChatIcon />
+              </OpenChatButton>}
+            </div>
+          </li>
+        ))}</ul>
         : <p>표시할 멤버가 없습니다.</p>}
       {(page > 1 || totalPages > 1) && (
         <div className={styles.actions} aria-label="멤버 목록 페이지">

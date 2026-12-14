@@ -8,11 +8,13 @@ export function validCollaborationUrl(address) {
     !url.username && !url.password && !address.includes("\0"));
 }
 
-export default function CollaborationSpace({ links = [], onChange, disabled }) {
+export default function CollaborationSpace({ links = [], onChange, disabled, minimumSlots = 0 }) {
   const editing = Boolean(onChange);
+  const visibleLinks = editing && links.length < minimumSlots
+    ? [...links, ...Array.from({ length: minimumSlots - links.length }, () => ({ title: "", url: "" }))] : links;
 
   function update(index, field, value) {
-    onChange(links.map((link, position) => position === index ? { ...link, [field]: value } : link));
+    onChange(visibleLinks.map((link, position) => position === index ? { ...link, [field]: value } : link));
   }
 
   return (
@@ -23,8 +25,8 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
           <button
             className={styles.button}
             type="button"
-            disabled={disabled || links.length >= MAX_COLLABORATION_LINKS}
-            onClick={() => onChange([...links, { title: "", url: "" }])}
+            disabled={disabled || visibleLinks.length >= MAX_COLLABORATION_LINKS}
+            onClick={() => onChange([...visibleLinks, { title: "", url: "" }])}
           >
             + 링크 추가
           </button>
@@ -35,9 +37,9 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
       </p>
       {editing ? (
         <>
-          {links.length > 0 && (
+          {visibleLinks.length > 0 && (
             <div className={styles.collaborationScroll} role="region" aria-label="협업 링크 목록" tabIndex={0}>
-              {links.map(({ title, url }, index) => {
+              {visibleLinks.map(({ title, url }, index) => {
                 const address = url.trim();
                 const urlError = address && !validCollaborationUrl(address);
                 const missingField = Boolean(title.trim()) !== Boolean(address);
@@ -54,7 +56,7 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
                         className={styles.control}
                         value={title}
                         onChange={(event) => update(index, "title", event.target.value)}
-                        required
+                        required={Boolean(address)}
                       />
                     </label>
                     <label className={styles.field}>
@@ -69,14 +71,14 @@ export default function CollaborationSpace({ links = [], onChange, disabled }) {
                         onChange={(event) => update(index, "url", event.target.value.replace(/[\r\n]/g, ""))}
                         aria-invalid={Boolean(urlError)}
                         aria-describedby={urlError ? `collaboration-link-error-${index}` : undefined}
-                        required
+                        required={Boolean(title.trim())}
                       />
                     </label>
                     <button
                       className={`${styles.button} ${styles.collaborationRemove}`}
                       type="button"
                       aria-label={`협업 링크 ${index + 1} 삭제`}
-                      onClick={() => onChange(links.filter((_, position) => position !== index))}
+                      onClick={() => onChange(visibleLinks.filter((_, position) => position !== index))}
                     >
                       −
                     </button>

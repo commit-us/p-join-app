@@ -1,5 +1,14 @@
 const retentionMs = 30 * 86_400_000;
 
+export async function notifyRejectedApplications(tx, applications, project, actorId, now) {
+  const data = applications.filter(application => application.applicantId !== actorId).map(application => ({
+    recipientId: application.applicantId, actorId, type: "APPLICATION_REJECTED", eventId: `${application.id}:rejected`,
+    message: `${project.title} 지원이 거절되었습니다.`, targetType: "application", targetId: application.id,
+    targetUrl: "/dashboard?tab=applications", createdAt: now, expiresAt: new Date(now.getTime() + retentionMs),
+  }));
+  if (data.length) await tx.notification.createMany({ data, skipDuplicates: true });
+}
+
 export async function notifyApplicationEvent(tx, application, project, actorId, event, now) {
   const toOwner = event === "received" || event === "cancelled";
   const recipientId = toOwner ? project.ownerId : application.applicantId;
