@@ -12,6 +12,9 @@
 .projectRegister { display: inline-flex; width: 152px; min-height: 52px; flex: none; align-items: center; justify-content: center; gap: 6px; padding: 0 20px; border: 1px solid #1c1c1c; border-radius: 18px; background: #1c1c1c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .projectRegister:hover { background: #333; border-color: #333; }
 .projectRegister:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.projectSettingsIcon { display: inline-flex; width: 52px; height: 52px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-background); color: var(--color-text-secondary); cursor: pointer; transition: background 150ms, border-color 150ms, color 150ms; }
+.projectSettingsIcon:hover { background: #f4f2ff; border-color: var(--color-accent); color: var(--color-accent); }
+.projectSettingsIcon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 .heading h1 {
   margin: 0 0 6px;
@@ -35,7 +38,7 @@
 .settingsGrid {
   grid-template:
     "fields aside" / minmax(0, 814fr) minmax(0, 402fr);
-  align-items: start;
+  align-items: stretch;
 }
 .overviewGrid { grid-template-columns: minmax(0, 806fr) minmax(0, 410fr); }
 
@@ -62,6 +65,8 @@
 
 .settingsFields {
   grid-area: fields;
+  display: flex;
+  flex-direction: column;
   padding: 29px 23px 24px;
 }
 
@@ -113,7 +118,8 @@
   resize: vertical;
 }
 
-.settingsFields .descriptionInput { min-height: 74px; }
+.settingsFields .descriptionField { display: flex; flex: 1; flex-direction: column; }
+.settingsFields .descriptionInput { min-height: 560px; flex: 1; }
 
 .descriptionPreview {
   border: 1px solid var(--color-border);
@@ -313,7 +319,7 @@
 .deleteButton:disabled { border-color: var(--color-border); }
 .settingsFields > .error { margin-top: 12px; }
 
-.settingsAside { display: grid; grid-area: aside; min-width: 0; gap: 24px; }
+.settingsAside { display: grid; grid-area: aside; grid-template-rows: auto minmax(min-content, 1fr); min-width: 0; gap: 24px; }
 
 .settingsAside > .collaborationPanel {
   display: flex;
@@ -393,11 +399,17 @@
 .selectRow select:focus-visible { border-color: var(--color-accent); }
 
 .overviewMain { display: grid; gap: 24px; align-content: start; }
+.overviewAside { display: grid; min-width: 0; gap: 24px; align-content: start; }
+.overviewAside .stats { grid-template-columns: minmax(0, 1fr); }
 .overviewSummary, .recruitmentSummary, .collaborationPanel { padding: 27px; }
 .overviewSummary { min-height: 172px; }
 .recruitmentSummary { min-height: 260px; padding-bottom: 14px; }
 .summaryHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .summaryHeader h2 { font-size: 22px; overflow-wrap: anywhere; }
+.recruitmentSummary .summaryHeader { align-items: center; flex-wrap: wrap; }
+.recruitmentSummary .summaryHeader h2 { font-size: 19px; }
+.recruitmentSummary .applicantManage { min-height: 32px; padding: 5px 10px; margin-left: auto; font-size: 12px; white-space: nowrap; }
+.recruitmentSummary .summaryHeader + .muted { margin-top: 8px; }
 .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; color: var(--color-text-secondary); }
 .projectCopy { margin-top: 24px; color: #000; font-size: 14px; }
 .detailCopy { margin-top: 20px; border-top: 1px solid var(--color-border); padding-top: 16px; }
@@ -435,6 +447,7 @@
 }
 
 .settingsAside .collaborationPanel > .muted:last-child { margin-top: 8px; }
+.settingsAside .collaborationScroll { max-height: none; overflow: visible; scrollbar-gutter: auto; }
 
 .collaborationLink {
   display: grid;
@@ -479,6 +492,8 @@
     grid-template: "fields" "aside" / minmax(0, 1fr);
     gap: 24px;
   }
+  .settingsAside { grid-template-rows: auto auto; }
+  .settingsFields .descriptionInput { min-height: 320px; }
 }
 
 @media (max-width: 520px) {
@@ -527,6 +542,21 @@
   border: 1px solid var(--color-border);
   border-radius: 12px;
 }
+
+.dialogMemberList { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.dialogMemberRow { display: grid; grid-template-columns: minmax(0, 1fr) 64px 40px; align-items: center; gap: 20px; min-height: 84px; padding: 16px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-background); }
+.dialogMemberIdentity { display: flex; align-items: center; min-width: 0; gap: 12px; }
+.dialogMemberName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.dialogMemberInitial { background: #eee; color: #555; }
+.dialogOwnerBadge, .dialogMemberBadge { justify-self: center; padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.dialogOwnerBadge { background: #1c1c1c; color: #f5ce68; }
+.dialogMemberBadge { background: #eaf2ff; color: #2563eb; }
+.dialogMemberAction { display: flex; justify-content: flex-end; }
+.dialogMemberChat { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--color-border); border-radius: 9px; background: #fff; color: var(--color-text-secondary); cursor: pointer; transition: color 150ms, border-color 150ms, background 150ms, box-shadow 150ms; }
+.dialogMemberChat svg { width: 18px; height: 18px; }
+.dialogMemberChat:hover { color: var(--color-accent); background: #f4f2ff; border-color: var(--color-accent); box-shadow: 0 2px 6px #0000000a; }
+.dialogMemberChat:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+@media (max-width: 480px) { .dialogMemberRow { gap: 8px; grid-template-columns: minmax(0, 1fr) 52px 36px; padding: 12px; } }
 
 .memberProfileHeader,
 .memberError {

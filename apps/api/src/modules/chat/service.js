@@ -140,10 +140,13 @@ export function createChatService(repository, { now = () => new Date(), newId = 
     async leaveChat(actorId, target) {
       const actor = identity(actorId), scope = attachmentScope(target);
       return repository.transaction(async (tx) => {
-        if (scope.applicationId) await conversation(tx, scope.applicationId, actor, true);
-        else await inquiryConversation(tx, scope.inquiryChatId, actor, true);
+        const chat = scope.applicationId ? await conversation(tx, scope.applicationId, actor, true)
+          : await inquiryConversation(tx, scope.inquiryChatId, actor, true);
         await tx.leaveChat(scope, actor, now().toISOString());
-        return { left: true };
+        const recipientIds = scope.applicationId ? [chat.applicantId, chat.ownerParticipantId] : [chat.requesterId, chat.participantId];
+        if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "chat.closed.v1",
+          key: scope.applicationId ?? scope.inquiryChatId, ...scope, recipientIds, schemaVersion: 1 });
+        return { left: true, recipientIds };
       }, scope);
     },
     async pinChat(actorId, target, input) {
@@ -326,8 +329,8 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         // that contract the DB message is saved, with no event delivery claim.
         if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "chat.message.created.v1", key: app,
           messageId: message.id, applicationId: app, senderId: actor,
-          createdAt: message.createdAt, schemaVersion: 1 });
-        return { created: true, message: await messageResult(tx, message) };
+          recipientIds: [actor, peer], createdAt: message.createdAt, schemaVersion: 1 });
+        return { created: true, recipientId: peer, message: await messageResult(tx, message) };
       }, { applicationId: app });
     },
     async sendInquiryMessage(actorId, inquiryChatId, input) {
@@ -359,8 +362,8 @@ export function createChatService(repository, { now = () => new Date(), newId = 
         message.attachments = files;
         if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "project.inquiry.message.created.v1",
           key: chatId, messageId: message.id, inquiryChatId: chatId, senderId: actor,
-          createdAt: message.createdAt, schemaVersion: 1 });
-        return { created: true, message: await inquiryMessageResult(tx, message) };
+          recipientIds: [actor, peer], createdAt: message.createdAt, schemaVersion: 1 });
+        return { created: true, recipientId: peer, message: await inquiryMessageResult(tx, message) };
       }, { inquiryChatId: chatId });
     },
     async markRead(actorId, applicationId, input) {
@@ -368,11 +371,14 @@ export function createChatService(repository, { now = () => new Date(), newId = 
       fields(input, ["lastReadMessageId"]);
       const messageId = id(input.lastReadMessageId);
       return repository.transaction(async (tx) => {
-        await conversation(tx, app, actor);
+        const chat = await conversation(tx, app, actor);
         const target = await tx.getMessage(messageId);
         if (!target || target.applicationId !== app) invalid();
         const position = await tx.advanceRead(app, actor, target, now().toISOString());
-        return { applicationId: app, ...position, unreadCount: await tx.countUnread(app, actor) };
+        if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "chat.read.updated.v1", key: app,
+          applicationId: app, messageId, recipientIds: [actor, chat.applicantId === actor ? chat.ownerParticipantId : chat.applicantId], schemaVersion: 1 });
+        return { applicationId: app, recipientId: chat.applicantId === actor ? chat.ownerParticipantId : chat.applicantId,
+          ...position, unreadCount: await tx.countUnread(app, actor) };
       }, { applicationId: app });
     },
     async markInquiryRead(actorId, inquiryChatId, input) {
@@ -380,11 +386,14 @@ export function createChatService(repository, { now = () => new Date(), newId = 
       fields(input, ["lastReadMessageId"]);
       const messageId = id(input.lastReadMessageId);
       return repository.transaction(async (tx) => {
-        await inquiryConversation(tx, chatId, actor);
+        const chat = await inquiryConversation(tx, chatId, actor);
         const target = await tx.getInquiryMessage(messageId);
         if (!target || target.inquiryChatId !== chatId) invalid();
         const position = await tx.advanceInquiryRead(chatId, actor, target, now().toISOString());
-        return { inquiryChatId: chatId, ...position, unreadCount: await tx.countInquiryUnread(chatId, actor) };
+        if (tx.appendEvent) await tx.appendEvent({ eventId: newId(), type: "chat.read.updated.v1", key: chatId,
+          inquiryChatId: chatId, messageId, recipientIds: [actor, chat.requesterId === actor ? chat.participantId : chat.requesterId], schemaVersion: 1 });
+        return { inquiryChatId: chatId, recipientId: chat.requesterId === actor ? chat.participantId : chat.requesterId,
+          ...position, unreadCount: await tx.countInquiryUnread(chatId, actor) };
       }, { inquiryChatId: chatId });
     },
     async unreadCount(actorId, query = {}) {

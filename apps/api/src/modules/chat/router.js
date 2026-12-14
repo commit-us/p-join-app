@@ -4,7 +4,7 @@ import { createAttachmentStorage } from "./attachment-storage.js";
 
 // Uses the application chat and pre-application project inquiry contracts. The
 // application owns the Prisma repository and optional common transactional Outbox adapter.
-export function createChatRouter({ service, context, requireCsrf, afterMutation, attachmentStorage = createAttachmentStorage() }) {
+export function createChatRouter({ service, context, requireCsrf, afterMutation, eventBus, publishMessagesLocally = true, attachmentStorage = createAttachmentStorage() }) {
   if (!service || !Array.isArray(context) || typeof requireCsrf !== "function" ||
       typeof afterMutation !== "function") throw new TypeError("Chat dependencies required");
   const router = Router();
@@ -19,6 +19,7 @@ export function createChatRouter({ service, context, requireCsrf, afterMutation,
     });
     router.post(`${base}/leave`, requireCsrf, async (req, res) => {
       const data = await service.leaveChat(req.auth.userId, { [scopeKey]: req.params[scopeKey] });
+      if (publishMessagesLocally) for (const recipient of data.recipientIds ?? []) eventBus?.publish(recipient);
       await afterMutation(req.auth.sessionId);
       res.json({ data });
     });
@@ -76,6 +77,12 @@ export function createChatRouter({ service, context, requireCsrf, afterMutation,
     next();
   });
   router.get("/me/chats", async (req, res) => res.json({ data: await service.listChats(req.auth.userId, req.query) }));
+  router.get("/me/chats/events", (req, res) => {
+    res.status(200).set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-cache, no-transform",
+      Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    res.flushHeaders();
+    eventBus?.subscribe(req.auth.userId, res);
+  });
   router.get("/me/chats/unread-count", async (req, res) => res.json({ data: await service.unreadCount(req.auth.userId, req.query) }));
   router.post("/projects/:projectId/inquiry-chats", requireCsrf, json({ limit: "16kb" }), async (req, res) => {
     const result = await service.openProjectInquiryChat(req.auth.userId, req.params.projectId, req.body?.participantId);
@@ -87,11 +94,14 @@ export function createChatRouter({ service, context, requireCsrf, afterMutation,
   });
   router.post("/applications/:applicationId/messages", requireCsrf, json({ limit: "1mb" }), async (req, res) => {
     const result = await service.sendMessage(req.auth.userId, req.params.applicationId, req.body);
+    if (result.created && publishMessagesLocally) eventBus?.publish(result.recipientId);
+    if (result.created && publishMessagesLocally) eventBus?.publish(req.auth.userId);
     await afterMutation(req.auth.sessionId);
     res.status(result.created ? 201 : 200).json({ data: result.message });
   });
   router.patch("/applications/:applicationId/messages/read", requireCsrf, json({ limit: "16kb" }), async (req, res) => {
     const result = await service.markRead(req.auth.userId, req.params.applicationId, req.body);
+    eventBus?.publish(result.recipientId);
     await afterMutation(req.auth.sessionId);
     res.json({ data: result });
   });
@@ -100,11 +110,14 @@ export function createChatRouter({ service, context, requireCsrf, afterMutation,
   });
   router.post("/inquiry-chats/:inquiryChatId/messages", requireCsrf, json({ limit: "1mb" }), async (req, res) => {
     const result = await service.sendInquiryMessage(req.auth.userId, req.params.inquiryChatId, req.body);
+    if (result.created && publishMessagesLocally) eventBus?.publish(result.recipientId);
+    if (result.created && publishMessagesLocally) eventBus?.publish(req.auth.userId);
     await afterMutation(req.auth.sessionId);
     res.status(result.created ? 201 : 200).json({ data: result.message });
   });
   router.patch("/inquiry-chats/:inquiryChatId/messages/read", requireCsrf, json({ limit: "16kb" }), async (req, res) => {
     const result = await service.markInquiryRead(req.auth.userId, req.params.inquiryChatId, req.body);
+    eventBus?.publish(result.recipientId);
     await afterMutation(req.auth.sessionId);
     res.json({ data: result });
   });

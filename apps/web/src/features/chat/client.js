@@ -21,6 +21,13 @@ async function mutation(path, method, body) {
   return request(path, { method, headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(body) });
 }
 export const chatClient = {
+  subscribe(onChange) {
+    if (typeof EventSource === "undefined") return () => {};
+    const source = new EventSource("/api/me/chats/events", { withCredentials: true });
+    source.addEventListener("chat.changed", onChange);
+    source.addEventListener("open", onChange);
+    return () => source.close();
+  },
   async currentUser() { return (await getCurrentUser({ notifyOnUnauthenticated: false })).data; },
   listChats: (before) => request(`/api/me/chats${page(before)}`),
   resolveApplicationChat: (id) => request(`/api/applications/${encodeURIComponent(id)}/chat`),

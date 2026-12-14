@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import Link from "next/link";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectEditor from "./ProjectEditor";
@@ -26,6 +27,43 @@ test("4/5 to 4/3 rejection shows the capacity popup and keeps the entered draft"
 });
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+
+test("discarding project edits returns to the participating-project screen with the same project selected", async () => {
+  const project = { id: "discard-project", title: "폐기 경로 프로젝트", lifecycleStatus: "active",
+    description: "변경사항 폐기 경로를 확인하는 프로젝트입니다." };
+  window.sessionStorage.removeItem(`pjoin:project-draft:owner:${project.id}`);
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Link href="/">메인으로 이동 테스트</Link>
+    <ProjectEditor project={project} />
+  </QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText("프로젝트 제목"), { target: { value: "수정한 프로젝트 제목" } });
+  fireEvent.click(screen.getByRole("link", { name: "메인으로 이동 테스트" }));
+  fireEvent.click(await screen.findByRole("button", { name: "변경사항 폐기" }));
+  expect(replace).toHaveBeenCalledWith(myProjectPath(project.id));
+  expect(replace).not.toHaveBeenCalledWith("/");
+  expect(window.sessionStorage.getItem(`pjoin:project-draft:owner:${project.id}`)).toBeNull();
+});
+
+test("settings offer two optional collaboration slots and omit unused slots from saving", async () => {
+  const project = { id: "optional-links-project", title: "선택 링크 프로젝트", lifecycleStatus: "active",
+    description: "협업 링크 선택 입력을 확인하는 프로젝트입니다.", collaborationLinks: [] };
+  window.sessionStorage.removeItem(`pjoin:project-draft:owner:${project.id}`);
+  saveProject.mockReset();
+  saveProject.mockImplementation(async (_id, fields) => ({ ...project, ...fields }));
+  render(<QueryClientProvider client={new QueryClient()}><ProjectEditor project={project} /></QueryClientProvider>);
+  const names = screen.getAllByRole("textbox", { name: "링크 이름" });
+  const urls = screen.getAllByRole("textbox", { name: "링크 주소" });
+  expect(names).toHaveLength(2);
+  expect(urls).toHaveLength(2);
+  expect(names.every(input => !input.required)).toBe(true);
+  expect(urls.every(input => !input.required)).toBe(true);
+  fireEvent.change(names[0], { target: { value: "문서" } });
+  expect(urls[0].required).toBe(true);
+  fireEvent.change(urls[0], { target: { value: "https://example.com/docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "변경사항 저장" }));
+  await waitFor(() => expect(saveProject).toHaveBeenCalledWith(project.id,
+    expect.objectContaining({ collaborationLinks: [{ title: "문서", url: "https://example.com/docs" }] })));
+});
 vi.mock("../../components/auth-session", () => ({ useAuthSession: () => ({ user: { id: "owner" } }) }));
 vi.mock("../../components/toast/ToastProvider", () => ({ useToast: () => vi.fn() }));
 vi.mock("./project-api", async (importOriginal) => ({ ...await importOriginal(), saveProject: vi.fn() }));

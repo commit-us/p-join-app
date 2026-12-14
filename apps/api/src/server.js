@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout } from "node:timers/promises";
 import { purgeWithdrawnAccounts } from "./auth/withdrawal.js";
 import { createApp } from "./app.js";
+import { startChatKafka } from "./modules/chat/kafka.js";
 import { createGitHubClient } from "./github/client.js";
 import { startFeaturedRepositorySync } from "./github/repositories.js";
 import { prisma } from "./db/client.js";
@@ -13,6 +14,9 @@ const apiDirectory = fileURLToPath(new URL("../", import.meta.url));
 const storage = new LocalAvatarStorage(localAvatarConfiguration(process.env, apiDirectory, port));
 const github = createGitHubClient();
 const app = createApp({ prisma, storage, github, publicUploads: createAvatarFilesRouter(storage, prisma) });
+if (process.env.CHAT_EVENT_TRANSPORT === "kafka") {
+  await startChatKafka({ prisma, eventBus: app.locals.chatEventBus });
+}
 
 app.listen(port, () => {
   startFeaturedRepositorySync(prisma, github);

@@ -20,6 +20,7 @@ import styles from "./project-management.module.css";
 
 const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" });
 const PROJECT_DATE_FIELDS = ["recruitmentEndAt", "projectStartAt", "projectEndAt"];
+const filledLinks = (links = []) => links.filter(({ title, url }) => title.trim() || url.trim());
 
 function editorValues(project) {
   return {
@@ -106,8 +107,8 @@ function inputErrors(values, baseline) {
       (!/^\d+$/.test(target) || Number(target) < 2 || Number(target) > 2_147_483_647)) {
     errors.recruitmentTarget = "모집 예정 인원은 2명 이상의 정수로 입력해 주세요.";
   }
-  if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline?.collaborationLinks) &&
-      (values.collaborationLinks.length > MAX_COLLABORATION_LINKS || values.collaborationLinks.some(({ title, url }) =>
+  if (JSON.stringify(filledLinks(values.collaborationLinks)) !== JSON.stringify(filledLinks(baseline?.collaborationLinks)) &&
+      (filledLinks(values.collaborationLinks).length > MAX_COLLABORATION_LINKS || filledLinks(values.collaborationLinks).some(({ title, url }) =>
         !title.trim() || title.includes("\0") || !validCollaborationUrl(url.trim())))) {
     errors.collaborationLinks = "모든 협업 링크의 이름과 주소를 입력해 주세요.";
   }
@@ -277,8 +278,8 @@ export default function ProjectEditor({ project }) {
       techStackIds: values.techStacks.map(({ techStackId }) => techStackId),
       recruitmentTarget: values.recruitmentTarget.trim() ? Number(values.recruitmentTarget) : null,
     };
-    if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline.collaborationLinks)) {
-      payload.collaborationLinks = values.collaborationLinks.map(({ title, url }) => ({
+    if (JSON.stringify(filledLinks(values.collaborationLinks)) !== JSON.stringify(filledLinks(baseline.collaborationLinks))) {
+      payload.collaborationLinks = filledLinks(values.collaborationLinks).map(({ title, url }) => ({
         title: title.trim(),
         url: url.trim(),
       }));
@@ -439,7 +440,7 @@ export default function ProjectEditor({ project }) {
               />
               {titleError && <p id="project-title-error" className={styles.error} role="alert">{titleError}</p>}
             </div>
-            <div className={styles.field}>
+            <div className={`${styles.field} ${styles.descriptionField}`}>
               <label htmlFor="project-description">상세 설명</label>
               <textarea
                 className={`${styles.control} ${styles.descriptionInput}`}
@@ -480,6 +481,7 @@ export default function ProjectEditor({ project }) {
               recruitmentClosedAt={recruitmentClosedAt}
             />
             <CollaborationSpace
+              minimumSlots={project ? 2 : 0}
               links={values.collaborationLinks}
               onChange={(links) => update("collaborationLinks", links)}
               disabled={pending}
@@ -547,7 +549,7 @@ export default function ProjectEditor({ project }) {
         onConfirm={() => {
           writeDraft(draftKey, null);
           setValues(baseline);
-          navigation.leave();
+          navigation.replace(myProjectPath(project.id));
         }}
       />
     </ProjectLayout>

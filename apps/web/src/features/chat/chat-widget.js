@@ -81,6 +81,10 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
     if (alive.current) setUnread(result.unreadCount);
   }, [client]);
   useEffect(() => {
+    if (!userId || open) return;
+    return client.subscribe?.(() => { void refreshUnread().catch(() => {}); });
+  }, [client, userId, open, refreshUnread]);
+  useEffect(() => {
     let cancelled = false;
     async function check() {
       try {
@@ -144,15 +148,21 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
       }).catch((e) => { if (!cancelled) setError(errorText(e)); })
         .finally(() => { if (!cancelled) setLoading(false); });
       void loadList();
-      // Do not replace an expanded, paginated list during a poll.
-      return () => { cancelled = true; };
+      const unsubscribe = client.subscribe?.(() => {
+        if (document.visibilityState === "visible") {
+          void loadList();
+          void refreshUnread().catch(() => {});
+        }
+      });
+      return () => { cancelled = true; unsubscribe?.(); };
     }
     const chat = selected;
     let fetching = false;
+    let queued = false;
     let anchorId = null;
     const sync = {};
     async function load(initial = false) {
-      if (fetching) return;
+      if (fetching) { queued = true; return; }
       fetching = true;
       messageSync.current = sync;
       try {
@@ -187,15 +197,25 @@ export default function ChatWidget({ client = chatClient, renderMessage, renderC
         fetching = false;
         if (messageSync.current === sync) messageSync.current = null;
         if (!cancelled) setLoading(false);
+        if (queued && !cancelled) { queued = false; void load(); }
       }
     }
     void load(true);
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 5000);
+    const unsubscribe = client.subscribe?.(() => {
+      if (document.visibilityState === "visible") {
+        void load();
+        void refreshUnread().catch(() => {});
+      }
+    });
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, client.subscribe ? 30000 : 5000);
+    const resume = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", resume);
     return () => {
-      cancelled = true; clearInterval(timer);
+      cancelled = true; clearInterval(timer); unsubscribe?.();
+      document.removeEventListener("visibilitychange", resume);
       if (messageSync.current === sync) messageSync.current = null;
     };
-  }, [client, open, userId, selected]);
+  }, [client, open, userId, selected, refreshUnread]);
   const markVisible = useCallback(async () => {
     const el = scroller.current, app = active.current, latest = messages.at(-1);
     if (!app || !latest || loading || messageSync.current || readBusy.current || document.visibilityState !== "visible" ||
