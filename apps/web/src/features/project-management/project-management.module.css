@@ -21,7 +21,6 @@
   font-size: 14px;
 }
 
-.creationGrid,
 .settingsGrid,
 .overviewGrid {
   display: grid;
@@ -29,13 +28,9 @@
   align-items: stretch;
 }
 
-.creationGrid { grid-template-columns: minmax(0, 760fr) minmax(0, 456fr); }
 .settingsGrid {
   grid-template:
-    "fields aside" auto
-    "save aside" 1fr
-    "actions actions" auto / minmax(0, 814fr) minmax(0, 402fr);
-  row-gap: 0;
+    "fields aside" / minmax(0, 814fr) minmax(0, 402fr);
   align-items: start;
 }
 .overviewGrid { grid-template-columns: minmax(0, 806fr) minmax(0, 410fr); }
@@ -61,19 +56,9 @@
 .panel header > .muted,
 .panel h2 + .muted { margin-top: 6px; }
 
-.creationFields {
-  padding: 30px 31px;
-}
-
-.creationFields h2 { font-size: 20px; }
-.creationFields .field + .field { margin-top: 28px; }
-
 .settingsFields {
   grid-area: fields;
-  padding: 29px 23px 0;
-  border-bottom: 0;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
+  padding: 29px 23px 24px;
 }
 
 .settingsFields .field + .field { margin-top: 18px; }
@@ -125,6 +110,15 @@
 }
 
 .settingsFields .descriptionInput { min-height: 74px; }
+
+.descriptionPreview {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-default);
+  padding: 10px 15px;
+}
+
+.descriptionPreview summary { cursor: pointer; }
+.descriptionPreview[open] summary { margin-bottom: 12px; }
 
 .search,
 .date {
@@ -271,7 +265,6 @@
 }
 
 .actions,
-.createActions,
 .settingsActions,
 .selectRow {
   display: flex;
@@ -280,28 +273,18 @@
   gap: 12px;
 }
 
-.createActions { justify-content: flex-end; margin-top: 28px; }
-.createActions .button { min-width: 164px; min-height: 48px; }
-.settingsSave {
-  display: grid;
-  grid-area: save;
-  justify-items: start;
-  gap: 8px;
-  padding: 24px 23px;
-  border-top: 0;
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
-.settingsSave > .button { min-height: 48px; border-radius: var(--radius-default); }
 .settingsActions {
-  grid-area: actions;
+  justify-content: flex-end;
   margin-top: 24px;
   padding-top: 16px;
-  padding-inline-end: max(72px, calc(env(safe-area-inset-right) + 48px));
   border-top: 1px solid var(--color-border);
 }
+
 .settingsActions > a { margin-inline-end: auto; color: var(--color-text-secondary); }
-.settingsActions > .button { min-height: 48px; }
+.settingsButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.settingsButtons > .button { min-height: 48px; }
+.settingsButtons:has(.deleteButton) > button:not(:disabled),
+.recruitmentActions > button:not(:disabled) { cursor: pointer; }
 
 .savedDialog header,
 .savedDialog footer {
@@ -390,7 +373,15 @@
 
 .selectRow { justify-content: space-between; margin-bottom: 24px; }
 .selectRow > .field { width: min(100%, 378px); }
-.selectRow select { cursor: pointer; }
+.selectRow select {
+  padding-inline: 23px;
+  border-radius: 12px;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.selectRow select:focus { outline: none; }
+.selectRow select:focus-visible { border-color: var(--color-accent); }
 
 .overviewMain { display: grid; gap: 24px; align-content: start; }
 .overviewSummary, .recruitmentSummary, .collaborationPanel { padding: 27px; }
@@ -399,7 +390,7 @@
 .summaryHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .summaryHeader h2 { font-size: 22px; overflow-wrap: anywhere; }
 .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; color: var(--color-text-secondary); }
-.projectCopy { margin-top: 24px; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.projectCopy { margin-top: 24px; font-size: 14px; }
 .detailCopy { margin-top: 20px; border-top: 1px solid var(--color-border); padding-top: 16px; }
 .detailCopy h3 { font-size: 16px; font-weight: var(--font-weight-semibold); }
 .detailCopy .projectCopy { margin-top: 8px; }
@@ -473,14 +464,11 @@
 .empty { display: grid; justify-items: start; gap: 16px; }
 
 @media (max-width: 880px) {
-  .creationGrid, .overviewGrid { grid-template-columns: minmax(0, 1fr); }
+  .overviewGrid { grid-template-columns: minmax(0, 1fr); }
   .settingsGrid {
-    grid-template: "fields" "aside" "save" "actions" / minmax(0, 1fr);
+    grid-template: "fields" "aside" / minmax(0, 1fr);
     gap: 24px;
   }
-  .settingsFields { padding-bottom: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-default); }
-  .settingsGrid .settingsSave { padding: 0; border: 0; }
-  .settingsActions { margin-top: 0; }
 }
 
 @media (max-width: 520px) {
@@ -488,8 +476,6 @@
   .heading { margin-bottom: 24px; }
   .heading h1 { font-size: 27px; }
   .panel { padding: 18px; }
-  .createActions { margin-top: 16px; }
-  .createActions .button, .settingsSave .button { width: 100%; }
   .summaryHeader { flex-wrap: wrap; }
   .stats > div { padding: 12px; }
 }
@@ -501,6 +487,8 @@
   flex-wrap: wrap;
   gap: 8px 12px;
 }
+
+.memberStatRow .button:not(:disabled) { cursor: pointer; }
 
 .memberStatRow .button {
   min-height: 36px;

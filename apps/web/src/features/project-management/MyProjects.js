@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useAuthSession } from "../../components/auth-session";
 import { ApiPageErrorState } from "../../components/page-error-state";
+import ProjectDescription from "../projects/ProjectDescription";
 import CollaborationSpace from "./CollaborationSpace";
 import ProjectLayout from "./ProjectLayout";
 import ProjectMembersDialog from "./ProjectMembersDialog";
@@ -15,7 +16,6 @@ import {
 import styles from "./project-management.module.css";
 
 const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short" });
-const statusLabels = { active: "진행 중", completed: "완료", stopped: "중단" };
 const dateTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium" });
 
 function dateLabel(value) {
@@ -36,7 +36,6 @@ function Overview({ project, viewerId }) {
             <div>
               <h2>{project.title}</h2>
               <div className={styles.metadata}>
-                <span className={styles.status}>{statusLabels[project.lifecycleStatus]}</span>
                 {Boolean(project.techStacks.length) && <span>{project.techStacks.map(({ name }) => name).join(" · ")}</span>}
                 <span>생성 {dateLabel(project.createdAt)}</span>
               </div>
@@ -46,11 +45,11 @@ function Overview({ project, viewerId }) {
               {isOwner && <Link className={styles.button} href={settings}>프로젝트 설정</Link>}
             </div>
           </div>
-          <p className={`${styles.muted} ${styles.projectCopy}`}>{project.description}</p>
+          <ProjectDescription className={`${styles.muted} ${styles.projectCopy}`}>{project.description}</ProjectDescription>
           {project.detailDescription && (
             <div className={styles.detailCopy}>
               <h3>{project.detailTitle || "프로젝트 상세 소개"}</h3>
-              <p className={styles.projectCopy}>{project.detailDescription}</p>
+              <ProjectDescription className={styles.projectCopy}>{project.detailDescription}</ProjectDescription>
             </div>
           )}
         </section>

@@ -11,6 +11,7 @@ import ConfirmDialog from "../../components/overlay/ConfirmDialog";
 import Dialog from "../../components/overlay/Dialog";
 import { ApiPageErrorState } from "../../components/page-error-state";
 import { useToast } from "../../components/toast/ToastProvider";
+import ProjectDescription from "../projects/ProjectDescription";
 import CollaborationSpace, { MAX_COLLABORATION_LINKS, validCollaborationUrl } from "./CollaborationSpace";
 import ProjectLayout from "./ProjectLayout";
 import TechStackPicker from "./TechStackPicker";
@@ -170,19 +171,22 @@ function ProjectPeriods({
             실제 마감일 {seoulDate.format(new Date(recruitmentClosedAt)).replaceAll("-", ". ")}.
           </p>
         )}
+        {!projectId && <p className={styles.muted}>마감일을 비워 두면 상시 모집으로 표시됩니다.</p>}
       </div>
       {recruitmentTarget}
-      <div className={styles.recruitmentActions}>
-        <Link className={styles.button} href={applicantsPath(projectId)}>지원자 보러가기</Link>
-        <button
-          className={styles.button}
-          type="button"
-          disabled={pending || recruitmentClosed}
-          onClick={onCloseRecruitment}
-        >
-          지금 마감하기
-        </button>
-      </div>
+      {projectId && (
+        <div className={styles.recruitmentActions}>
+          <Link className={styles.button} href={applicantsPath(projectId)}>지원자 보러가기</Link>
+          <button
+            className={styles.button}
+            type="button"
+            disabled={pending || recruitmentClosed}
+            onClick={onCloseRecruitment}
+          >
+            지금 마감하기
+          </button>
+        </div>
+      )}
       <div className={styles.field}>
         <h2>프로젝트 기간</h2>
         <div className={styles.dateRow}>
@@ -272,17 +276,18 @@ export default function ProjectEditor({ project }) {
       techStackIds: values.techStacks.map(({ techStackId }) => techStackId),
       recruitmentTarget: values.recruitmentTarget.trim() ? Number(values.recruitmentTarget) : null,
     };
-    if (!project && values.recruitmentEndAt) payload.recruitmentEndAt = values.recruitmentEndAt;
+    if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline.collaborationLinks)) {
+      payload.collaborationLinks = values.collaborationLinks.map(({ title, url }) => ({
+        title: title.trim(),
+        url: url.trim(),
+      }));
+    }
+    for (const field of PROJECT_DATE_FIELDS) {
+      if (project ? values[field] !== baseline[field] : values[field]) {
+        payload[field] = values[field] || null;
+      }
+    }
     if (project) {
-      if (JSON.stringify(values.collaborationLinks) !== JSON.stringify(baseline.collaborationLinks)) {
-        payload.collaborationLinks = values.collaborationLinks.map(({ title, url }) => ({
-          title: title.trim(),
-          url: url.trim(),
-        }));
-      }
-      for (const field of PROJECT_DATE_FIELDS) {
-        if (values[field] !== baseline[field]) payload[field] = values[field] || null;
-      }
       if (values.title === baseline.title) delete payload.title;
       if (values.description === baseline.description) delete payload[descriptionField];
       if (recruitmentClosed || values.recruitmentTarget === baseline.recruitmentTarget) delete payload.recruitmentTarget;
@@ -407,14 +412,8 @@ export default function ProjectEditor({ project }) {
       description={editing ? "프로젝트 정보, 기술 스택, 모집 기간을 관리하세요." : "팀원을 모집할 프로젝트를 등록하세요."}
     >
       <form onSubmit={(event) => { event.preventDefault(); void submit(); }} noValidate>
-        <div className={editing ? styles.settingsGrid : styles.creationGrid}>
-          <section className={`${styles.panel} ${editing ? styles.settingsFields : styles.creationFields}`}>
-            {!editing && (
-              <header>
-                <h2>기본 정보</h2>
-                <p className={styles.muted}>프로젝트를 소개할 내용을 작성해 주세요.</p>
-              </header>
-            )}
+        <div className={styles.settingsGrid}>
+          <section className={`${styles.panel} ${styles.settingsFields}`}>
             <div className={styles.field}>
               <label htmlFor="project-title">프로젝트 제목</label>
               <input
@@ -441,77 +440,60 @@ export default function ProjectEditor({ project }) {
                 required
                 disabled={pending}
                 aria-invalid={Boolean(descriptionError)}
-                aria-describedby={descriptionError ? "project-description-error" : undefined}
+                aria-describedby={descriptionError ? "project-description-help project-description-error" : "project-description-help"}
                 onBlur={() => touch("description")}
                 onChange={(event) => update("description", event.target.value)}
               />
+              <p id="project-description-help" className={styles.muted}>
+                마크다운을 사용할 수 있어요. 예를 들어 # 제목, **강조**, - 목록을 입력해 보세요.
+              </p>
+              <details className={styles.descriptionPreview}>
+                <summary>마크다운 미리보기</summary>
+                {values.description.trim()
+                  ? <ProjectDescription>{values.description}</ProjectDescription>
+                  : <p className={styles.muted}>상세 설명을 입력하면 여기에 표시됩니다.</p>}
+              </details>
               {descriptionError && <p id="project-description-error" className={styles.error} role="alert">{descriptionError}</p>}
             </div>
-            {editing && techStacks}
+            {techStacks}
             {submitError && !techStackError && <p className={styles.error} role="alert">{submitError.message}</p>}
           </section>
-          {editing ? (
-            <aside className={styles.settingsAside}>
-              <ProjectPeriods
-                projectId={project.id}
-                values={values}
-                error={errors.projectEndAt}
-                pending={pending}
-                update={update}
-                recruitmentTarget={recruitmentTargetField}
-                onCloseRecruitment={() => submit(true)}
-                recruitmentClosed={recruitmentClosed}
-                recruitmentClosedAt={recruitmentClosedAt}
-              />
-              <CollaborationSpace
-                links={values.collaborationLinks}
-                onChange={(links) => update("collaborationLinks", links)}
-                disabled={pending}
-              />
-            </aside>
-          ) : (
-            <section className={`${styles.panel} ${styles.creationFields}`}>
-              <header>
-                <h2>프로젝트 설정</h2>
-                <p className={styles.muted}>프로젝트에 필요한 정보를 추가해 주세요.</p>
-              </header>
-              {techStacks}
-              {recruitmentTargetField}
-              <div className={styles.field}>
-                <label htmlFor="creation-recruitment-end">모집 마감일</label>
-                <input
-                  className={styles.control}
-                  id="creation-recruitment-end"
-                  type="date"
-                  value={values.recruitmentEndAt}
-                  disabled={pending}
-                  onChange={(event) => update("recruitmentEndAt", event.target.value)}
-                />
-                <p className={styles.muted}>비워 두면 상시 모집으로 표시됩니다.</p>
-              </div>
-            </section>
-          )}
-          {editing && (
-            <>
-              <div className={`${styles.panel} ${styles.settingsSave}`}>
-                {touched.submitted && firstError && <p className={styles.error} role="alert">{firstError}</p>}
-                {saveButton}
-              </div>
-              <div className={styles.settingsActions}>
-                <Link href={myProjectPath(project.id)}>내 프로젝트</Link>
-                <button
-                  className={`${styles.button} ${styles.deleteButton}`}
-                  type="button"
-                  disabled={pending}
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  프로젝트 삭제
-                </button>
-              </div>
-            </>
-          )}
+          <aside className={styles.settingsAside}>
+            <ProjectPeriods
+              projectId={project?.id}
+              values={values}
+              error={errors.projectEndAt}
+              pending={pending}
+              update={update}
+              recruitmentTarget={recruitmentTargetField}
+              onCloseRecruitment={() => submit(true)}
+              recruitmentClosed={recruitmentClosed}
+              recruitmentClosedAt={recruitmentClosedAt}
+            />
+            <CollaborationSpace
+              links={values.collaborationLinks}
+              onChange={(links) => update("collaborationLinks", links)}
+              disabled={pending}
+            />
+          </aside>
         </div>
-        {!editing && <div className={styles.createActions}>{saveButton}</div>}
+        <div className={styles.settingsActions}>
+          {editing && <Link href={myProjectPath(project.id)}>내 프로젝트</Link>}
+          {touched.submitted && firstError && <p className={styles.error} role="alert">{firstError}</p>}
+          <div className={styles.settingsButtons}>
+            {saveButton}
+            {editing && (
+              <button
+                className={`${styles.button} ${styles.deleteButton}`}
+                type="button"
+                disabled={pending}
+                onClick={() => setDeleteOpen(true)}
+              >
+                프로젝트 삭제
+              </button>
+            )}
+          </div>
+        </div>
       </form>
       <Dialog
         open={savedOpen}
@@ -521,7 +503,10 @@ export default function ProjectEditor({ project }) {
         className={styles.savedDialog}
         showCloseButton={false}
         footer={(
-          <button className={`${styles.button} ${styles.primary}`} type="button" onClick={() => setSavedOpen(false)}>
+          <button className={`${styles.button} ${styles.primary}`} type="button" onClick={() => {
+            setSavedOpen(false);
+            navigation.replace(myProjectPath(project.id));
+          }}>
             확인
           </button>
         )}
