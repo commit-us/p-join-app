@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { meParticipatingProjectsQueryKey, PROJECT_LIST_QUERY_KEY } from "../../lib/api/project-list-query-keys";
+import { meBookmarksQueryKey } from "../../lib/api/bookmark-cache";
+import { meApplicationsQueryKey, meParticipatingProjectsQueryKey, PROJECT_LIST_QUERY_KEY } from "../../lib/api/project-list-query-keys";
 import { useDiscardNavigation } from "../../lib/use-discard-navigation";
 import { useAuthSession } from "../../components/auth-session";
 import ConfirmDialog from "../../components/overlay/ConfirmDialog";
@@ -312,13 +313,13 @@ export default function ProjectEditor({ project }) {
         setBaseline(next);
         setValues(next);
       }
+      void queryClient.invalidateQueries({ queryKey: PROJECT_LIST_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["participating-projects", user.id] });
-      void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(user.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       if (project) {
+        invalidateDashboardProjectLists();
         queryClient.setQueryData(["project-settings", user.id, project.id], (current) => ({ ...current, ...saved }));
         if (recruitmentOnly) {
-          void queryClient.invalidateQueries({ queryKey: PROJECT_LIST_QUERY_KEY });
           toast("모집을 마감했습니다.");
         } else {
           setSavedOpen(true);
@@ -343,6 +344,13 @@ export default function ProjectEditor({ project }) {
     }
   }
 
+  function invalidateDashboardProjectLists() {
+    const userId = user.userId ?? user.id;
+    void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(userId), exact: true });
+    void queryClient.invalidateQueries({ queryKey: meApplicationsQueryKey(userId), exact: true });
+    void queryClient.invalidateQueries({ queryKey: meBookmarksQueryKey(userId), exact: true });
+  }
+
   async function confirmDelete() {
     if (submitting.current) return;
     submitting.current = true;
@@ -350,8 +358,9 @@ export default function ProjectEditor({ project }) {
     try {
       await deleteProject(project.id);
       writeDraft(draftKey, null);
+      void queryClient.invalidateQueries({ queryKey: PROJECT_LIST_QUERY_KEY });
+      invalidateDashboardProjectLists();
       void queryClient.invalidateQueries({ queryKey: ["participating-projects", user.id] });
-      void queryClient.invalidateQueries({ queryKey: meParticipatingProjectsQueryKey(user.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: ["my-project-selection", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["project-settings", user.id, project.id], refetchType: "none" });
       toast("프로젝트를 삭제했습니다.");
