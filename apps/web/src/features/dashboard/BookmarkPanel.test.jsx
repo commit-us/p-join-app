@@ -59,12 +59,12 @@ test("keeps loading near the end after a scroll without requiring another scroll
     bounds.mockReturnValue({ top: 700 });
     fireEvent.scroll(window);
     await screen.findByRole("link", { name: "project-2" });
-    await screen.findByRole("alert");
-    expect(apiRequest.mock.calls.map(([url]) => url)).toEqual([
+    await waitFor(() => expect(apiRequest.mock.calls.map(([url]) => url)).toEqual([
       "/api/me/bookmarks?limit=6",
       "/api/me/bookmarks?limit=6&cursor=second",
       "/api/me/bookmarks?limit=6&cursor=third",
-    ]);
+    ]));
+    await screen.findByRole("alert");
 
     fireEvent.scroll(window);
     expect(apiRequest).toHaveBeenCalledTimes(3);

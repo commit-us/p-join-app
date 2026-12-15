@@ -31,7 +31,8 @@ export default function DashboardProjectList({
     searchParams.get("previewError") === "next-page";
   const listEndRef = useRef(null);
   const hasScrolled = useRef(false);
-  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  const pageCount = data?.pages.length ?? 0;
 
   useEffect(() => {
     function recordScroll() {
@@ -42,6 +43,7 @@ export default function DashboardProjectList({
     return () => window.removeEventListener("scroll", recordScroll);
   }, []);
 
+  // Fast requests can append a page without a render where isFetching is true.
   useEffect(() => {
     const listEnd = listEndRef.current;
     if (!listEnd || !hasNextPage || isFetching || isFetchNextPageError || paginationPaused) return;
@@ -71,7 +73,7 @@ export default function DashboardProjectList({
       window.removeEventListener("scroll", loadIfNeeded);
       window.removeEventListener("resize", loadIfNeeded);
     };
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, paginationPaused, isPaginationBlocked]);
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, pageCount, paginationPaused, isPaginationBlocked]);
 
   if (query.isPending) {
     return <DashboardListSkeleton loadingMessage={loadingMessage} />;
