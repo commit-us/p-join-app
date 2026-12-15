@@ -253,3 +253,100 @@ test("updates the cached dashboard bookmarks after removing a bookmark in the de
     expect(screen.getByRole("button", { name: "북마크" }).disabled).toBe(false);
   });
 });
+
+test("S02 reuses reaction state for 30 seconds and collects it after 3 inactive minutes", async () => {
+  vi.useFakeTimers();
+  const client = createQueryClient();
+  const stateKey = projectMyStateQueryKey(sessionUser.userId, "project-1");
+  const view = (
+    <QueryProvider client={client}>
+      <ProjectReactionState projectId="project-1" likeCount={0} />
+    </QueryProvider>
+  );
+  readReactionState.mockResolvedValue({ isLiked: false, isBookmarked: false });
+
+  try {
+    const initial = render(view);
+    const query = client.getQueryCache().find({ queryKey: stateKey, exact: true });
+    await act(async () => { await query.promise; });
+    expect(readReactionState).toHaveBeenCalledTimes(1);
+    initial.unmount();
+
+    vi.advanceTimersByTime(29_999);
+    const fresh = render(view);
+    expect(readReactionState).toHaveBeenCalledTimes(1);
+    fresh.unmount();
+
+    vi.advanceTimersByTime(1);
+    const stale = render(view);
+    await act(async () => { await query.promise; });
+    expect(readReactionState).toHaveBeenCalledTimes(2);
+    stale.unmount();
+
+    vi.advanceTimersByTime(179_999);
+    expect(client.getQueryData(stateKey)).toEqual({ isLiked: false, isBookmarked: false });
+    vi.advanceTimersByTime(1);
+    expect(client.getQueryState(stateKey)).toBeUndefined();
+  } finally {
+    cleanup();
+    client.clear();
+    vi.useRealTimers();
+  }
+});
+
+test("S02 suppresses mount, focus and reconnect refetches during a reaction save", async () => {
+  const client = createQueryClient();
+  const stateKey = projectMyStateQueryKey(sessionUser.userId, "project-1");
+  client.setQueryData(AUTH_SESSION_QUERY_KEY, { user: sessionUser, expired: false });
+  client.setQueryData(stateKey, { isLiked: false, isBookmarked: false });
+  readReactionState.mockResolvedValue({ isLiked: true, isBookmarked: false });
+  let finishSave;
+  saveReaction.mockReturnValueOnce(new Promise(resolve => { finishSave = resolve; }));
+
+  const view = (
+    <QueryProvider client={client}>
+      <ProjectReactionState projectId="project-1" likeCount={0} />
+    </QueryProvider>
+  );
+  const markStale = () => client.setQueryData(stateKey, client.getQueryData(stateKey), {
+    updatedAt: Date.now() - 30_000,
+  });
+
+  try {
+    const initial = render(view);
+    const likeButton = screen.getByRole("button", { name: /좋아요/ });
+    fireEvent.click(likeButton);
+    await waitFor(() => {
+      expect(saveReaction).toHaveBeenCalledTimes(1);
+      expect(likeButton.disabled).toBe(true);
+    });
+    await act(async () => { markStale(); });
+
+    await act(async () => {
+      client.getQueryCache().onFocus();
+      client.getQueryCache().onOnline();
+    });
+    expect(readReactionState).not.toHaveBeenCalled();
+
+    initial.unmount();
+    render(view);
+    expect(readReactionState).not.toHaveBeenCalled();
+
+    await act(async () => { finishSave({ isLiked: true, likeCount: 1 }); });
+    await waitFor(() => expect(screen.getByRole("button", { name: /좋아요/ }).disabled).toBe(false));
+    await act(async () => {
+      markStale();
+      client.getQueryCache().onFocus();
+    });
+    expect(readReactionState).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      markStale();
+      client.getQueryCache().onOnline();
+    });
+    expect(readReactionState).toHaveBeenCalledTimes(2);
+  } finally {
+    finishSave({ isLiked: true, likeCount: 1 });
+    cleanup();
+    client.clear();
+  }
+});

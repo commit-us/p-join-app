@@ -1,11 +1,43 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { meBookmarksQueryKey } from "../../lib/api/bookmark-cache";
+import { meApplicationsQueryKey, meParticipatingProjectsQueryKey, projectListQueryKey } from "../../lib/api/project-list-query-keys";
 import ProjectEditor from "./ProjectEditor";
-import { myProjectPath, saveProject } from "./project-api";
+import { deleteProject, MY_PROJECTS_PATH, myProjectPath, saveProject } from "./project-api";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+const projectListKeys = [
+  projectListQueryKey({ status: "unauthenticated", userId: null }, {
+    q: "", sort: "createdAt_desc", recruitmentStatus: "all",
+  }, []),
+  projectListQueryKey({ status: "authenticated", userId: "owner" }, {
+    q: "프로젝트", sort: "likeCount_desc", recruitmentStatus: "open",
+  }, []),
+];
+const dashboardListKeys = [
+  meParticipatingProjectsQueryKey("owner"),
+  meApplicationsQueryKey("owner"),
+  meBookmarksQueryKey("owner"),
+];
+
+function createClientWithLists() {
+  const client = new QueryClient();
+  for (const key of [...projectListKeys, ...dashboardListKeys]) {
+    client.setQueryData(key, { pages: [], pageParams: [] });
+  }
+  return client;
+}
+
+function expectListInvalidation(client, dashboardInvalidated) {
+  for (const key of projectListKeys) {
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  }
+  for (const key of dashboardListKeys) {
+    expect(client.getQueryState(key)?.isInvalidated).toBe(dashboardInvalidated);
+  }
+}
 
 test("4/5 to 4/3 rejection shows the capacity popup and keeps the entered draft", async () => {
   saveProject.mockReset();
@@ -66,7 +98,11 @@ test("settings offer two optional collaboration slots and omit unused slots from
 });
 vi.mock("../../components/auth-session", () => ({ useAuthSession: () => ({ user: { id: "owner" } }) }));
 vi.mock("../../components/toast/ToastProvider", () => ({ useToast: () => vi.fn() }));
-vi.mock("./project-api", async (importOriginal) => ({ ...await importOriginal(), saveProject: vi.fn() }));
+vi.mock("./project-api", async (importOriginal) => ({
+  ...await importOriginal(),
+  deleteProject: vi.fn(),
+  saveProject: vi.fn(),
+}));
 
 beforeEach(() => {
   replace.mockClear();
@@ -193,7 +229,8 @@ test("S09 previews formatted Markdown and saves the original source", async () =
 test("S07 creates a project with recruitment dates, project dates, and a collaboration link", async () => {
   window.sessionStorage.removeItem("pjoin:project-draft:owner:new");
   saveProject.mockImplementation(async (_id, fields) => ({ id: "created-project", ...fields }));
-  render(<QueryClientProvider client={new QueryClient()}><ProjectEditor /></QueryClientProvider>);
+  const client = createClientWithLists();
+  render(<QueryClientProvider client={client}><ProjectEditor /></QueryClientProvider>);
 
   const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   expect(screen.getByRole("textbox", { name: "모집 시작일" }).disabled).toBe(true);
@@ -223,4 +260,55 @@ test("S07 creates a project with recruitment dates, project dates, and a collabo
     projectEndAt: "2099-03-01",
     collaborationLinks: [{ title: "협업 문서", url: "https://example.com/docs" }],
   }));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(myProjectPath("created-project")));
+  expectListInvalidation(client, false);
+});
+
+test.each([
+  { label: "프로젝트 제목", value: "수정한 프로젝트", fields: { title: "수정한 프로젝트" }, response: {} },
+  {
+    label: "모집 예정 인원",
+    value: "3",
+    fields: { recruitmentTarget: 3 },
+    response: { recruitmentClosedAt: "2026-12-15T03:00:00.000Z" },
+  },
+])("S09 invalidates S01 and S06 after updating $label", async ({ label, value, fields, response }) => {
+  const project = {
+    id: "update-project",
+    title: "수정할 프로젝트",
+    description: "수정할 프로젝트의 상세 설명입니다.",
+    lifecycleStatus: "active",
+    recruitmentTarget: 5,
+    memberCount: 3,
+  };
+  saveProject.mockImplementation(async (_id, payload) => ({ ...project, ...payload, ...response }));
+  const client = createClientWithLists();
+  render(<QueryClientProvider client={client}><ProjectEditor project={project} /></QueryClientProvider>);
+
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "변경사항 저장" }));
+  await screen.findByRole("dialog", { name: "저장되었습니다" });
+
+  expect(saveProject).toHaveBeenLastCalledWith(project.id, expect.objectContaining(fields));
+  expectListInvalidation(client, true);
+});
+
+test("S09 invalidates S01 and S06 after deleting a project", async () => {
+  const project = {
+    id: "delete-project",
+    title: "삭제할 프로젝트",
+    description: "삭제할 프로젝트의 상세 설명입니다.",
+    lifecycleStatus: "active",
+  };
+  deleteProject.mockResolvedValue(undefined);
+  const client = createClientWithLists();
+  render(<QueryClientProvider client={client}><ProjectEditor project={project} /></QueryClientProvider>);
+
+  fireEvent.click(screen.getByRole("button", { name: "프로젝트 삭제" }));
+  const dialog = await screen.findByRole("dialog", { name: "프로젝트를 삭제할까요?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "프로젝트 삭제" }));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(MY_PROJECTS_PATH));
+
+  expect(deleteProject).toHaveBeenLastCalledWith(project.id);
+  expectListInvalidation(client, true);
 });

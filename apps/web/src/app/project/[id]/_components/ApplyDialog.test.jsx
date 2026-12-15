@@ -32,7 +32,11 @@ afterEach(() => {
 
 function renderDialog() {
   const client = new QueryClient();
-  client.setQueryData(projectMyStateQueryKey("applicant", project.projectId), {});
+  client.setQueryData(projectMyStateQueryKey("applicant", project.projectId), {
+    isLiked: false,
+    isBookmarked: false,
+    myApplication: null,
+  });
   return render(<QueryClientProvider client={client}><ApplyDialog {...project} /></QueryClientProvider>);
 }
 
