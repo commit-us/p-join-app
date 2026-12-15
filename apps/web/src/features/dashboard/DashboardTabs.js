@@ -1,12 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import styles from "./UserDashboard.module.css";
 
 export default function DashboardTabs({ tabs, selectedTabId, tabFromUrl }) {
   const pathname = usePathname();
   const router = useRouter();
+  const tabListRef = useRef(null);
 
   const selectTab = useCallback((id) => {
     const params = new URLSearchParams(window.location.search);
@@ -20,6 +21,29 @@ export default function DashboardTabs({ tabs, selectedTabId, tabFromUrl }) {
   useEffect(() => {
     if (tabFromUrl !== selectedTabId) selectTab(selectedTabId);
   }, [selectTab, selectedTabId, tabFromUrl]);
+
+  useLayoutEffect(() => {
+    const tabList = tabListRef.current;
+    const buttons = tabList.querySelectorAll('[role="tab"]');
+    const selectedButton = tabList.querySelector('[aria-selected="true"]');
+
+    function updateIndicator() {
+      const { left, width } = selectedButton.getBoundingClientRect();
+      const listLeft = tabList.getBoundingClientRect().left;
+
+      tabList.style.setProperty("--tab-indicator-offset", `${left - listLeft}px`);
+      tabList.style.setProperty("--tab-indicator-width", `${width}px`);
+      tabList.dataset.tabIndicator = "";
+    }
+
+    updateIndicator();
+
+    const observer = new ResizeObserver(updateIndicator);
+    observer.observe(tabList);
+    buttons.forEach(button => observer.observe(button));
+
+    return () => observer.disconnect();
+  }, [selectedTabId]);
 
   function handleTabKeys(event) {
     const buttons = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'));
@@ -53,6 +77,7 @@ export default function DashboardTabs({ tabs, selectedTabId, tabFromUrl }) {
   return (
     <div
       className={styles.tabs}
+      ref={tabListRef}
       role="tablist"
       aria-label="프로젝트 분류"
       onKeyDown={handleTabKeys}
@@ -69,7 +94,18 @@ export default function DashboardTabs({ tabs, selectedTabId, tabFromUrl }) {
           tabIndex={id === selectedTabId ? 0 : -1}
           type="button"
         >
-          <span aria-hidden="true" className={styles.icon} data-icon={id} />
+          {id === "bookmarks" ? (
+            <svg aria-hidden="true" className={styles.bookmarkTabIcon} viewBox="0 0 24 24">
+              <path
+                d="M6.5 5.75C6.5 5.28587 6.68437 4.84075 7.01256 4.51256C7.34075 4.18437 7.78587 4 8.25 4H15.75C16.2141 4 16.6592 4.18437 16.9874 4.51256C17.3156 4.84075 17.5 5.28587 17.5 5.75V19.85L12 16.2L6.5 19.85V5.75Z"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          ) : (
+            <span aria-hidden="true" className={styles.icon} data-icon={id} />
+          )}
           {label}
         </button>
       ))}

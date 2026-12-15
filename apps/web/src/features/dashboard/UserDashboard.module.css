@@ -16,9 +16,31 @@
 }
 
 .tabs {
+  position: relative;
   display: flex;
   gap: 48px;
   margin-top: 20px;
+}
+
+.tabs[data-tab-indicator]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--tab-indicator-width);
+  border-bottom: 3px solid var(--color-accent);
+  pointer-events: none;
+  transform: translateX(var(--tab-indicator-offset));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tabs[data-tab-indicator]::after {
+    transition: transform 180ms ease-out, width 180ms ease-out;
+  }
+}
+
+.tabs[data-tab-indicator] .tab[aria-selected="true"] {
+  border-bottom-color: transparent;
 }
 
 .tab {
@@ -51,11 +73,15 @@
   outline-offset: 3px;
 }
 
-.icon {
+.icon,
+.bookmarkTabIcon {
   display: inline-block;
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
+}
+
+.icon {
   background: currentColor;
   mask: var(--icon-image) center / contain no-repeat;
 }
@@ -72,8 +98,14 @@
   --icon-image: url("/ic-bookmark-outline.svg");
 }
 
-.tab[aria-selected="true"] .icon[data-icon="bookmarks"] {
-  --icon-image: url("/ic-bookmark.svg");
+.bookmarkTabIcon {
+  fill: none;
+  stroke: currentColor;
+}
+
+.tab[aria-selected="true"] .bookmarkTabIcon {
+  fill: currentColor;
+  stroke: none;
 }
 
 .projectGrid {
