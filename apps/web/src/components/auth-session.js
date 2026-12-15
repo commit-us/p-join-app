@@ -77,6 +77,9 @@ export function useAuthSession({ select, verifyOnEntry = false } = {}) {
 
     // Layout effects reconnect when Next.js restores a previously hidden page.
     let active = true;
+    // 페이지 복원 시 유지된 로그인 상태를 사용하지 않도록,
+    // 화면을 그리기 전에 세션 재검증 상태로 전환한다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsCheckingOnEntry(true);
     void refetch({ cancelRefetch: false }).then(() => {
       if (active) setIsCheckingOnEntry(false);
